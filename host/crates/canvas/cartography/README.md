@@ -73,7 +73,23 @@ continues to carry only the selected `Glyph`, `Card`, or `LivePane` slot.
 - `serde`.
 - dev: `uuid`.
 
-No cargo features; `default = []`.
+## Features
+
+`default = []`: the contracts alone.
+
+| Feature | Adds |
+| --- | --- |
+| `signals` | The signal producers and `ChannelRegistry`. |
+| `canvas` | The graph canvas. Includes `signals`. |
+| `physics-engine` | Seiche's solver in this process. Without it the canvas follows a solver elsewhere. |
+| `image-decode` | Livery's image decoder, for pictures inside page elements. |
+| `gpu-nodes` | The GPU node tier: pages and links drawn as instances into one texture. Drawing only, no CubeCL. |
+| `gpu` | `gpu-nodes`, `physics-engine` and Seiche's GPU solver. |
+| `meaning`, `meaning-gpu` | The Meaning channel, semantic canvas search and the similarity bridge; the second runs its model on the GPU. |
+| `backdrop-cpu`, `backdrop-svg` | Backdrops drawn on the CPU, and SVG backdrops. |
+
+How the canvas stays quick on graphs of 100,000 pages is in the
+[large maps plan](../../../../design_docs/graphshell_docs/implementation_strategy/2026-12-23_large_maps_plan.md).
 
 ## Where the pieces live
 

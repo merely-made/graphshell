@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Real resident settings, graph key agreement, app route and supervisor leases.
 #![cfg(feature = "inference-stages")]
 
 #[path = "../common/mod.rs"]
@@ -13,7 +6,7 @@ mod common;
 mod fixture;
 
 use common::inference_door::{endpoint_name, intent, keeper_host, open_served, read_runs};
-use common::{lane, lending, open_vault, owner, profile, write_device_settings};
+use common::{lane, lending, open_custody, owner, profile, write_device_settings};
 use distillery::inference::{ASK_INTENT, AskRequestV1, GenerationCheckpoint, RunStateV1};
 use distillery::inference_protocol::AutomaticStageSettings;
 use mere_resident::sync::personal_sync_host::{PersonalSyncHost, PersonalSyncHostConfig};
@@ -33,7 +26,7 @@ async fn ordinary_asks_discover_keyed_stages_and_recover_when_a_worker_leaves() 
 
 #[cfg(feature = "inference-gpu")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "requires I8 qualified SmolLM2 f16 libraries and a discrete GPU"]
+#[ignore = "requires I8 qualified SmolLM2 f16 libraries and a discrete or integrated GPU"]
 async fn real_smollm2_ordinary_asks_select_stages_and_recover() {
     exercise(true).await;
 }
@@ -118,13 +111,13 @@ async fn exercise_inner(native: bool) {
     for root in &roots {
         std::fs::create_dir_all(root).unwrap();
     }
-    let vaults: Vec<_> = roots.iter().map(|root| open_vault(root)).collect();
+    let vaults: Vec<_> = roots.iter().map(|root| open_custody(root)).collect();
     let graph_name = "automatic-inference";
     let graph = mere_resident::personal_sync::personal_graph_id(graph_name);
     let roster = SyncRoster::new(
         vaults
             .iter()
-            .map(|(_, id)| id.master_public_key().to_bytes()),
+            .map(|(id, _)| id.master_public_key().to_bytes()),
     );
     let mut devices = Vec::new();
     let mut hosts: Vec<Arc<PersonalSyncHost>> = Vec::new();
@@ -132,10 +125,7 @@ async fn exercise_inner(native: bool) {
     for (i, root) in roots.iter().enumerate() {
         let data = root.join("data");
         let mut posture = lending();
-        posture.allowed_resources.clear(); // explicit test posture permits device-addressed stages
-        // This test is about stage placement and recovery, not lending
-        // conditions; sensed idle on an interactive desktop reads 0, which
-        // would reclaim every lease while someone uses the machine (long-runs D9).
+        posture.allowed_resources.clear();
         posture.min_idle_ms = 0;
         write_device_settings(&data, Some(posture));
         let selected = if native {
@@ -172,6 +162,7 @@ async fn exercise_inner(native: bool) {
                 lanes: Default::default(),
                 encrypted: false,
                 relay_urls: vec![],
+                permission_days: None,
             }),
             inference: Some(InferenceLaneSettings {
                 embedding: None,
@@ -207,10 +198,9 @@ async fn exercise_inner(native: bool) {
             }),
             ..owner(Some(lane()))
         };
-        // Round-trip through the production JSON shape before composition.
         let settings: mere_resident::settings::OwnerSettings =
             serde_json::from_slice(&serde_json::to_vec(&settings).unwrap()).unwrap();
-        let (_, identity) = &vaults[i];
+        let (identity, wallet) = &vaults[i];
         if i == 0 {
             let mut prior = settings.clone();
             prior.sync = None;
@@ -273,7 +263,12 @@ async fn exercise_inner(native: bool) {
             &data,
             &profile(),
             settings,
-            mere_resident::resident::MeshAuthor::Resident,
+            mere_resident::resident::MeshAuthor::Custody(
+                mere_resident::sync::listed_device::ListedCustody {
+                    custody: Arc::clone(identity),
+                    wallet: wallet.clone(),
+                },
+            ),
             transport::BindIps::LOOPBACK,
         )
         .await
@@ -283,9 +278,16 @@ async fn exercise_inner(native: bool) {
             .bind_scope(transport::BlobScope::new(graph))
             .await
             .unwrap();
+        let device = mere_resident::sync::listed_device::ListedDevice::open(
+            Arc::clone(identity),
+            wallet.clone(),
+            graph,
+        )
+        .unwrap();
         let host = Arc::new(
-            PersonalSyncHost::open_with_blob_custody(
-                identity,
+            PersonalSyncHost::open_listed_with_blob_custody(
+                identity.as_ref(),
+                &device,
                 PersonalSyncHostConfig {
                     graph,
                     store_path: root.join("personal.redb"),
@@ -312,7 +314,7 @@ async fn exercise_inner(native: bool) {
             hosts[0].pair_node(host.node_id()).await.unwrap();
         }
         resident
-            .start_inference(identity, Some(host.clone()))
+            .start_inference(identity, None, Some(host.clone()))
             .await
             .unwrap();
         hosts.push(host);
@@ -320,8 +322,8 @@ async fn exercise_inner(native: bool) {
     }
     let row = row.unwrap();
     assert_ne!(
-        vaults[0].1.master_public_key(),
-        vaults[1].1.master_public_key()
+        vaults[0].0.master_public_key(),
+        vaults[1].0.master_public_key()
     );
     assert!(
         devices
@@ -342,7 +344,7 @@ async fn exercise_inner(native: bool) {
             .contains("keyed reader")
     );
     hosts[0].enable_encryption().await.unwrap();
-    for (_, identity) in &vaults[1..] {
+    for (identity, _) in &vaults[1..] {
         hosts[0]
             .admit_reader(identity.master_public_key().to_bytes(), "worker")
             .await
@@ -423,9 +425,6 @@ async fn exercise_inner(native: bool) {
         let (stop, receive) = tokio::sync::oneshot::channel();
         stops.push(Some(stop));
         tasks.push(tokio::task::spawn_blocking(move || {
-            // Each software device drives its own resident loop, as separate
-            // processes do. A busy supervisor must not starve another device's
-            // shutdown or the app client's observation on a shared LocalSet.
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
@@ -453,8 +452,6 @@ async fn exercise_inner(native: bool) {
             });
         }));
     }
-    // The bridge alone supplies mesh endpoints and attestations. No stage
-    // addresses, assignments, jobs or credentials are supplied by this fixture.
     let deadline = tokio::time::Instant::now() + Duration::from_secs(180);
     while board_store.board(mesh).await.unwrap().devices().len() < 3 {
         assert!(
@@ -469,9 +466,6 @@ async fn exercise_inner(native: bool) {
         "t4"
     };
     for (run, depart) in [("staged", false), ("departure", true), ("offline", false)] {
-        // Snapshot construction may wait behind sealed journal writes. Observe
-        // committed progress on a separate thread so removing the worker does
-        // not depend on the app carrier winning that scheduling race.
         let departure =
             if depart {
                 let lane = lane.clone();
@@ -605,7 +599,7 @@ async fn exercise_inner(native: bool) {
             });
             #[cfg(feature = "inference-gpu")]
             let device = if native {
-                distillery::inference::discrete_gpu_inference_device()
+                distillery::inference::best_gpu_inference_device()
                     .unwrap()
                     .0
             } else {
@@ -705,8 +699,6 @@ async fn exercise_inner(native: bool) {
     drop(worker_lane);
     drop(planner);
     drop(services);
-    // Let each ResidentInference become its host's final owner and await the
-    // personal transport drain before the enclosing blob store closes.
     drop(hosts);
     for device in devices {
         device.shutdown().await.unwrap();

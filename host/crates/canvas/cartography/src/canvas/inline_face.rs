@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A face inline in text (iconography T3): the sizing every host shares and
-//! the paths a host hands its text engine.
-//!
-//! The text engine knows nothing of faces. A host registers each face as a
-//! vector image (genet-livery's `VectorImage`), writes [`inline_face_style`]
-//! on the `<img>` naming it, and paints it with [`inline_face_commands`]. The
-//! engine lays the image out like any other: a square of the font's cap
-//! height, bottom on the baseline.
-
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::{Arc, Mutex};
@@ -25,14 +10,8 @@ use paint_list_api::{
 
 use super::{DerivedFacePalette, TextFacePalette};
 
-/// The smallest inline face, in device pixels.
 pub const INLINE_FACE_MIN_DEVICE_PX: f32 = 8.0;
 
-/// The CSS a host puts on an inline face for `device_scale` device pixels per
-/// CSS pixel: the font's cap height, at least
-/// [`INLINE_FACE_MIN_DEVICE_PX`], rounded to a whole device pixel, with
-/// `width: auto` taking the face's square ratio. Tabs, breadcrumbs, rows and
-/// running text all use it.
 pub fn inline_face_style(device_scale: f32) -> String {
     let scale = if device_scale.is_finite() && device_scale > 0.0 {
         device_scale
@@ -47,10 +26,6 @@ pub fn inline_face_style(device_scale: f32) -> String {
     )
 }
 
-/// The paint commands for face bytes `file` filling `rect` (CSS pixels) on a
-/// display of `device_scale`. The arm is chosen by the device height, so a 2×
-/// display draws the arm for its real size. `None` if the bytes do not
-/// decode or use a gradient.
 pub fn inline_face_commands(
     file: &[u8],
     palette: DerivedFacePalette,
@@ -62,9 +37,6 @@ pub fn inline_face_commands(
     pictograph::flat_icon::commands(file, &palette, device_height, rect).ok()
 }
 
-/// The image URL a host registers an address's face under and names in the
-/// `<img src>` beside a mention. One address, one URL: the palette and device
-/// scale belong to the host's document, not the URL.
 pub fn inline_face_url(address: &str) -> String {
     let mut url = String::with_capacity(5 + address.len() * 2);
     url.push_str("face:");
@@ -74,7 +46,6 @@ pub fn inline_face_url(address: &str) -> String {
     url
 }
 
-/// The address an [`inline_face_url`] names, or `None` for any other URL.
 pub fn inline_face_address(url: &str) -> Option<String> {
     let hex = url.strip_prefix("face:")?.as_bytes();
     if hex.len() % 2 != 0 {
@@ -92,9 +63,6 @@ pub fn inline_face_address(url: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-/// Every face a host's document shows, in one palette: the resolver a text
-/// host hands its engine for [`inline_face_url`] images. Faces are derived
-/// once per address and scale and kept.
 #[derive(Debug)]
 pub struct InlineFaces {
     palette: TextFacePalette,
@@ -103,7 +71,6 @@ pub struct InlineFaces {
 }
 
 impl InlineFaces {
-    /// Faces in `palette`, built for the ground the host's text sits on.
     pub fn new(palette: TextFacePalette) -> Self {
         Self {
             palette,
@@ -112,15 +79,12 @@ impl InlineFaces {
         }
     }
 
-    /// Ring faces in `color` where the palette could not hold its floor.
     #[must_use]
     pub fn with_outline(mut self, color: [u8; 4]) -> Self {
         self.outline = Some(color);
         self
     }
 
-    /// The face `url` names at `device_scale`, or `None` if `url` is not an
-    /// [`inline_face_url`].
     pub fn resolve(&self, url: &str, device_scale: f32) -> Option<Arc<InlineFace>> {
         let address = inline_face_address(url)?;
         let key = (address, device_scale.to_bits());
@@ -139,28 +103,16 @@ impl InlineFaces {
         made.insert(key, face.clone());
         Some(face)
     }
-    /// [`resolve`](Self::resolve) as the text engine's vector image, the
-    /// shape a host's image source returns.
     pub fn resolve_image(&self, url: &str, device_scale: f32) -> Option<Arc<dyn VectorImage>> {
         self.resolve(url, device_scale)
             .map(|face| face as Arc<dyn VectorImage>)
     }
 
-    /// The stylesheet rule sizing every face wearing `class`, for a host
-    /// that does not know its device scale when it writes its sheet: whole
-    /// CSS pixels, which are whole device pixels at any integer scale.
     pub fn rule(class: &str) -> String {
         format!("img.{class} {{ {} }}", inline_face_style(1.0))
     }
 }
 
-/// A face as an embedder vector image: what a text host registers with
-/// genet-livery (`LiveryDocument::set_vector_image`, or its own image lookup)
-/// under [`inline_face_url`]. It draws through [`inline_face_commands`], and
-/// with an outline colour set it rings itself one device pixel wide in that
-/// colour when its palette marks any entry [`outlined`].
-///
-/// [`outlined`]: TextFacePalette::outlined
 #[derive(Clone, Debug)]
 pub struct InlineFace {
     file: Vec<u8>,
@@ -170,14 +122,11 @@ pub struct InlineFace {
 }
 
 impl InlineFace {
-    /// The face of canonical `address` in `palette`, for a display of
-    /// `device_scale`. The address is the one the canvas keys on (G6).
     pub fn for_address(address: &str, palette: TextFacePalette, device_scale: f32) -> Self {
         let file = pictograph::derive(address.as_bytes()).expect("every address face encodes");
         Self::new(file, palette, device_scale)
     }
 
-    /// A face from its bytes.
     pub fn new(file: Vec<u8>, palette: TextFacePalette, device_scale: f32) -> Self {
         let device_scale = if device_scale.is_finite() && device_scale > 0.0 {
             device_scale
@@ -192,15 +141,12 @@ impl InlineFace {
         }
     }
 
-    /// Ring the face in `color` (the text colour) where the palette could not
-    /// hold its floor.
     #[must_use]
     pub fn with_outline(mut self, color: [u8; 4]) -> Self {
         self.outline = Some(color);
         self
     }
 
-    /// The face's bytes.
     pub fn file(&self) -> &[u8] {
         &self.file
     }
@@ -224,7 +170,6 @@ impl VectorImage for InlineFace {
     }
 }
 
-/// A `width`-wide ring just inside `rect`.
 fn outline(rect: LayoutRect, [r, g, b, a]: [u8; 4], width: f32) -> PaintCmd {
     let inset = width / 2.0;
     let (x0, y0) = (rect.min.x + inset, rect.min.y + inset);
@@ -276,10 +221,7 @@ mod tests {
         let rect = LayoutRect::new(LayoutPoint::new(0.0, 0.0), LayoutPoint::new(10.0, 10.0));
         let palette = DerivedFacePalette::default();
         let draw = |scale| format!("{:?}", inline_face_commands(&face, palette, scale, rect));
-        // 10 device pixels is the text arm, 20 the coarse arm: one rect, two
-        // drawings.
         assert_ne!(draw(1.0), draw(2.0));
-        // Any scale that keeps the device height inside one arm draws alike.
         assert_eq!(draw(1.0), draw(1.3));
     }
 

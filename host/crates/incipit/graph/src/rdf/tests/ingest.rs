@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::graph::Graph;
 use crate::types::GraphScope;
@@ -15,8 +9,6 @@ use oxrdf::GraphName;
 #[allow(unused_imports)]
 use oxrdf::{NamedOrBlankNode, Quad, Term};
 
-/// [`mere::to_jsonld`] emits. One recognized predicate (`rel#cites`) and one
-/// raw predicate (`schema:citation`).
 const SAMPLE: &[u8] = br#"[
   {
     "@id": "https://a.test/",
@@ -30,10 +22,6 @@ const SAMPLE: &[u8] = br#"[
 
 #[test]
 fn blank_nodes_skolemize_under_a_document_namespace() {
-    // A blank node becomes `urn:mere:bnode:<doc-namespace>:<label>`. The
-    // namespace is stable per document content; oxjsonld assigns the label
-    // fresh per parse (so blanks are not idempotent across re-ingests without
-    // canonicalization), but distinct documents get distinct namespaces.
     let blank = |doc: &[u8]| {
         from_jsonld(doc)
             .unwrap()
@@ -48,8 +36,6 @@ fn blank_nodes_skolemize_under_a_document_namespace() {
     let doc_b = br#"{"@context":{"cites":"https://mere.computer/ns/rel#cites"},"@id":"https://b.test/","cites":{"@type":"https://schema.org/Thing"}}"#;
     let a = blank(doc_a);
     assert!(a.starts_with("urn:mere:bnode:"), "skolemized: {a}");
-    // Everything before the final `:` is the `urn:mere:bnode:<namespace>`
-    // prefix; the label after it is what oxjsonld varies per parse.
     let prefix = |iri: &str| iri.rsplit_once(':').map(|(p, _)| p.to_string()).unwrap();
     assert_eq!(
         prefix(&a),
@@ -123,7 +109,6 @@ fn apply_materializes_recognized_and_raw_edges() {
     assert_eq!(outcome.edges_asserted, 2);
     assert_eq!(outcome.edges_skipped, 0);
 
-    // Presentation stays on the surface; shared content belongs to its exact RDF resource.
     let (a, node_a) = graph.get_node_by_url("https://a.test/").expect("node a");
     assert_eq!(node_a.title, "Article A");
     assert!(node_a.tags.is_empty());
@@ -140,7 +125,6 @@ fn apply_materializes_recognized_and_raw_edges() {
     assert!(graph.find_edge_key(a, b).is_none());
     assert!(graph.find_edge_key(a, c).is_none());
 
-    // Recognized predicate → typed Semantic edge with canonical IRI.
     let cites = graph
         .get_resource_edge(
             graph
@@ -158,7 +142,6 @@ fn apply_materializes_recognized_and_raw_edges() {
         Some("https://mere.computer/ns/rel#cites")
     );
 
-    // Raw predicate → open-predicate Semantic edge (no sub-kinds).
     let citation = graph
         .get_resource_edge(
             graph
@@ -222,8 +205,6 @@ fn from_jsonld_preserves_typed_and_language_tagged_literals() {
 fn a_harvested_hyperlink_records_extracted_from_provenance_on_the_target() {
     use crate::graph::Graph;
 
-    // The shape a materialize / crawl contribution carries: a source page
-    // linking to a target (capture plan C3).
     let contribution = GraphContribution {
         nodes: vec![
             NodeContribution::new("https://src.test/"),
@@ -253,7 +234,6 @@ fn a_harvested_hyperlink_records_extracted_from_provenance_on_the_target() {
         .get_node_by_url("https://dst.test/")
         .expect("target node");
 
-    // The target names the page it was extracted from; the source carries none.
     assert!(
         graph.node_derivations(src_key).unwrap().is_empty(),
         "the source page is not derived"
@@ -290,7 +270,6 @@ const BUNDLED_CONTEXT: &[u8] = br#"{
 #[test]
 fn context_presets_resolve_mere_docs() {
     let doc = br#"{"@context":"https://mere.computer/ns/context","@id":"https://a.test/","name":"A","mere:cites":{"@id":"https://b.test/"}}"#;
-    // minimal + full resolve the Mere context; none refuses the remote URL.
     let resolved = from_jsonld_with_contexts(doc, ContextCache::minimal()).expect("minimal");
     assert!(
         resolved
@@ -311,8 +290,6 @@ fn context_presets_resolve_mere_docs() {
 #[cfg(feature = "bundled-contexts")]
 #[test]
 fn full_pack_resolves_a_schema_org_remote_context() {
-    // A page referencing schema.org's remote context resolves offline, and
-    // schema.org's http `@vocab` is normalized to https.
     let doc = br#"{"@context":"https://schema.org/","@id":"https://a.test/","name":"Article A","datePublished":"2026-06-02"}"#;
     let contribution =
         from_jsonld_with_contexts(doc, ContextCache::full()).expect("schema.org resolved offline");
@@ -333,8 +310,6 @@ fn full_pack_resolves_a_schema_org_remote_context() {
 #[cfg(feature = "bundled-contexts")]
 #[test]
 fn full_pack_resolves_activitystreams() {
-    // A fediverse-style object: as:name -> title, as:inReplyTo (an @id term)
-    // -> a Semantic edge.
     let doc = br#"{"@context":"https://www.w3.org/ns/activitystreams","@id":"https://x.test/n1","name":"Hello","inReplyTo":"https://y.test/n0"}"#;
     let c = from_jsonld_with_contexts(doc, ContextCache::full()).expect("AS2 resolved offline");
     let node = c
@@ -352,8 +327,6 @@ fn full_pack_resolves_activitystreams() {
 
 #[test]
 fn ingested_node_ids_are_deterministic_across_graphs() {
-    // Two hosts ingesting the same document mint the same node ids (federation
-    // identity), each derived from its `@id`.
     let doc =
         br#"{"@context":{"name":"https://schema.org/name"},"@id":"https://x.test/","name":"X"}"#;
     let contribution = from_jsonld(doc).expect("parsed");
@@ -377,8 +350,6 @@ fn ingested_node_ids_are_deterministic_across_graphs() {
 
 #[test]
 fn dublin_core_literals_are_recognized() {
-    // dcterms:title -> title, dcterms:subject -> tag. Recognition works on an
-    // inline prefix, with no remote context fetched.
     let doc = br#"{"@context":{"dcterms":"http://purl.org/dc/terms/"},"@id":"https://d.test/","dcterms:title":"Doc","dcterms:subject":"alpha"}"#;
     let c = from_jsonld(doc).expect("DC parsed");
     let node = c
@@ -427,8 +398,6 @@ fn bundled_context_expands_a_remote_context() {
     let cache = ContextCache::new().with("https://ctx.test/v1", BUNDLED_CONTEXT);
     let contribution = from_jsonld_with_contexts(REMOTE_DOC, cache).expect("context resolved");
 
-    // `name` expands to schema:name (a title); `cites` to the Mere predicate
-    // (an edge) — both via the bundled context, no network.
     let a = contribution
         .nodes
         .iter()
@@ -452,12 +421,10 @@ fn bundled_context_expands_a_remote_context() {
 
 #[test]
 fn unbundled_remote_context_is_refused() {
-    // Empty cache → the remote @context cannot be resolved → ingest errors.
     assert!(matches!(
         from_jsonld_with_contexts(REMOTE_DOC, ContextCache::new()),
         Err(IngestError::Parse(_))
     ));
-    // The network-free parser refuses a remote @context outright.
     assert!(matches!(
         from_jsonld(REMOTE_DOC),
         Err(IngestError::Parse(_))

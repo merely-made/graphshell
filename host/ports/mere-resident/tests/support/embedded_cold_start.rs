@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -34,10 +31,11 @@ async fn cold_encrypted_owner_child() {
     let mut config = options(&root, &address);
     let profile = ProfileId("v35-fixture".into());
     castellan::custody::os_kek::install_memory_os_kek(&root);
-    castellan::custody::wallet::ensure_wallet_state(&root, persona(), "first device").unwrap();
+    castellan::custody::wallet::ensure_wallet_state(&root, owner(), "first device").unwrap();
     let app_dir = default_app_dir();
     assert!(app_dir.starts_with(&root));
     let owner = OwnerSettings {
+        device_label: Some("first device".into()),
         sync: Some(SyncSettings {
             graph: "encrypted-first-device".into(),
             encrypted: true,

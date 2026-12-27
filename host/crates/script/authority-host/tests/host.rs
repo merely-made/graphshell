@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The `authority-guest` world end to end over a real component built in Mere: the claim,
-//! verdicts as values, the budget cutting a runaway call off, a trap leaving the next call
-//! unharmed, and the closed WASI.
-
 use std::path::PathBuf;
 
 use authority_host::{AuthorityComponent, Budget, LoadError, Verdict};
@@ -75,7 +65,6 @@ fn a_runaway_call_is_cut_off_by_fuel_and_the_next_call_runs_in_a_fresh_instance(
     };
     assert!(message.contains("fuel"), "{message}");
     assert!(guest.validate(b"SPIN").into_result().unwrap_err().starts_with("authority guest trapped"));
-    // The same component is entered again as if nothing happened.
     assert_eq!(guest.validate(b"fine"), Verdict::Admitted);
     assert_eq!(
         guest.validate(b"Forbidden"),

@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! pandect's personal-sync tests (Mere 36a13570b, `personal_sync.rs`'s test
-//! module) over incipit-graph: every projection folds through
-//! [`IncipitFold`]. The protocol under test is pandect's.
-
 #![cfg(all(feature = "personal-sync", not(target_arch = "wasm32")))]
 
 use eidetic::PrivacyClass;
@@ -41,8 +31,8 @@ fn relation() -> pandect::personal_sync::RelationClaim {
 }
 
 async fn assertion_fixture() -> (PersonalGraphReplica<MemoryBackend>, String, String) {
-    let alice = InMemoryProvider::from_seed([0xa1; 32]);
-    let bob = InMemoryProvider::from_seed([0xb2; 32]);
+    let alice = Arc::new(InMemoryProvider::from_seed([0xa1; 32]));
+    let bob = Arc::new(InMemoryProvider::from_seed([0xb2; 32]));
     let roots = [
         alice.master_public_key().to_bytes(),
         bob.master_public_key().to_bytes(),
@@ -51,14 +41,19 @@ async fn assertion_fixture() -> (PersonalGraphReplica<MemoryBackend>, String, St
     let mut replica = PersonalGraphReplica::for_identity(
         MemoryBackend::new(),
         GRAPH,
-        &alice,
+        alice.clone(),
         roster.clone(),
         selection(),
     )
     .unwrap();
-    let mut peer =
-        PersonalGraphReplica::for_identity(MemoryBackend::new(), GRAPH, &bob, roster, selection())
-            .unwrap();
+    let mut peer = PersonalGraphReplica::for_identity(
+        MemoryBackend::new(),
+        GRAPH,
+        bob.clone(),
+        roster,
+        selection(),
+    )
+    .unwrap();
     let seed = replica
         .author(vec![
             PersonalGraphEvent::AddNode {
@@ -277,7 +272,7 @@ async fn partitioned_graph_events_converge_and_retain_each_device_chronology() {
     let mut alice = PersonalGraphReplica::for_identity(
         MemoryBackend::new(),
         GRAPH,
-        alice_identity.as_ref(),
+        alice_identity.clone(),
         roster.clone(),
         selection(),
     )
@@ -285,7 +280,7 @@ async fn partitioned_graph_events_converge_and_retain_each_device_chronology() {
     let mut bob = PersonalGraphReplica::for_identity(
         MemoryBackend::new(),
         GRAPH,
-        bob_identity.as_ref(),
+        bob_identity.clone(),
         roster.clone(),
         selection(),
     )
@@ -431,12 +426,12 @@ async fn partitioned_graph_events_converge_and_retain_each_device_chronology() {
     let alice_store = alice.sync_store();
     let alice_accept = alice_store.clone();
     let alice_roster = roster.clone();
-    let (alice_endpoint, alice_gossip) = alice_transport.sync_parts().unwrap();
+    let (alice_endpoint, alice_gossip) = alice_transport.space_parts().unwrap();
     let alice_space = JoinedSpace::join::<_, u64, _, _>(
+        &alice_endpoint,
+        &alice_gossip,
         stickleback::lane_id("graphshell/personal-graph/v1", GRAPH),
         alice_store,
-        alice_endpoint,
-        alice_gossip,
         GRAPH,
         move |operation| {
             let store = alice_accept.clone();
@@ -454,12 +449,12 @@ async fn partitioned_graph_events_converge_and_retain_each_device_chronology() {
     let bob_store = bob.sync_store();
     let bob_accept = bob_store.clone();
     let bob_roster = roster.clone();
-    let (bob_endpoint, bob_gossip) = bob_transport.sync_parts().unwrap();
+    let (bob_endpoint, bob_gossip) = bob_transport.space_parts().unwrap();
     let bob_space = JoinedSpace::join::<_, u64, _, _>(
+        &bob_endpoint,
+        &bob_gossip,
         stickleback::lane_id("graphshell/personal-graph/v1", GRAPH),
         bob_store,
-        bob_endpoint,
-        bob_gossip,
         GRAPH,
         move |operation| {
             let store = bob_accept.clone();
@@ -482,6 +477,8 @@ async fn partitioned_graph_events_converge_and_retain_each_device_chronology() {
                 && b.access_records.len() == 2
                 && a.graph.projected_relations().count() == 1
                 && b.graph.projected_relations().count() == 1
+                && alice_space.sync_status().sync_rounds > 0
+                && bob_space.sync_status().sync_rounds > 0
             {
                 break (a, b);
             }
@@ -518,7 +515,7 @@ async fn partitioned_graph_events_converge_and_retain_each_device_chronology() {
         alice_projection
             .graph
             .facets()
-            .get(&A, &portolan::FacetId::new("graphshell.test/v1"),),
+            .get(&A, &periplus::FacetId::new("graphshell.test/v1"),),
         Some(&serde_json::json!({"device": "bob"}))
     );
     assert_eq!(
@@ -783,7 +780,6 @@ async fn a_sealed_graph_reads_back_and_still_reads_what_it_wrote_in_plaintext() 
     let mut replica =
         PersonalGraphReplica::new(backend.clone(), GRAPH, seed, roster.clone(), selection());
 
-    // Written before this device had a key.
     assert!(!replica.seals());
     let plain = replica
         .author(vec![PersonalGraphEvent::AddNode {
@@ -798,8 +794,6 @@ async fn a_sealed_graph_reads_back_and_still_reads_what_it_wrote_in_plaintext() 
         PersonalEncryption::Plaintext
     );
 
-    // The key arrives. Sealing starts from the next operation; nothing is
-    // rewritten, which is the whole point of reading both.
     let keys = keyring();
     replica.set_keyring(Arc::clone(&keys));
     assert!(replica.seals());
@@ -816,7 +810,6 @@ async fn a_sealed_graph_reads_back_and_still_reads_what_it_wrote_in_plaintext() 
         PersonalEncryption::GroupV1
     );
 
-    // The sealed body must not carry the plaintext it protects.
     let body = sealed.body.as_ref().unwrap().to_bytes();
     assert!(
         !String::from_utf8_lossy(&body).contains("sealed.test"),
@@ -835,8 +828,6 @@ async fn a_sealed_graph_reads_back_and_still_reads_what_it_wrote_in_plaintext() 
     assert!(projection.pending.is_empty());
 }
 
-/// A device without the key must say so, not quietly diverge. Two devices
-/// silently holding different graphs is the failure mode worth refusing.
 #[tokio::test]
 async fn a_sealed_operation_is_refused_by_a_device_with_no_key() {
     let seed = [0x72; 32];
@@ -877,9 +868,6 @@ async fn a_sealed_operation_is_refused_by_a_device_with_no_key() {
     );
 }
 
-/// The property that makes revocation fall out rather than be performed:
-/// every device folds the same set, so none of them re-seats what another
-/// retired.
 #[tokio::test]
 async fn the_reader_set_is_a_fold_every_device_computes_the_same_way() {
     let owner_seed = [0x81; 32];
@@ -906,8 +894,6 @@ async fn the_reader_set_is_a_fold_every_device_computes_the_same_way() {
         selection(),
     );
 
-    // The first admit bootstraps: nobody could authorize it, so it stands
-    // on its author's own authority and seats the author too.
     let opened = owner
         .author(vec![PersonalGraphEvent::AdmitReader {
             root: sibling_subject,
@@ -931,9 +917,6 @@ async fn the_reader_set_is_a_fold_every_device_computes_the_same_way() {
         "both devices fold the same set from the same operations"
     );
 
-    // Retiring on ONE device is enough, because the other reads the same
-    // fact rather than being told. This is the case the command-shaped
-    // version could not do.
     let retired = sibling
         .author(vec![PersonalGraphEvent::RetireReader {
             root: owner_subject,
@@ -954,9 +937,6 @@ async fn the_reader_set_is_a_fold_every_device_computes_the_same_way() {
     );
 }
 
-/// Authority is checked in the fold. An admit from a device that is not a
-/// reader is ignored rather than refused: it was validly authored and is
-/// simply not authoritative about who reads.
 #[tokio::test]
 async fn only_a_reader_can_name_another() {
     let owner_seed = [0x83; 32];
@@ -992,8 +972,6 @@ async fn only_a_reader_can_name_another() {
         .unwrap();
     stranger.accept(&opened).await.unwrap();
 
-    // On the roster, so this operation is admitted and stored. Not a
-    // reader, so it does not get to decide who reads.
     let overreach = stranger
         .author(vec![PersonalGraphEvent::AdmitReader {
             root: stranger_subject,
@@ -1011,7 +989,6 @@ async fn only_a_reader_can_name_another() {
     );
 }
 
-/// The set must never empty out, or nobody could ever admit anyone again.
 #[tokio::test]
 async fn the_last_reader_cannot_retire_itself() {
     let seed = [0x85; 32];

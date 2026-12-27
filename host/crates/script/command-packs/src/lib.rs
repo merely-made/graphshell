@@ -1,21 +1,27 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Lua command packs, registered and run (command packs CP2).
-//!
-//! [`PackRunner`] is the registry's [`document_host::LuaPackRuntime`]: it puts
-//! an admitted pack's commands in the host's `CommandSet` and runs one through
-//! `script-didge`. A run returns hest `Invocation`s, requests and never
-//! execution, after each is checked against the pack's grants (D2, D3).
-
 mod context;
+mod host;
+mod release;
 mod runner;
+mod runs;
+mod store;
 
 pub use context::{CONTEXT_VERSION, CommandContext, Focus};
+pub use document_host::mod_loader::PackContent;
+pub use host::{
+    HeldPack, Level, PACKS_DIR, PackHost, PackListing, PackRow, PackRun, PendingUpdate, RunOutcome,
+};
+pub use identity::Ed25519Keypair;
+pub use release::{
+    Judgement, PACK_RELEASE_FILE, Release, UpdatePolicy, release_beside, sign_pack,
+};
+pub use semver::Version;
 pub use runner::{PackLimits, PackRunner, Refusal};
+pub use runs::{DEFAULT_RUNS_KEPT, RunLog, RunRecord, now_unix};
+pub use script_engine_api::ScriptValue;
 
 #[cfg(test)]
+mod host_tests;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod update_tests;

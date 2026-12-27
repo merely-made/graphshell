@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Drop offscreen canvas paint before lowering it into a GPU scene. Culling
-//! individual paint bounds preserves captions that extend beyond node bodies
-//! and edges crossing the viewport with both endpoints outside it. Layout,
-//! simulation, hit testing, resource tables and paint-stack order are unchanged.
-
 use std::borrow::Cow;
 
 use paint_list_api::{LayoutRect, LayoutTransform, PaintCmd, StrokeJoin};
@@ -52,7 +41,6 @@ pub(super) fn visible_commands(commands: &[PaintCmd], viewport: LayoutRect) -> C
             && paint_bounds(command)
                 .and_then(|bounds| transform.outer_transformed_box2d(&bounds))
                 .is_some_and(|bounds| {
-                    // Retain uncertain geometry and a logical pixel for edge AA.
                     let coords = [bounds.min.x, bounds.min.y, bounds.max.x, bounds.max.y];
                     coords.into_iter().all(f32::is_finite)
                         && (bounds.max.x < viewport.min.x - 1.0
@@ -78,7 +66,6 @@ fn paint_bounds(command: &PaintCmd) -> Option<LayoutRect> {
         PaintCmd::DrawRadialGradient(item) => item.placement.bounds,
         PaintCmd::DrawConicGradient(item) => item.placement.bounds,
         PaintCmd::DrawStroke(item) if item.join != StrokeJoin::Miter => {
-            // A full width also covers a square cap's diagonal reach.
             item.placement
                 .bounds
                 .inflate(item.width.abs(), item.width.abs())
@@ -91,8 +78,6 @@ fn paint_bounds(command: &PaintCmd) -> Option<LayoutRect> {
                 .inflate(stroke.width.abs(), stroke.width.abs()),
             _ => return None,
         },
-        // Shadows, miter spikes, retained fragments and unfamiliar primitives
-        // have no proven finite ink bounds here. Leave them to the renderer.
         _ => return None,
     })
 }

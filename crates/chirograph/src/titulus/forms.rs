@@ -1,13 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl ActionFormV1 {
-    /// An empty form for `schema`, which must match the action it belongs to.
     pub fn new(schema: impl Into<String>) -> Self {
         Self {
             schema: schema.into(),
@@ -15,13 +8,11 @@ impl ActionFormV1 {
         }
     }
 
-    /// Append one input.
     pub fn with_field(mut self, field: ActionFormFieldV1) -> Self {
         self.fields.push(field);
         self
     }
 
-    /// Check static form facts before a host exposes the action.
     pub fn validate(&self) -> Result<(), ActionFormError> {
         if self.schema.trim().is_empty() {
             return Err(ActionFormError::EmptyFormSchema);
@@ -62,8 +53,6 @@ impl ActionFormV1 {
         Ok(())
     }
 
-    /// Build the version-one payload, canonical CBOR, after checking the
-    /// endpoint's form.
     pub fn compose_payload(
         &self,
         expected_schema: &str,
@@ -105,7 +94,6 @@ impl ActionFormV1 {
             values: &'a BTreeMap<String, String>,
         }
 
-        // Canonical CBOR, as every intent payload (engine split D231).
         crate::wire::encode(&Payload {
             schema: &self.schema,
             values,
@@ -113,10 +101,6 @@ impl ActionFormV1 {
         .map_err(|error| ActionFormError::Encode(error.to_string()))
     }
 
-    /// The JSON Schema a caller's values must satisfy: a closed object with
-    /// every field a required property, each an `enum` of the endpoint's exact
-    /// values. An optional field also admits `null`, which omits it.
-    /// Constraints only; labels and guidance stay on the form.
     pub fn values_schema(&self) -> Result<serde_json::Value, ActionFormError> {
         self.validate()?;
         let mut properties = serde_json::Map::new();
@@ -144,9 +128,6 @@ impl ActionFormV1 {
         }))
     }
 
-    /// Build the payload from values written as JSON under
-    /// [`Self::values_schema`]. The same checks as [`Self::compose_payload`]
-    /// decide; a value that is neither a string nor `null` was never offered.
     pub fn compose_payload_json(
         &self,
         expected_schema: &str,
@@ -161,7 +142,6 @@ impl ActionFormV1 {
                 serde_json::Value::String(value) => {
                     exact.insert(name.clone(), value.clone());
                 },
-                // An omitted field; its name must still be one the form has.
                 serde_json::Value::Null if self.fields.iter().any(|field| field.name == *name) => {
                 },
                 serde_json::Value::Null => return Err(ActionFormError::UnknownField(name.clone())),
@@ -178,7 +158,6 @@ impl ActionFormV1 {
 }
 
 impl ActionFormFieldV1 {
-    /// A required field offering exactly these choices.
     pub fn choice(
         name: impl Into<String>,
         label: impl Into<String>,
@@ -193,13 +172,11 @@ impl ActionFormFieldV1 {
         }
     }
 
-    /// Add the longer guidance.
     pub fn with_description(mut self, description: impl Into<String>) -> Self {
         self.description = description.into();
         self
     }
 
-    /// Let this field be omitted when the payload is composed.
     pub fn optional(mut self) -> Self {
         self.required = false;
         self
@@ -207,7 +184,6 @@ impl ActionFormFieldV1 {
 }
 
 impl ActionFormChoiceV1 {
-    /// A choice carrying `value` behind `label`.
     pub fn new(value: impl Into<String>, label: impl Into<String>) -> Self {
         Self {
             value: value.into(),
@@ -216,7 +192,6 @@ impl ActionFormChoiceV1 {
         }
     }
 
-    /// Add the longer guidance.
     pub fn with_description(mut self, description: impl Into<String>) -> Self {
         self.description = Some(description.into());
         self

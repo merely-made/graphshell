@@ -1,17 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
-/// One transcript entry as a participant logs it.
 pub fn log_line((label, result): &(String, String)) -> String {
     format!("{label}{SEPARATOR}{result}")
 }
 
-/// A participant's logged transcript, back as entries.
 pub fn from_log(lines: &[String]) -> Vec<(String, String)> {
     lines
         .iter()
@@ -20,7 +12,6 @@ pub fn from_log(lines: &[String]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// What [`run`] must have seen, whichever binding carried it.
 pub fn assert_outcomes(transcript: &[(String, String)]) {
     assert_eq!(transcript.len(), CALLS, "{transcript:#?}");
     let expect = |label: &str, needle: &str| {
@@ -59,7 +50,6 @@ pub fn assert_outcomes(transcript: &[(String, String)]) {
     assert!(no_disconnect, "{transcript:#?}");
 }
 
-/// Values at the edges, for crossing a component unchanged.
 pub fn edge_snapshot() -> SettingsSnapshot {
     let owner = FixtureOwner {
         zoom: f64::MIN_POSITIVE,
@@ -74,7 +64,6 @@ pub fn edge_snapshot() -> SettingsSnapshot {
     crate::wire_snapshot(&s)
 }
 
-/// Every write outcome case, for crossing a component unchanged.
 pub fn edge_outcomes() -> Vec<WriteOutcome> {
     use crate::bindings::{CommittedWrite, Conflict, Refusal, ValidationFailure};
     let guard = Guard {
@@ -109,7 +98,6 @@ pub fn edge_outcomes() -> Vec<WriteOutcome> {
     ]
 }
 
-/// The failure cases, for crossing a component unchanged.
 pub fn edge_failures() -> Vec<Failure> {
     vec![
         Failure::Denied("ä — ✓".into()),

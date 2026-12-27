@@ -1,12 +1,4 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Per-mere predicate nature, recorded as ordinary resource metadata.
-
 use super::{CapturedDelta, Graph, GraphStratum, ResourceNode};
-// Placement reads the core and workspace table first, then the declarations.
 use crate::persistence::{PersistedResourceFacet, PersistedResourceRecord};
 use crate::types::mint_local_statement_id;
 use crate::workspace::predicate_stratum as built_in_predicate_stratum;
@@ -26,7 +18,6 @@ pub(crate) use mere::model::predicate_declarations::invalid;
 mod tests;
 
 impl Graph {
-    /// The declarations held by this mere for one predicate.
     pub fn predicate_declarations(
         &self,
         predicate: &str,
@@ -37,7 +28,6 @@ impl Graph {
         predicate_declarations_from_record(&record)
     }
 
-    /// Placement for a future assertion; exact historical handles retain their stores.
     pub fn effective_predicate_stratum(
         &self,
         predicate: &str,
@@ -51,7 +41,6 @@ impl Graph {
         }
     }
 
-    /// Retain an authored nature change and explicitly select it for future writes.
     pub fn declare_predicate(
         &mut self,
         predicate: &str,
@@ -90,7 +79,6 @@ impl Graph {
         Ok(declaration_id)
     }
 
-    /// Resolve a retained conflict by exact declaration id, without moving statements.
     pub fn select_predicate_declaration(
         &mut self,
         predicate: &str,

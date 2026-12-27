@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Unix: `/proc` reads on Linux; elsewhere the identity walls are empty until
-//! the remote runner (H5) brings its own.
-
 #![allow(unsafe_code)]
 
 use std::process::{Child, Command};
@@ -37,7 +28,6 @@ pub fn processes() -> Vec<ProcessEntry> {
             .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse::<u32>().ok())
             .filter_map(|pid| {
                 let (name, rest) = stat_fields(pid)?;
-                // After the name: state, ppid, ..., starttime is field 22 (index 19).
                 Some(ProcessEntry {
                     pid,
                     parent: rest.get(1)?.parse().ok()?,
@@ -56,7 +46,6 @@ pub fn started(pid: u32) -> Option<u64> {
     #[cfg(target_os = "linux")]
     {
         let (_, rest) = stat_fields(pid)?;
-        // A zombie has exited; it is not alive for the harness's purposes.
         if rest.first().map(String::as_str) == Some("Z") {
             return None;
         }
@@ -73,7 +62,6 @@ pub fn pipe_names() -> Vec<String> {
     Vec::new()
 }
 
-/// Off Windows the parent-death signal does the job object's work on Linux.
 pub struct Job;
 
 impl Job {
@@ -86,7 +74,6 @@ impl Job {
     }
 }
 
-/// Kill the child when the thread that spawned it dies (Linux).
 pub fn die_with_parent(command: &mut Command) {
     #[cfg(target_os = "linux")]
     {
@@ -104,7 +91,6 @@ pub fn die_with_parent(command: &mut Command) {
     let _ = command;
 }
 
-/// The one-minute load average: the run queue's Unix measure.
 pub fn cpu_queue() -> Option<f64> {
     std::fs::read_to_string("/proc/loadavg")
         .ok()?

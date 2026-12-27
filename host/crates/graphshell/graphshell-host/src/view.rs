@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::fmt::Write;
 
 use base64::Engine;
@@ -17,26 +11,22 @@ mod actions;
 pub use actions::guest_action_symbol;
 use actions::render_actions;
 
-/// One intent outcome shown beside a headed projection receipt.
 pub struct IntentReceiptView {
     pub label: String,
     pub result: String,
     pub detail: String,
 }
 
-/// One scene item's world-space origin, in explicit item order.
 pub struct ScenePlacementView {
     pub x: f32,
     pub y: f32,
 }
 
-/// A relation between indexes in [`ProjectionLayoutView::placements`].
 pub struct SceneRelationView {
     pub from: usize,
     pub to: usize,
 }
 
-/// One visible environment element realized from portable scene data alone.
 pub struct SceneBackdropView {
     pub kind: String,
     pub x: f32,
@@ -46,8 +36,6 @@ pub struct SceneBackdropView {
     pub collidable: bool,
 }
 
-/// The spatial part of a disclosed Scenograph scene, kept separate from the
-/// resolved presentation payloads that fill each placed item.
 pub struct ProjectionLayoutView {
     pub backdrops: Vec<SceneBackdropView>,
     pub placements: Vec<ScenePlacementView>,
@@ -152,7 +140,6 @@ fn world_origin(
     None
 }
 
-/// Product-neutral data for a single live projection receipt.
 pub struct ProjectionReceiptView {
     pub eyebrow: String,
     pub title: String,
@@ -164,8 +151,6 @@ pub struct ProjectionReceiptView {
     pub intents: Vec<IntentReceiptView>,
 }
 
-/// Render one Graphshell projection plus endpoint intent receipts as native,
-/// responsive semantic HTML.
 pub fn render_projection_receipt(view: &ProjectionReceiptView) -> String {
     let mut html = String::from(
         r##"<!doctype html>
@@ -432,12 +417,6 @@ fn render_item(html: &mut String, presentation: &ResolvedPresentation) {
             html.push_str("</div></div>");
         },
         ResolvedContent::EditableText(text) => {
-            // Rendered read-only on purpose. This view is the G1 semantic
-            // receipt, not an editor: it has no way to accept a change and no
-            // way to send one back, so showing an editable affordance here
-            // would advertise something the surface cannot do. The address and
-            // media type are disclosed so the reader can see *what* was
-            // offered, and the advertised actions still render.
             write!(
                 html,
                 "<article class=\"item text\" role=\"{}\" aria-label=\"{}\"><div class=\"card-top\"><div><span class=\"card-kicker\">Editable text (read-only here)</span><h3>{}</h3></div></div><p class=\"text-address\">{} · {}</p><pre>{}</pre>",

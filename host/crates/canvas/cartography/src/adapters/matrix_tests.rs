@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::collections::BTreeMap;
 
 use scenomise::projection::{ProjectionOccurrence, ProjectionValue, RelationshipProvenance};
@@ -12,23 +6,16 @@ use serde_json::Value;
 use super::*;
 use crate::reading::default_graph_reading_registry;
 
-/// The site's repository adapter, which both of its authorities use.
 pub(crate) const SITE_REPOSITORY_ADAPTER: &str = "mer3ly.repository-graph/v1";
 const SITE_RELATION_ADAPTER: &str = "mer3ly.repository-relation/v1";
 const SITE_DERIVATION_ADAPTER: &str = "mer3ly.matrix-derivation/v1";
 
-/// A site graph (`mer3ly.repo-graph/v1`'s nodes and edges) disclosed as a host
-/// dataset at `revision`: each node an occurrence with its label, class,
-/// status and push time, each edge a relationship whose method is the site's
-/// edge provenance.
 pub(crate) fn site_dataset(
     graph: &Value,
     resource: &str,
     revision: &str,
 ) -> (ProjectionDataset, Vec<DisclosedRelationship>) {
     let text = |value: &Value, key: &str| value[key].as_str().unwrap().to_owned();
-    // Typed through the dataset, since cartography reaches scenograph's
-    // binding type only through scenomise's fields.
     let mut dataset: ProjectionDataset = serde_json::from_value(serde_json::json!({
         "source": {
             "authority": "https://merelyllc.com",
@@ -112,7 +99,6 @@ fn fixture() -> Value {
     serde_json::from_str(include_str!("../../fixtures/site_matrix.json")).unwrap()
 }
 
-/// The site's adapters, read as this derivation's.
 fn site_adapter(adapter: &str) -> &str {
     match adapter {
         SITE_RELATION_ADAPTER => DISCLOSED_RELATIONSHIP_ADAPTER,
@@ -134,8 +120,6 @@ fn the_site_matrix_reproduces_through_the_shared_derivation() {
         );
         (axis, dataset, relationships)
     });
-    // The column axis is the site's `changes` reading of an authority with
-    // one revision, whose actors are every occurrence.
     let axes = data
         .each_ref()
         .map(|(axis, dataset, relationships)| ReadingAxis {
@@ -261,7 +245,6 @@ fn a_two_reading_matrix_crosses_neighbors_with_the_graph() {
     assert_eq!(relation.kind, MatrixCellKind::Relation);
     assert_eq!(relation.description, "1 relation from Mere to Genet");
     assert_eq!(relation.contributors[0].provenance, "derived");
-    // A relation from outside the focus reading still reaches its cell.
     assert_eq!(
         matrix.cell(0, 0).unwrap().kind,
         MatrixCellKind::IdentityMatch
@@ -301,7 +284,6 @@ fn axis_readings_are_actor_readings_with_their_inputs() {
             axis: MatrixRole::Columns
         }
     );
-    // Without a predecessor, the changes reading selects every actor.
     let first =
         project_two_reading_matrix(&axis("neighbors", Some("genet")), &axis("changes", None))
             .unwrap();

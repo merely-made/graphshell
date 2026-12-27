@@ -1,39 +1,16 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Productive-selection probe — Confirmed dismissal of a configured
-//! surface must be followed by a "productive" event.
-
 use std::sync::Mutex;
 
 use crate::ux_observability::{DismissReason, SurfaceId, UxEvent};
 
 use super::{ProbeFailure, UxProbe};
 
-/// One outcome that satisfies a [`ProductiveRule`]. A rule is satisfied
-/// when the next event after the configured surface's Confirmed dismissal
-/// matches any of its outcomes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProductiveOutcome {
-    /// Any [`UxEvent::ActionDispatched`] satisfies the rule. Use for
-    /// surfaces whose only effect is dispatching an action
-    /// (Command Palette, Confirm Dialog).
     AnyAction,
-    /// A [`UxEvent::SurfaceOpened`] for `surface` satisfies the rule.
-    /// Use for surfaces that route to a successor modal (Context Menu's
-    /// destructive path opens ConfirmDialog; Command Palette host-routed
-    /// actions open NodeCreate / FrameRename).
     Open(SurfaceId),
-    /// Any [`UxEvent::OpenNodeDispatched`] satisfies the rule. Use for
-    /// surfaces whose effect is opening a node (Node Finder).
     OpenNode,
 }
 
-/// Pairs a surface with the set of outcomes that count as productive
-/// when that surface emits a Confirmed dismissal.
 #[derive(Debug, Clone)]
 pub struct ProductiveRule {
     pub surface: SurfaceId,
@@ -46,14 +23,6 @@ impl ProductiveRule {
     }
 }
 
-/// Asserts that every Confirmed dismissal of a configured surface is
-/// followed (as the very next observable event) by a matching
-/// [`ProductiveOutcome`]. The strictness of "very next event" relies
-/// on the host emitting Dismissed → productive in the same update arm,
-/// which the iced host satisfies for all five gs::Modal-backed surfaces.
-///
-/// Cancelled / Superseded / Programmatic dismissals are ignored —
-/// only Confirmed dismissals carry the productive expectation.
 pub struct ProductiveSelectionProbe {
     rules: Vec<ProductiveRule>,
     pending: Mutex<Option<Pending>>,
@@ -74,12 +43,6 @@ impl ProductiveSelectionProbe {
         }
     }
 
-    /// Default rule set wiring the four selection-shaped surfaces the
-    /// iced host emits today: Command Palette and Confirm Dialog
-    /// confirm via `ActionDispatched`; Node Finder via
-    /// `OpenNodeDispatched`; Context Menu via either `ActionDispatched`
-    /// (immediate path) or `SurfaceOpened { ConfirmDialog }`
-    /// (destructive gate path).
     pub fn iced_default() -> Self {
         Self::new(vec![
             ProductiveRule::new(
@@ -121,9 +84,6 @@ impl UxProbe for ProductiveSelectionProbe {
     }
 
     fn observe(&self, event: &UxEvent) {
-        // First: if a productive expectation is pending, check whether
-        // *this* event satisfies it. If so, clear the pending slot. If
-        // not, record a failure (the dismissal was unproductive).
         let mut pending = self.pending.lock().unwrap();
         if let Some(p) = pending.as_ref() {
             let rule = &self.rules[p.rule_idx];
@@ -147,8 +107,6 @@ impl UxProbe for ProductiveSelectionProbe {
             }
         }
 
-        // Second: if this event is a Confirmed dismissal of a configured
-        // surface, arm a new expectation for the next event.
         if let UxEvent::SurfaceDismissed {
             surface,
             reason: DismissReason::Confirmed,

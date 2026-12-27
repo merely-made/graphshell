@@ -1,26 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The WebRTC door's signaling listener: somewhere a browser can post an
-//! offer. Lifted from Turnstone's C4 host (graphshell:mere-cli D5), and still
-//! the dumbest thing that works (T8, "keep HTTP for now"): one POST carries
-//! the offer, its response carries the answer, and there is no trickle.
-//!
-//! Nothing here authenticates. The door does, over the data channel this
-//! answer opens ([`crate::webrtc_session::serve_webrtc_join`]); signaling is a
-//! relay nobody trusts, which is what the door is built to be carried over.
-//!
-//! | Route | Answer |
-//! |---|---|
-//! | `GET /health` | `ok` |
-//! | `GET /invite` | the invite fragment |
-//! | `POST /offer` | the answer SDP; the opened channel goes to [`SignalingHooks::joined`] |
-//! | `OPTIONS *` | `204`, for a browser's preflight |
-//! | anything else | [`SignalingHooks::route`], else `404` |
-
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -29,25 +6,17 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use webrtc_carrier::native::{Answerer, AnswererConfig, CarrierConfig};
 
-/// The largest offer accepted. A browser's offer SDP is a few kilobytes.
 pub const MAX_OFFER_BYTES: usize = 64 * 1024;
-/// The most header bytes read before a request is refused.
 pub const MAX_HEADER_BYTES: usize = 16 * 1024;
 
-/// Where answers bind, and what `/invite` serves.
 #[derive(Clone, Debug)]
 pub struct SignalingConfig {
-    /// The UDP address each answerer binds.
     pub bind: SocketAddr,
-    /// The addresses an answer advertises. Declare exactly what the browser
-    /// can reach: the carrier labels inbound datagrams with the first one.
     pub advertise: Vec<IpAddr>,
-    /// The invite fragment `GET /invite` serves.
     pub fragment: String,
     pub carrier: CarrierConfig,
 }
 
-/// One reply a product route gives.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reply {
     pub status: &'static str,
@@ -67,16 +36,10 @@ type Joined = dyn Fn(u64, Answerer) + Send + Sync;
 type Route = dyn Fn(&str, &str) -> Option<Reply> + Send + Sync;
 type Report = dyn Fn(u64, &str) + Send + Sync;
 
-/// What a product does with the listener's events.
 #[derive(Clone)]
 pub struct SignalingHooks {
-    /// An offer was answered; `joined` owns the answerer from here (accept
-    /// the channel, run the door). Called on the request's task, so spawn
-    /// anything long.
     pub joined: Arc<Joined>,
-    /// A route the product adds, by method and path.
     pub route: Option<Arc<Route>>,
-    /// A request that failed, for the product's log.
     pub report: Option<Arc<Report>>,
 }
 
@@ -103,8 +66,6 @@ impl SignalingHooks {
     }
 }
 
-/// Serve signaling on `listener` until it fails. Each request runs on its
-/// own task, so one slow visitor never queues the next.
 pub async fn serve_signaling(
     listener: TcpListener,
     config: SignalingConfig,
@@ -184,8 +145,6 @@ async fn serve_request(
             if offer.trim().is_empty() {
                 return respond(&mut write, &Reply::new("400 Bad Request", "empty offer")).await;
             }
-            // A fresh answerer per offer: `accept` consumes it, and each
-            // session gets its own socket and certificate.
             let mut answerer = Answerer::bind(AnswererConfig {
                 bind: config.bind,
                 advertise: config.advertise.clone(),

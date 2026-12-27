@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Suggestions from the links a page carries that the graph does not yet hold
-//! (graph grammar, *Suggestions and derived content*). Each admitted link is a
-//! **derived member**: a session-only node, linked from every page that offers
-//! it, that the host never persists. Selecting one keeps it: it stops being
-//! offered and the host takes it through [`Canvas::take_kept_links`] to write
-//! it as the person's own. Which links are minted is the canvas's one admitted
-//! set (`suggestions.rs`), so turning suggestions off removes them. A host that
-//! reinstalls the graph drops derived members; the next frame mints them again.
-
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use kernel::geometry::PortablePoint;
@@ -26,25 +11,16 @@ use mere::profile::core::{self as core_pack, ids};
 use super::Canvas;
 use super::build::hyperlink;
 
-/// The suggestion source name links offer under.
 pub const LINK_SOURCE: &str = "links";
-/// How far from its page a derived member is seeded.
 const SEED_RADIUS: f32 = 90.0;
 
-/// A derived member the person selected, for the host to write as their own.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeptLink {
-    /// The canvas's derived member, replaced once the host's write lands.
     pub member: uuid::Uuid,
     pub url: String,
-    /// A page that still held the link when it was kept (the least id when
-    /// several did); `None` when no page did.
     pub origin: Option<uuid::Uuid>,
 }
 
-/// A link on offer: its member id and the live pages that offer it, in the
-/// order they offered. Pages only dedupe the member; the graph relation from
-/// each page is what says where a link was found.
 pub(crate) struct LinkOffer {
     pub(crate) member: uuid::Uuid,
     url: String,
@@ -59,11 +35,8 @@ struct Derived {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct LinkSuggestions {
-    /// (page, link) in the order the pages offered them.
     offers: Vec<(uuid::Uuid, String)>,
-    /// Pages that have offered (even nothing), so a host reads each once.
     pages: std::collections::BTreeSet<uuid::Uuid>,
-    /// Derived members by id.
     derived: BTreeMap<uuid::Uuid, Derived>,
     kept: Vec<KeptLink>,
 }
@@ -74,7 +47,6 @@ impl LinkSuggestions {
     }
 }
 
-/// A link's member id: the same link mints the same id, every session.
 fn link_member(url: &str) -> uuid::Uuid {
     let hash = |salt: u64| {
         url.bytes().fold(0xcbf2_9ce4_8422_2325 ^ salt, |h, b| {
@@ -88,8 +60,6 @@ fn link_member(url: &str) -> uuid::Uuid {
 }
 
 impl Canvas {
-    /// Offer the links `page` carries, replacing what it offered before. Links
-    /// the graph already holds are skipped; the settings decide how many show.
     pub fn offer_page_links(&mut self, page: uuid::Uuid, links: impl IntoIterator<Item = String>) {
         self.grammar.links.pages.insert(page);
         let held = self.held_urls();
@@ -109,12 +79,10 @@ impl Canvas {
         self.admit_suggestions();
     }
 
-    /// Whether `page` has offered its links already.
     pub fn has_offered_links(&self, page: uuid::Uuid) -> bool {
         self.grammar.links.pages.contains(&page)
     }
 
-    /// Whether `member` is a derived member (session-only, never persisted).
     pub fn is_derived_member(&self, member: uuid::Uuid) -> bool {
         self.grammar.links.is_derived(member)
     }
@@ -123,12 +91,10 @@ impl Canvas {
         self.grammar.links.derived.keys().copied().collect()
     }
 
-    /// The links kept since the last call, oldest first.
     pub fn take_kept_links(&mut self) -> Vec<KeptLink> {
         std::mem::take(&mut self.grammar.links.kept)
     }
 
-    /// URLs the graph holds as the person's own (not derived).
     fn held_urls(&self) -> HashSet<String> {
         self.graph
             .nodes()
@@ -137,7 +103,6 @@ impl Canvas {
             .collect()
     }
 
-    /// Forget derived members the graph no longer holds.
     pub(crate) fn prune_derived(&mut self) {
         let graph = &self.graph;
         self.grammar
@@ -146,8 +111,6 @@ impl Canvas {
             .retain(|id, _| graph.get_node_key_by_id(*id).is_some());
     }
 
-    /// The links that could be minted: offered by a live page, not held and
-    /// not already kept, one per URL in the order first offered.
     pub(crate) fn link_candidates(&self) -> Vec<LinkOffer> {
         let held = self.held_urls();
         let links = &self.grammar.links;
@@ -181,9 +144,6 @@ impl Canvas {
         out
     }
 
-    /// Make the derived members the admitted ones: remove those no longer
-    /// admitted, mint those that are new and keep each one's hyperlink from
-    /// every page that offers it (and from no page that stopped).
     pub(crate) fn sync_link_members(&mut self, offers: &[LinkOffer], admitted: &[uuid::Uuid]) {
         let admitted: HashSet<uuid::Uuid> = admitted.iter().copied().collect();
         let offers: Vec<&LinkOffer> = offers
@@ -236,8 +196,6 @@ impl Canvas {
         }
     }
 
-    /// Add `offer`'s derived member, seeded beside the page `first` that
-    /// offered it first.
     fn mint_link(&mut self, offer: &LinkOffer, first: NodeKey) -> (NodeKey, Point2D<f32>) {
         let center = self
             .view
@@ -258,9 +216,6 @@ impl Canvas {
         (key, Point2D::new(at.x, at.y))
     }
 
-    /// Hold a hyperlink from each of `pages` to `member` and withdraw the ones
-    /// from pages that offered links before but no longer offer this one.
-    /// Returns whether the graph changed.
     fn sync_link_relations(&mut self, member: NodeKey, pages: &[NodeKey]) -> bool {
         let mut holders = self.link_holders(member);
         let mut changed = false;
@@ -293,7 +248,6 @@ impl Canvas {
         changed
     }
 
-    /// The nodes holding a hyperlink to `member`, whichever stratum holds it.
     fn link_holders(&self, member: NodeKey) -> Vec<NodeKey> {
         let hyperlink = RelationSelector::predicate(core_pack::iri(ids::REL_HYPERLINK));
         self.graph
@@ -303,8 +257,6 @@ impl Canvas {
             .collect()
     }
 
-    /// Per frame: keep a selected derived member, and mint again after a host
-    /// reinstalled the graph.
     pub(crate) fn tend_link_suggestions(&mut self) {
         let selected: Vec<NodeKey> = self.selected.iter().copied().collect();
         let mut kept_any = false;
@@ -340,8 +292,6 @@ impl Canvas {
         }
     }
 
-    /// The page `member` was found on, read from the graph at keep time: the
-    /// least id among the pages still holding a hyperlink to it.
     fn link_origin(&self, member: NodeKey) -> Option<uuid::Uuid> {
         self.link_holders(member)
             .into_iter()

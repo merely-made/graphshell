@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The channel registry's receipts (dynamics grammar plan, G2b): each
-//! producer runs once per key and once more when its key moves, with the
-//! counter shown counting; and the producers that moved from cartography give
-//! their pre-migration placements through cartography's adapters.
-
 use std::collections::HashMap;
 
 use crate::adapters::channels_read;
@@ -23,7 +12,6 @@ use super::{BridgeMetric, ChannelRegistry, ImportanceMetric, RegistryRuns, recen
 
 const EPSILON: f32 = 0.01;
 
-/// cartography's parity fixture: a hub with three spokes, a pair, and a loner.
 fn parity_fixture() -> (Graph, Vec<NodeKey>) {
     parity_fixture_in_store(false)
 }
@@ -92,7 +80,6 @@ fn assert_golden(
     }
 }
 
-/// cartography's spectral golden, from the registry's coordinates.
 #[test]
 fn spectral_from_the_registry_matches_the_pre_migration_placement() {
     for legacy_surface in [false, true] {
@@ -129,7 +116,6 @@ fn spectral_from_the_registry_matches_the_pre_migration_placement() {
     }
 }
 
-/// cartography's radial golden, from the registry's rings.
 #[test]
 fn radial_from_the_registry_matches_the_pre_migration_placement() {
     for legacy_surface in [false, true] {
@@ -171,8 +157,6 @@ fn radial_from_the_registry_matches_the_pre_migration_placement() {
     }
 }
 
-/// Moved from cartography's spiral tests: visits in one tick tie, and the
-/// tie goes to the larger stable id.
 #[test]
 fn equal_recency_uses_stable_identity_order() {
     let mut graph = Graph::new();
@@ -205,10 +189,6 @@ fn equal_recency_uses_stable_identity_order() {
 }
 
 #[cfg(feature = "canvas")]
-/// F51: size by recency takes the spiral's `f64` arithmetic. Against the
-/// canvas's former `f32` form, on the generated graph with its own visit
-/// times and again with millisecond times a few seconds apart, the two agree
-/// to within a millionth.
 #[test]
 fn the_recency_values_agree_with_the_former_f32_form() {
     let former = |graph: &Graph| -> HashMap<NodeKey, f32> {
@@ -264,9 +244,6 @@ fn edge(graph: &mut Graph, a: NodeKey, b: NodeKey) {
     graph.assert_semantic_predicate(a, b, "links".to_string());
 }
 
-/// Every producer: one run for one key however often it is read, one more
-/// when its key moves, none when an unrelated key moves; and a second
-/// registry's direct call shows the counter counts from zero.
 #[test]
 fn each_producer_runs_once_per_key() {
     let (mut graph, keys) = parity_fixture();
@@ -301,7 +278,6 @@ fn each_producer_runs_once_per_key() {
     };
     assert_eq!(registry.runs(), once, "each once, read three times");
 
-    // A visit moves recency's key alone.
     let node_id = graph.get_node(keys[6]).unwrap().id;
     apply_graph_delta(
         &mut graph,
@@ -317,7 +293,6 @@ fn each_producer_runs_once_per_key() {
         "a visit reruns recency only"
     );
 
-    // A recorded URL move retains the shown Resource binding, moving only sites.
     apply_graph_delta(
         &mut graph,
         GraphDelta::ReplaySetNodeUrlById {
@@ -336,7 +311,6 @@ fn each_producer_runs_once_per_key() {
         "a recorded URL move reruns the sites only"
     );
 
-    // An edge moves structure, so every topology fact runs once more.
     edge(&mut graph, keys[5], keys[6]);
     read_all(&mut registry, &graph);
     assert_eq!(
@@ -356,7 +330,6 @@ fn each_producer_runs_once_per_key() {
         "structure reruns everything keyed to it"
     );
 
-    // A parameter is part of the key: another focus, metric, floor or count.
     registry.rings(&graph, keys[4]);
     registry.bridges(&graph, BridgeMetric::Articulation, 0.5);
     registry.structural_affinity(&graph, 0.3);
@@ -367,15 +340,12 @@ fn each_producer_runs_once_per_key() {
         (3, 3, 3, 3)
     );
 
-    // The control: a fresh registry's one direct call counts one.
     let mut fresh = ChannelRegistry::new();
     assert_eq!(fresh.runs(), RegistryRuns::default());
     fresh.spectral(&graph, 200);
     assert_eq!(fresh.runs().spectral, 1, "the counter counts");
 }
 
-/// Live navigation changes the Resource projected through a Surface, so cached
-/// topology must lose the old page's links and regain them when it returns.
 #[test]
 fn live_resource_rebinding_invalidates_cached_topology() {
     let (mut graph, keys) = parity_fixture();
@@ -406,8 +376,6 @@ fn live_resource_rebinding_invalidates_cached_topology() {
     assert_eq!(registry.degree_weights(&graph), &before);
 }
 
-/// An off-thread partition is taken once for its revision, and a stale one
-/// is not fresh.
 #[test]
 fn an_offered_partition_counts_once_and_goes_stale_with_structure() {
     let (mut graph, keys) = parity_fixture();
@@ -417,7 +385,6 @@ fn an_offered_partition_counts_once_and_goes_stale_with_structure() {
     assert!(!registry.offer_community(&graph, graph.structural_input_key(), partition));
     assert_eq!(registry.runs().community, 1);
     assert!(registry.community_is_fresh(&graph));
-    // Reading it now computes nothing.
     registry.community(&graph);
     assert_eq!(registry.runs().community, 1);
     edge(&mut graph, keys[4], keys[6]);
@@ -428,14 +395,9 @@ fn an_offered_partition_counts_once_and_goes_stale_with_structure() {
     );
 }
 
-/// One enumeration order, computed once by the registry and carried in the
-/// request (F84): a score's ordinals follow `order.timeline` as the request
-/// carries it, which the Timeline's axis and the Spiral's graph order also
-/// read.
 #[test]
 fn the_enumeration_channel_is_the_order_every_score_ordinal_follows() {
     let (mut graph, keys) = parity_fixture();
-    // A removal and a re-add, so the order is not the order of insertion.
     graph.remove_node(keys[2]);
     graph.add_node_with_id(
         Uuid::from_u128(0x2000),
@@ -480,7 +442,6 @@ fn topology_producers_combine_resource_and_surface_buckets() {
         "https://parity.example/1#alias".into(),
         PortablePoint::new(0.0, 0.0),
     );
-    // Live lifecycle is deliberately explicit in this raw fixture.
     let alias_id = graph.get_node(alias).unwrap().id.to_string();
     kernel::graph::replay_captured_deltas_onto(
         &mut graph,

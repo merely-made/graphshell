@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! The embedded reservoir uses the resident's configured personal transport
-//! and device blob store. Its task scope stops their watchers before close.
 use super::*;
 use crate::{resident_blobs::ResidentBlobCustody, sync::personal_sync_host::PersonalSyncHost};
 
@@ -32,6 +27,7 @@ impl DomainTransport {
         let settings_file = crate::settings::settings_path(&app_dir, &profile);
         let owner =
             crate::settings::OwnerSettings::load(&settings_file).map_err(|e| e.to_string())?;
+        host.name_device(owner.device_label.clone());
         let routes = MereRoutes::new(
             options.shared_root.clone(),
             options.persona,
@@ -43,7 +39,7 @@ impl DomainTransport {
         .with_profile_subject_authority(host.clone());
         let mut routes = configure(routes).await?;
         let meres = reservoir.meres().await?;
-        let mut needs_sync = routes.configures_causal_domains();
+        let mut needs_sync = routes.configures_causal_domains(options.domain.as_str());
         for mere in &meres {
             needs_sync |= routes.uses_causal_store(mere)?;
         }
@@ -51,8 +47,15 @@ impl DomainTransport {
             let data = crate::settings::default_data_root(&app_dir);
             let blobs = ResidentBlobCustody::open(&data, &owner.content).await?;
             self.blobs = Some(blobs.clone());
-            let started = crate::personal_sync::start(
+            let listed = crate::sync::listed_device::ListedCustody {
+                custody: host.clone(),
+                wallet: host
+                    .wallet_dir()
+                    .unwrap_or_else(|| options.shared_root.clone()),
+            };
+            let started = match crate::personal_sync::start(
                 host.as_ref(),
+                listed,
                 &app_dir,
                 &options.shared_root,
                 &profile,
@@ -64,7 +67,16 @@ impl DomainTransport {
                 blobs.clone(),
             )
             .await
-            .map_err(|e| e.to_string())?;
+            {
+                Ok(started) => started,
+                Err(error) => match error.listed_refusal() {
+                    Some(refusal) => {
+                        tracing::warn!(%refusal, "custody refused the listed personal graph; sync is off");
+                        None
+                    },
+                    None => return Err(error.to_string()),
+                },
+            };
             self.sync = started.map(|started| started.host);
             routes = routes
                 .with_domain_transport(self.sync.clone(), host)

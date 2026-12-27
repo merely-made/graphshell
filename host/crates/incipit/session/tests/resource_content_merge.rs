@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! pandect's resource-content compose tests (Mere 675fd8111,
-//! `resource_content_merge_tests.rs`) over incipit-session's snapshot merge,
-//! which they test (engine split D272).
-
 use incipit_session::snapshot_merge::try_merge_snapshots;
 use kernel::graph::Graph;
 use kernel::graph::apply::add_node;
@@ -24,7 +14,7 @@ fn graph(status: ClassificationStatus, author: &str, handle: &str) -> Graph {
         "https://example.test/page".into(),
         Default::default(),
     );
-    assert!(graph.add_node_classifications(
+    assert!(graph.add_shown_classifications(
         key,
         vec![NodeClassification {
             scheme: ClassificationScheme::Custom("rdf:type".into()),
@@ -64,7 +54,7 @@ fn composition_preserves_classification_variants_origins_and_literal_handles() {
     let right = b.to_snapshot();
     let (merged, _) = try_merge_snapshots(&left, &right).unwrap();
     assert_eq!(merged.nodes.len(), 2);
-    let resource = portolan::resource_id("https://example.test/page");
+    let resource = periplus::resource_id("https://example.test/page");
     let materialized = Graph::try_from_recorded_snapshot(&merged).unwrap();
     let variants = materialized.resource_classification_variants(resource);
     assert_eq!(variants.len(), 2);

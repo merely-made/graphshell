@@ -1,19 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::CapturedDelta;
 use crate::graph::{Graph, RelationClaim, replay_captured_deltas_onto};
 use crate::workspace::{self, ids as ws};
 use mere::profile::core::ids;
 use uuid::Uuid;
 
-/// Captured deltas as engines before L7 wrote them, the assertion by family
-/// and sub-kind name with the retired decay slot (JSON), refused by name
-/// (long-runs D82); the binary forms are the same deltas written in today's
-/// shape.
 const LEGACY_JSON: &[u8] = include_bytes!("fixtures/captured-with-decay.json");
 const LEGACY_POSTCARD: &[u8] = include_bytes!("fixtures/captured-with-decay.postcard");
 const LEGACY_RKYV: &[u8] = include_bytes!("fixtures/captured-with-decay.rkyv");
@@ -115,8 +105,6 @@ fn captured_assertions_replay_and_new_captured_json_omits_decay() {
         "replay continues past the legacy assertion shape"
     );
 
-    // New entries drop the old assertion shape and name the predicate by
-    // UUIDv5, and by IRI too off the core pack (declared-lens D28).
     let value = serde_json::to_value(&legacy[0]).expect("serialize current captured JSON");
     let entry = &value["ReplayAssertRelationByIds"];
     assert!(entry.get("assertion").is_none());

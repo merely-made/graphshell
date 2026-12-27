@@ -1,16 +1,14 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 pub mod contributes;
 pub use contributes::{Contribution, ContributionKind};
 
 pub mod lua_pack;
 pub use lua_pack::{
     AdmissionLevel, AdmittedPack, LUA_PACK_ABI, LUA_PACK_MANIFEST, PackLifecycleError, PackRefusal,
+    admit as admit_lua_pack, portable,
 };
+
+pub mod pack_content;
+pub use pack_content::{Descriptor, EMPTY_CONFIG, OCI_MANIFEST_TYPE, OciManifest, PackContent};
 
 pub mod wasm_admission;
 pub use wasm_admission::{

@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Held field/coupling reads and authored-region discovery, without evaluation.
-//! A geometry hit, a selector match and a measured influence are different facts.
 use crate::access_inspection::AccessSummary;
 use kernel::graph::{
     Coupling, CouplingId, CouplingResponse, Field, FieldDefinition, FieldExtent, FieldId, Graph,
@@ -21,7 +13,6 @@ pub enum FieldTarget {
 }
 
 impl FieldTarget {
-    /// Inspection order only; it confers no execution or placement precedence.
     pub fn sort_key(self) -> (u8, Uuid) {
         match self {
             Self::Numen(id) => (0, id.as_uuid()),
@@ -30,7 +21,6 @@ impl FieldTarget {
     }
 }
 
-/// Qualification of the current Canvas rebuild contract, not a force result.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ForceEligibility {
     Recognized,
@@ -44,8 +34,6 @@ pub enum ForceEligibility {
 pub struct CouplingInspection {
     pub coupling: Coupling,
     pub owner: Option<Field>,
-    /// Authored selector matches. Canvas evaluates spatial eligibility and
-    /// field clocks separately; no action or field AST is evaluated here.
     pub selector_members: Vec<AccessSummary>,
     pub rebuild_eligibility: ForceEligibility,
 }
@@ -54,7 +42,6 @@ pub struct CouplingInspection {
 pub struct FieldInspection {
     pub field: Field,
     pub couplings: Vec<CouplingInspection>,
-    /// Graph-wide known limits: today's coverage contract has no FieldId scope.
     pub coverage: CoverageNote,
 }
 
@@ -144,10 +131,6 @@ pub fn inspect_field(graph: &Graph, id: FieldId) -> Result<FieldInspection, Stri
     })
 }
 
-/// Discover active, visible rectangular boundaries at one world point using
-/// the existing inclusive Region bounds test. This is boundary discovery only,
-/// separate from Canvas runtime spatial eligibility. Other extents remain in the roster.
-/// A Forme retains its arrangement owner; no Numen field is manufactured for it.
 pub fn region_candidates(
     graph: &Graph,
     point: [f32; 2],

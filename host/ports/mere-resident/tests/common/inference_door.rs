@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use castellan::authority::PersonaeHost;
 use castellan::custody::{IdentityVault, InMemoryStorage, Profile};
 use chirograph::{
@@ -48,8 +42,6 @@ pub fn keeper_host() -> Arc<PersonaeHost<InMemoryStorage>> {
     ))
 }
 
-/// What the test's application declares: the ask route alone. The door admits
-/// by declaration only (capability door D24).
 pub fn declaring() -> AppDeclaration {
     AppDeclaration {
         routes: vec![NamePattern::exact(INFERENCE_ASK_ROUTE)],
@@ -67,9 +59,6 @@ pub async fn open(endpoint: &str, app: &str) -> Result<AppBrokerClient, AppClien
     .await
 }
 
-/// Open the app door while its server runs. A typed refusal fails at once, since
-/// waiting cannot change it; a server that stops fails with its own result; a
-/// door still shut after `patience` fails with the client's error.
 pub async fn open_served<E: std::fmt::Debug>(
     endpoint: &str,
     app: &str,
@@ -99,7 +88,6 @@ pub async fn open_served<E: std::fmt::Debug>(
     }
 }
 
-/// Read the run table the route serves.
 pub async fn read_runs(
     client: &mut AppBrokerClient,
     request: &ProjectionRequest,

@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Graphshell endpoint adapter for the resident Personae authority.
-//!
-//! The browser-facing side sees ordinary portable cards and typed intents.
-//! The authority is whatever [`IdentityAuthority`] the composer hands in;
-//! djinn hands in castellan's keeper (dramatis repo plan, D15) through its
-//! `ResidentIdentity`, of which this trait is the part the endpoint reads. A
-//! carrier must admit a session before passing this endpoint to
-//! `serve_admitted_session`; nothing here invents a second principal field.
-
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
@@ -32,8 +17,7 @@ use sceno::{
 use scenotime::{Revision, SceneEpoch, SceneSnapshot};
 
 use crate::door::identity_projection::{
-    IdentityProjectionAction, SIGNING_APPROVE_IDLE_INTENT, SIGNING_APPROVE_ONCE_INTENT,
-    SIGNING_DENY_INTENT, project_identity,
+    IdentityProjectionAction, project_identity,
 };
 use dramatis::view::IdentitySurfaceSnapshot;
 
@@ -48,24 +32,10 @@ fn now_ms() -> u64 {
 
 pub const IDENTITY_SESSION: &str = "native:personae";
 
-/// Reads a blob the endpoint does not hold, by content hash.
-///
-/// Synchronous because the resource trait is; a composer over an async store
-/// bridges it (see [`IdentityEndpoint::with_reader`]).
 pub type ResourceReader = Box<dyn Fn(&ContentHash) -> Option<Vec<u8>> + Send + Sync>;
 
-/// How much read-through content the endpoint keeps resident.
-///
-/// Generous enough that browsing a run's captures does not re-read on every
-/// chunk, small enough that a graph of thousands cannot exhaust memory.
 const READ_CACHE_BUDGET: usize = 64 * 1024 * 1024;
 
-/// One card composed beside the Personae surface.
-///
-/// Read-only by default: `actions` is empty unless the composer has something
-/// the person can actually decide, which today is accepting a waiting
-/// transfer. Keeping the default empty is what stops "supplemental" from
-/// quietly becoming a second, unaudited action surface.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SupplementalCard {
     pub adapter: String,
@@ -75,7 +45,6 @@ pub struct SupplementalCard {
 }
 
 impl SupplementalCard {
-    /// A card that shows and does nothing.
     pub fn read_only(
         adapter: impl Into<String>,
         source_id: impl Into<String>,
@@ -90,39 +59,21 @@ impl SupplementalCard {
     }
 }
 
-/// Intent a person invokes to accept a waiting transfer.
 pub const TRANSFER_ACCEPT_INTENT: &str = "graphshell.transfer.accept/v1";
 pub const TRANSFER_ACCEPT_SCHEMA: &str = "graphshell.TransferAcceptIntent/v1";
 
-/// The payload the accept action carries.
-///
-/// The transfer id is an advertised choice on the action's bounded form, so
-/// the browser composes a decision about one named transfer rather than "the
-/// transfer", which would be ambiguous the moment two are waiting.
-///
-/// `schema` is the form's own marker, carried so a payload composed against a
-/// different or stale form is refused rather than read as an accept.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct TransferAcceptIntentV1 {
     pub schema: String,
     pub transfer_id: String,
 }
 
-/// One accepted transfer, recorded for the resident host to act on.
-///
-/// The gesture is synchronous and fetching bytes is not, so accepting records
-/// a decision rather than performing it. What the person agreed to is durable
-/// the moment they agree; the work it implies happens where awaiting is
-/// possible.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TransferDecision {
     pub transfer_id: String,
     pub at_ms: u64,
 }
 
-/// Decisions waiting for the resident host. A `std::sync::Mutex` rather than
-/// tokio's, because the endpoint that pushes cannot await and the critical
-/// section is a push or a drain.
 pub type TransferDecisions = std::sync::Arc<std::sync::Mutex<Vec<TransferDecision>>>;
 
 #[derive(Debug, thiserror::Error)]
@@ -144,18 +95,8 @@ pub enum IdentityEndpointError {
     TransferTooLarge { bytes: usize, ceiling: usize },
 }
 
-/// Most bytes one accepted transfer may hold resident for a browser to pull.
-///
-/// A ceiling exists because these bytes stay in memory until the browser has
-/// them: the endpoint trait is synchronous, so it cannot read a blob store on
-/// demand, and the resident host loads them ahead of time instead. Sized for
-/// the documents and images a person moves between their own devices, not for
-/// archives. Raising it trades memory for reach; removing the ceiling wants
-/// the streaming path rather than a bigger number.
 pub const MAX_RELEASED_TRANSFER_BYTES: usize = 64 * 1024 * 1024;
 
-/// Native identity authority exposed through Graphshell's ordinary endpoint
-/// vocabulary.
 pub struct IdentityEndpoint<A: IdentityAuthority + ?Sized> {
     host: Arc<A>,
     session: ProjectionSession,
@@ -163,22 +104,13 @@ pub struct IdentityEndpoint<A: IdentityAuthority + ?Sized> {
     revision: u64,
     last_public_snapshot: Option<Vec<u8>>,
     resources: BTreeMap<ContentHash, Vec<u8>>,
-    /// Blobs granted to this browser by an accepted transfer, kept out of
-    /// `resources` because a projection refresh replaces that map wholesale.
     released: BTreeMap<ContentHash, Vec<u8>>,
-    /// Reads a blob this endpoint does not hold, from wherever the composing
-    /// host keeps them. `None` means resources are exactly what was staged.
     reader: Option<ResourceReader>,
-    /// What `reader` has produced, bounded by [`READ_CACHE_BUDGET`].
     fetched: BTreeMap<ContentHash, Vec<u8>>,
-    /// Insertion order, for evicting the oldest first.
     fetched_order: VecDeque<ContentHash>,
     fetched_bytes: usize,
     instance_actions: Vec<BTreeSet<String>>,
     supplemental_cards: Vec<SupplementalCard>,
-    /// Where an accepted transfer is recorded. `None` leaves the accept action
-    /// unserved, so a surface composed without it refuses rather than
-    /// pretending to accept.
     decisions: Option<TransferDecisions>,
 }
 
@@ -187,8 +119,6 @@ impl<A: IdentityAuthority + ?Sized> IdentityEndpoint<A> {
         Self::with_session(host, ProjectionSession(IDENTITY_SESSION.to_string()))
     }
 
-    /// Bind the projection to the transcript-derived session retained after
-    /// carrier admission.
     pub fn for_admitted(
         host: Arc<A>,
         authority: &graphshell_host::lifecycle::SessionAuthority,
@@ -225,16 +155,10 @@ impl<A: IdentityAuthority + ?Sized> IdentityEndpoint<A> {
         }
     }
 
-    /// Where this endpoint records a person's accept.
     pub fn with_decisions(&mut self, decisions: TransferDecisions) {
         self.decisions = Some(decisions);
     }
 
-    /// Record one accept. The intent gating upstream has already confirmed
-    /// this action was advertised on the card the person acted on.
-    ///
-    /// Idempotent by transfer: a double-click, or a browser retrying after a
-    /// dropped reply, must not queue the same transfer twice.
     fn accept_transfer(&self, payload: &[u8]) -> IntentResult {
         let Some(decisions) = self.decisions.as_ref() else {
             return IntentResult::Rejected {
@@ -250,8 +174,6 @@ impl<A: IdentityAuthority + ?Sized> IdentityEndpoint<A> {
                 };
             },
         };
-        // Everything the payload can be wrong about is settled before the
-        // queue is touched, so a refusal never holds the lock.
         if accepted.schema != TRANSFER_ACCEPT_SCHEMA {
             return IntentResult::Rejected {
                 reason: format!(
@@ -267,9 +189,6 @@ impl<A: IdentityAuthority + ?Sized> IdentityEndpoint<A> {
         }
         let mut queue = match decisions.lock() {
             Ok(queue) => queue,
-            // A poisoned queue means another thread panicked mid-decision.
-            // Refusing is right: the person can act again, and pushing onto
-            // state of unknown shape is not recoverable by them.
             Err(_) => {
                 return IntentResult::Rejected {
                     reason: "transfer decisions are unavailable on this device".to_string(),
@@ -288,22 +207,6 @@ impl<A: IdentityAuthority + ?Sized> IdentityEndpoint<A> {
         IntentResult::Accepted
     }
 
-    /// Make one accepted transfer's blobs pullable by this admitted browser.
-    ///
-    /// Held apart from `resources`, which a projection refresh replaces
-    /// wholesale, and which is derived from identity rather than granted.
-    /// Keeping them in separate maps is what makes "which bytes has this
-    /// browser been given access to" a question with an answer.
-    ///
-    /// Nothing outside this set is servable, whether or not the device holds
-    /// it. An admitted extension knowing a hash is not authorization to read
-    /// the bytes behind it.
-    ///
-    /// Refuses rather than truncates past [`MAX_RELEASED_TRANSFER_BYTES`]:
-    /// these bytes stay resident until the browser has pulled them, which is
-    /// the cost of an endpoint that cannot await a store read. A transfer over
-    /// the ceiling needs the streaming path, and should say so rather than
-    /// half-arrive.
     pub fn release_transfer(
         &mut self,
         blobs: Vec<(ContentHash, Vec<u8>)>,
@@ -319,8 +222,6 @@ impl<A: IdentityAuthority + ?Sized> IdentityEndpoint<A> {
         Ok(())
     }
 
-    /// Drop every released blob. Called once a transfer has been applied, so
-    /// the grant does not outlive the reason for it.
     pub fn retire_released(&mut self) {
         self.released.clear();
     }
@@ -329,14 +230,6 @@ impl<A: IdentityAuthority + ?Sized> IdentityEndpoint<A> {
         self.released.len()
     }
 
-    /// Identity resources first, then blobs released by an accepted transfer.
-    /// Both are readable by an admitted browser; only the second was granted.
-    /// The bytes for a resource, reading through to the store if the endpoint
-    /// does not already hold them.
-    ///
-    /// Takes `&mut self` because a read populates the cache; both callers
-    /// already had `&mut self`. Staged and released blobs are answered without
-    /// touching the reader, so a transfer still costs nothing extra.
     fn bytes_for(&mut self, resource: &ContentHash) -> Option<&[u8]> {
         if self.resources.contains_key(resource) {
             return self.resources.get(resource).map(Vec::as_slice);
@@ -351,12 +244,6 @@ impl<A: IdentityAuthority + ?Sized> IdentityEndpoint<A> {
         self.fetched.get(resource).map(Vec::as_slice)
     }
 
-    /// Cache a read blob, evicting oldest-first to stay inside the budget.
-    ///
-    /// Bounded rather than unbounded because the whole point of reading
-    /// through is that the store may hold far more than fits in memory; a
-    /// cache that grew without limit would reintroduce exactly the problem
-    /// the read-through solves.
     fn admit_fetched(&mut self, resource: ContentHash, bytes: Vec<u8>) {
         let size = bytes.len();
         while self.fetched_bytes + size > READ_CACHE_BUDGET {
@@ -372,13 +259,6 @@ impl<A: IdentityAuthority + ?Sized> IdentityEndpoint<A> {
         self.fetched.insert(resource, bytes);
     }
 
-    /// Read blobs this endpoint does not hold from the composing host's store.
-    ///
-    /// The endpoint deliberately does not know what a store is: it lives in
-    /// the `native` cone and the stores live in `web`/`personal-sync`, and the
-    /// resource trait is synchronous while a store read is not. So the
-    /// composer supplies a closure and decides how to bridge that (a
-    /// multi-thread runtime can use `block_in_place`).
     pub fn with_reader(&mut self, reader: ResourceReader) {
         self.reader = Some(reader);
     }
@@ -549,10 +429,6 @@ impl<A: IdentityAuthority + ?Sized> IdentityEndpoint<A> {
 }
 
 fn advertised_action(action: &IdentityProjectionAction) -> AdvertisedAction {
-    let signing_decision = matches!(
-        action.intent,
-        SIGNING_APPROVE_ONCE_INTENT | SIGNING_APPROVE_IDLE_INTENT | SIGNING_DENY_INTENT
-    );
     AdvertisedAction {
         intent: IntentReference(action.intent.to_string()),
         label: action.label.to_string(),
@@ -562,15 +438,8 @@ fn advertised_action(action: &IdentityProjectionAction) -> AdvertisedAction {
             "Runs in the disclosing identity authority.".to_string()
         },
         payload_schema: action.schema.to_string(),
-        // Carried through rather than dropped. An action whose payload the
-        // browser must compose is unusable without its form: the button either
-        // does not render or submits a payload naming nothing.
         input_form: action.input_form.clone(),
-        effect: if signing_decision {
-            IntentEffect::ExternalEffect
-        } else {
-            IntentEffect::DomainTruth
-        },
+        effect: IntentEffect::DomainTruth,
         icon: None,
     }
 }
@@ -616,10 +485,6 @@ impl<A: IdentityAuthority + ?Sized> PresentationSource for IdentityEndpoint<A> {
         })
     }
 
-    /// Overridden so serving a blob in N pieces copies it once rather than N
-    /// times. The default reads the whole resource per chunk, which is right
-    /// but quadratic, and a released transfer blob is exactly the case where
-    /// that shows.
     fn resource_chunk(
         &mut self,
         request: ResourceChunkRequest,
@@ -664,9 +529,6 @@ impl<A: IdentityAuthority + ?Sized> IntentSink for IdentityEndpoint<A> {
             });
         }
 
-        // A supplemental card's action is not the identity authority's to
-        // answer. Routing it there would either fail confusingly or, worse,
-        // grow into a path where a composed card can reach the vault.
         if intent.intent == TRANSFER_ACCEPT_INTENT {
             return Ok(self.accept_transfer(&intent.payload));
         }
@@ -685,21 +547,15 @@ impl<A: IdentityAuthority + ?Sized> IntentSink for IdentityEndpoint<A> {
 mod tests {
     use chirograph::ResourceAssembly;
     use graphshell_client::{ClientState, PresentationResolution, ResolvedContent};
-    use ssh_key::{Algorithm, HashAlg, LineEnding};
 
     use super::test_support::{FixedIdentity, fixed_snapshot};
     use super::*;
-    use crate::door::identity_projection::{
-        GenerateSshKeyIntentV1, SSH_GENERATE_INTENT, SshUnlockPolicyIntentV1,
-    };
-    use dramatis::view::{ProfileView, SshKeyView};
+    use crate::door::identity_projection::{CreateProfileIntentV1, PROFILE_CREATE_INTENT};
+    use dramatis::view::ProfileView;
 
-    /// Content a card names but nothing staged is read through to the store.
-    /// This is what lets a receipt's captures be opened without holding every
-    /// capture in the graph resident.
     #[test]
     fn a_resource_absent_from_memory_is_read_through() {
-        let (mut endpoint, _) = endpoint_with_private_sentinel();
+        let mut endpoint = endpoint_with_profile();
         let bytes = b"capture pixels".to_vec();
         let hash = ContentHash::of(&bytes);
         let served = bytes.clone();
@@ -715,7 +571,6 @@ mod tests {
             .expect("the store answers for a blob it holds");
         assert_eq!(response.bytes, bytes);
 
-        // An unknown hash is still a miss: read-through must not invent bytes.
         assert!(
             endpoint
                 .resource(ResourceRequest {
@@ -726,11 +581,9 @@ mod tests {
         );
     }
 
-    /// Without a reader the endpoint serves exactly what was staged, which is
-    /// the behaviour every composer had before read-through existed.
     #[test]
     fn no_reader_means_no_invention() {
-        let (mut endpoint, _) = endpoint_with_private_sentinel();
+        let mut endpoint = endpoint_with_profile();
         assert!(
             endpoint
                 .resource(ResourceRequest {
@@ -741,12 +594,9 @@ mod tests {
         );
     }
 
-    /// The read cache is bounded, so browsing a large graph cannot grow
-    /// memory without limit.
     #[test]
     fn the_read_cache_evicts_oldest_first() {
-        let (mut endpoint, _) = endpoint_with_private_sentinel();
-        // Each blob is a quarter of the budget, so the fifth evicts the first.
+        let mut endpoint = endpoint_with_profile();
         let size = READ_CACHE_BUDGET / 4;
         let blobs: Vec<Vec<u8>> = (0..5u8).map(|n| vec![n; size]).collect();
         let table: Vec<(ContentHash, Vec<u8>)> = blobs
@@ -774,18 +624,7 @@ mod tests {
         );
     }
 
-    /// An endpoint over a fixed authority holding one public SSH key, and the
-    /// private half nothing served may contain. The same check against the
-    /// real keeper lives with djinn (`tests/keeper_endpoint.rs`).
-    fn endpoint_with_private_sentinel() -> (IdentityEndpoint<FixedIdentity>, String) {
-        let mut private = ssh_key::PrivateKey::random(
-            &mut rand_core::UnwrapErr(getrandom::SysRng),
-            Algorithm::Ed25519,
-        )
-        .unwrap();
-        private.set_comment("endpoint-receipt");
-        let private_openssh = private.to_openssh(LineEnding::LF).unwrap().to_string();
-        let public = private.public_key();
+    fn endpoint_with_profile() -> IdentityEndpoint<FixedIdentity> {
         let mut snapshot = fixed_snapshot();
         snapshot.profiles.push(ProfileView {
             id: "research".to_string(),
@@ -794,24 +633,12 @@ mod tests {
             slot_count: 1,
             master_public_fingerprint: "fixture".to_string(),
         });
-        snapshot.ssh_keys.push(SshKeyView {
-            profile: "research".to_string(),
-            fingerprint: public.fingerprint(HashAlg::Sha256).to_string(),
-            comment: "endpoint-receipt".to_string(),
-            public_openssh: public.to_openssh().unwrap(),
-            lineage: "imported".to_string(),
-            device_loss_note: String::new(),
-            unlock_policy: "every use".to_string(),
-        });
-        (
-            IdentityEndpoint::new(FixedIdentity::with_snapshot(snapshot)),
-            private_openssh,
-        )
+        IdentityEndpoint::new(FixedIdentity::with_snapshot(snapshot))
     }
 
     #[test]
     fn portable_client_mounts_only_public_identity_resources() {
-        let (mut endpoint, private_openssh) = endpoint_with_private_sentinel();
+        let mut endpoint = endpoint_with_profile();
         let snapshot = endpoint.snapshot(endpoint.request()).unwrap();
         let resources = snapshot
             .presentation
@@ -831,8 +658,7 @@ mod tests {
                 })
                 .unwrap();
             let text = String::from_utf8(response.bytes.clone()).unwrap();
-            assert!(!text.contains(&private_openssh));
-            assert!(!text.contains("BEGIN OPENSSH PRIVATE KEY"));
+            assert!(!text.contains("PRIVATE KEY"));
             client.apply_resource(response).unwrap();
         }
 
@@ -858,8 +684,8 @@ mod tests {
     }
 
     #[test]
-    fn only_an_advertised_target_can_generate_a_key() {
-        let (mut endpoint, _) = endpoint_with_private_sentinel();
+    fn only_an_advertised_target_can_create_a_persona() {
+        let mut endpoint = endpoint_with_profile();
         let snapshot = endpoint.snapshot(endpoint.request()).unwrap();
         let vault = snapshot
             .presentation
@@ -870,13 +696,13 @@ mod tests {
                     .semantics
                     .actions
                     .iter()
-                    .any(|action| action.intent.0 == SSH_GENERATE_INTENT)
+                    .any(|action| action.intent.0 == PROFILE_CREATE_INTENT)
             })
             .unwrap()
             .instance;
-        let payload = chirograph::wire::encode(&GenerateSshKeyIntentV1 {
-            comment: "generated through endpoint".to_string(),
-            unlock_policy: SshUnlockPolicyIntentV1::Session,
+        let payload = chirograph::wire::encode(&CreateProfileIntentV1 {
+            id: "created".to_string(),
+            display_name: "Created through endpoint".to_string(),
         })
         .unwrap();
 
@@ -886,7 +712,7 @@ mod tests {
                 target: InstanceId(vault.0 + 1),
                 observed_epoch: snapshot.scene.epoch,
                 observed_revision: snapshot.scene.revision,
-                intent: SSH_GENERATE_INTENT.to_string(),
+                intent: PROFILE_CREATE_INTENT.to_string(),
                 payload: payload.clone(),
             })
             .unwrap();
@@ -898,21 +724,21 @@ mod tests {
                 target: vault,
                 observed_epoch: snapshot.scene.epoch,
                 observed_revision: snapshot.scene.revision,
-                intent: SSH_GENERATE_INTENT.to_string(),
+                intent: PROFILE_CREATE_INTENT.to_string(),
                 payload,
             })
             .unwrap();
         assert_eq!(accepted, IntentResult::Accepted);
         assert_eq!(
             endpoint.host().intents.lock().unwrap().as_slice(),
-            [SSH_GENERATE_INTENT.to_string()],
+            [PROFILE_CREATE_INTENT.to_string()],
             "only the advertised target reached the authority"
         );
     }
 
     #[test]
     fn supplemental_public_cards_share_the_device_projection() {
-        let (mut endpoint, private_openssh) = endpoint_with_private_sentinel();
+        let mut endpoint = endpoint_with_profile();
         let identity_count = endpoint
             .snapshot(endpoint.request())
             .unwrap()
@@ -951,20 +777,12 @@ mod tests {
             .unwrap();
         let card: PortableCardV1 = serde_json::from_slice(&response.bytes).unwrap();
         assert_eq!(card.title, "Personal graph sync");
-        assert!(
-            !String::from_utf8(response.bytes)
-                .unwrap()
-                .contains(&private_openssh)
-        );
+        assert!(!String::from_utf8(response.bytes).unwrap().contains("PRIVATE KEY"));
     }
 
-    /// The release set is the boundary. An admitted browser knowing a hash is
-    /// not authorization to read the bytes behind it, so a blob the device
-    /// holds but has not released must be indistinguishable from one it does
-    /// not hold at all.
     #[test]
     fn only_released_blobs_are_servable_and_they_arrive_in_verified_chunks() {
-        let (mut endpoint, _) = endpoint_with_private_sentinel();
+        let mut endpoint = endpoint_with_profile();
         let session = endpoint.session();
         let payload: Vec<u8> = (0..200_000u32).map(|index| (index % 241) as u8).collect();
         let granted = ContentHash::of(&payload);
@@ -1021,7 +839,6 @@ mod tests {
             "an unreleased hash must not be servable"
         );
 
-        // A different session must not reach another one's grant.
         assert!(
             endpoint
                 .resource_chunk(ResourceChunkRequest {
@@ -1046,12 +863,9 @@ mod tests {
         );
     }
 
-    /// Resident bytes are the cost of a synchronous endpoint, so the ceiling
-    /// refuses rather than half-arriving. A partial release would look like a
-    /// transfer that worked.
     #[test]
     fn a_transfer_over_the_ceiling_is_refused_whole() {
-        let (mut endpoint, _) = endpoint_with_private_sentinel();
+        let mut endpoint = endpoint_with_profile();
         let oversized = vec![0u8; MAX_RELEASED_TRANSFER_BYTES + 1];
         let refused = endpoint
             .release_transfer(vec![(ContentHash::of(&oversized), oversized)])
@@ -1067,12 +881,9 @@ mod tests {
         );
     }
 
-    /// Accepting is a decision, not the work it implies. The endpoint answers
-    /// synchronously and records what the person agreed to; the resident host
-    /// fetches later, where awaiting is possible.
     #[test]
     fn accepting_a_transfer_records_one_decision_and_never_reaches_the_vault() {
-        let (mut endpoint, _) = endpoint_with_private_sentinel();
+        let mut endpoint = endpoint_with_profile();
         let decisions: TransferDecisions = Default::default();
         endpoint.with_decisions(Arc::clone(&decisions));
 
@@ -1083,8 +894,6 @@ mod tests {
         })
         .unwrap();
 
-        // Composed with the accept action, the way the sync host composes an
-        // offer card. Without it the intent is not advertised and is refused.
         endpoint.supplemental_cards = vec![SupplementalCard {
             adapter: "mere.graph".into(),
             source_id: transfer.into(),
@@ -1134,7 +943,6 @@ mod tests {
             })
         };
 
-        // The same accept as JSON, or with trailing bytes, is refused (D231).
         let json = serde_json::to_vec(&TransferAcceptIntentV1 {
             schema: TRANSFER_ACCEPT_SCHEMA.to_string(),
             transfer_id: transfer.to_string(),
@@ -1153,8 +961,6 @@ mod tests {
             invoke(&mut endpoint, target, &payload).unwrap(),
             IntentResult::Accepted
         ));
-        // A double-click, or a browser retrying after a dropped reply, must
-        // not queue the same transfer twice.
         assert!(matches!(
             invoke(&mut endpoint, target, &payload).unwrap(),
             IntentResult::Accepted
@@ -1164,7 +970,6 @@ mod tests {
         assert_eq!(queued[0].transfer_id, transfer);
         drop(queued);
 
-        // A card that did not advertise accept cannot be used to accept.
         let unadvertised = snapshot
             .presentation
             .bindings
@@ -1179,11 +984,9 @@ mod tests {
         assert_eq!(decisions.lock().unwrap().len(), 1);
     }
 
-    /// A surface composed without a decision queue must refuse rather than
-    /// report an accept nothing will act on.
     #[test]
     fn accepting_without_a_place_to_record_it_is_refused() {
-        let (endpoint, _) = endpoint_with_private_sentinel();
+        let endpoint = endpoint_with_profile();
         let payload = chirograph::wire::encode(&TransferAcceptIntentV1 {
             schema: TRANSFER_ACCEPT_SCHEMA.to_string(),
             transfer_id: "whatever".into(),
@@ -1198,15 +1001,12 @@ mod tests {
 
 #[cfg(any(test, feature = "test-fixtures"))]
 pub mod test_support {
-    //! A fixed authority for Graphshell's own tests: a snapshot it never
-    //! changes, and the intents it was asked to apply. Tests that need the
-    //! real keeper live with djinn, which links castellan.
 
     use std::sync::{Arc, Mutex};
 
     use super::*;
     use dramatis::view::{
-        AgentListenerView, CarryView, VaultLockView, VaultProtectionView, VaultView,
+        CarryView, VaultLockView, VaultProtectionView, VaultView,
     };
 
     pub(crate) struct FixedIdentity {
@@ -1228,13 +1028,10 @@ pub mod test_support {
             vault: VaultView {
                 protection: VaultProtectionView::Ephemeral,
                 lock: VaultLockView::Unlocked,
-                agent: AgentListenerView::StandaloneRetained,
+                profile_mismatch: None,
             },
             profiles: Vec::new(),
-            ssh_keys: Vec::new(),
             carry: CarryView::default(),
-            pending_signing: Vec::new(),
-            signing_history: Vec::new(),
         }
     }
 
@@ -1243,12 +1040,7 @@ pub mod test_support {
             Ok(self.snapshot.clone())
         }
 
-        /// Records every intent. The one rule it keeps is the keeper's
-        /// confirmation gate: a payload saying `"confirmed": false` is
-        /// refused, as an unconfirmed device revocation is.
         fn apply_intent(&self, intent: &str, payload: &[u8]) -> Result<(), String> {
-            // Only the confirmation is read; the rest of the payload is the
-            // action's own (a device id crosses as CBOR bytes).
             #[derive(serde::Deserialize)]
             struct Confirmation {
                 confirmed: Option<bool>,
@@ -1265,23 +1057,11 @@ pub mod test_support {
         }
     }
 
-    /// The identity projection the reference app pins into a scene and reopens
-    /// (Turnstone `graphshell` app test `h4_exportable_identity_cards_and_access_survive_scene_reopen_as_projections`):
-    /// a keeper with one profile, one leased device, its grant and one signing
-    /// record, after an unconfirmed revocation is refused and a confirmed one
-    /// reaches the authority. Built live, so there is no committed copy to drift.
     pub fn identity_cards_projection() -> (chirograph::ProjectionSnapshot, Vec<chirograph::ResourceResponse>) {
         use crate::door::identity_projection::{DEVICE_REVOKE_INTENT, RevokeDeviceIntentV1};
         use chirograph::{IntentInvocation, ResourceRequest};
         use dramatis::view::{DeviceGrantView, DeviceView, ProfileView};
-        use personae::signing::{
-            ApprovalSource, SigningPolicy, SigningRecord, SigningRecordResult, SigningRequest,
-        };
 
-        // The public read model a keeper with one profile, one leased device,
-        // its grant and one signing record shows. The keeper itself (wallet,
-        // agent, revocation) is djinn's to exercise; this test is about the
-        // cards surviving a scene reopen as projections.
         let device_id = uuid::Uuid::from_u128(0x45);
         let mut fixed = fixed_snapshot();
         fixed.profiles.push(ProfileView {
@@ -1310,24 +1090,6 @@ pub mod test_support {
             scopes: vec!["identity.act".to_string()],
             attenuations: vec!["no-subdelegation".to_string()],
             wrapped_epoch_count: 0,
-        });
-        let mut request = SigningRequest::new(
-            "mixed-scene",
-            "SHA256:mixed-scene-key",
-            "ssh.sign",
-            b"graphshell mixed scene",
-            "ssh-agent",
-        );
-        // Fixed, so the committed fixture is the same bytes on every run.
-        request.request_id = uuid::Uuid::from_u128(0x5167_0001);
-        fixed.signing_history.push(SigningRecord {
-            request,
-            policy: SigningPolicy::Session,
-            approval_source: Some(ApprovalSource::SessionPolicy),
-            result: SigningRecordResult::Signed {
-                signature_ref: "sig-1".to_string(),
-            },
-            completed_at_ms: 1_700_000_000_500,
         });
         let authority = FixedIdentity::with_snapshot(fixed);
 

@@ -1,29 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Snapshot-size gate (petgraph-RDF plan, the common-case-bloat risk).
-//!
-//! The projection profile added per-statement `graph_scope`, `provenance_iri`,
-//! `asserted_at_ms`, and `label` to node properties and semantic statements. The
-//! plan's guard is that absent metadata stays cheap on an Author-attributed,
-//! default-graph assertion. This is the "before / after"
-//! tripwire that keeps that guard honest.
-//!
-//! A [`NodeProperty`] is the record that carries the profile metadata *without*
-//! the heavy `PersistedEdge` wrapper (traversal / arrangement / containment
-//! payloads) that would otherwise swamp the signal, so the property lane is
-//! where the metadata cost is measured cleanly: an unpopulated common-case
-//! property is pinned under a tight ceiling, and populating optional metadata must
-//! cost strictly more (pay-per-use). A separate, coarse ceiling on a
-//! semantic-statement chain guards the edge lane from gross regression.
-//!
-//! Size is the compact-JSON snapshot — the form a session's checkpoint
-//! persists, minus the pretty-printer's whitespace so the number reflects
-//! field/key cost, not formatting.
-
 use super::super::*;
 use crate::graph::SemanticStatementSpec;
 use crate::persistence::{
@@ -32,7 +6,6 @@ use crate::persistence::{
 use crate::types::{GraphScope, NodeProperty};
 use euclid::default::Point2D;
 
-/// Compact-JSON byte length of a graph's snapshot (the on-disk persistence form).
 fn snapshot_len(graph: &Graph) -> usize {
     let snapshot = graph.to_snapshot();
     serde_json::to_vec(&snapshot)
@@ -46,7 +19,6 @@ fn facet_len(graph: &Graph) -> usize {
         .len()
 }
 
-/// `count` nodes with sequential test URLs, no edges, no properties.
 fn bare_nodes(count: usize) -> (Graph, Vec<NodeKey>) {
     let mut graph = Graph::new();
     let keys = (0..count)
@@ -59,13 +31,10 @@ fn bare_nodes(count: usize) -> (Graph, Vec<NodeKey>) {
 fn common_case_property_metadata_stays_cheap_in_the_facet_sidecar() {
     const N: usize = 50;
 
-    // Resource content facets carry these properties; Surface facets remain separate.
-    // Baseline: N isolated nodes, no properties.
     let (bare, _) = bare_nodes(N);
     let bare_len = facet_len(&bare);
 
     let author = Author::person("https://author.test/").asserter_iri();
-    // Common case: a default-scope property carrying its required source.
     let (mut plain, keys) = bare_nodes(N);
     for &key in &keys {
         plain.append_node_property(
@@ -79,7 +48,6 @@ fn common_case_property_metadata_stays_cheap_in_the_facet_sidecar() {
     }
     let plain_len = facet_len(&plain);
 
-    // Fully annotated: the same property, now scoped + typed + attributed + timed.
     let (mut rich, keys) = bare_nodes(N);
     for &key in &keys {
         let mut property = NodeProperty::new(
@@ -100,15 +68,11 @@ fn common_case_property_metadata_stays_cheap_in_the_facet_sidecar() {
          (common-case {per_plain:.0} B/property, annotated {per_rich:.0} B/property)"
     );
 
-    // Keep the existing ceiling while retaining the Author on every property.
     assert!(
         per_plain < 280.0,
         "common-case property facet cost regressed: {per_plain:.0} B/property (bare={bare_len}, plain={plain_len})"
     );
 
-    // Metadata is pay-per-use: populating the optional fields costs strictly more
-    // than leaving them empty. If this fails, the common case is paying for
-    // metadata it does not carry.
     assert!(
         rich_len > plain_len,
         "annotated snapshot ({rich_len}) must exceed the common-case one ({plain_len})"
@@ -139,7 +103,6 @@ fn common_case_semantic_statement_stays_cheap_in_the_snapshot() {
     let bare_len = snapshot_len(&bare);
 
     let author = Author::person("https://author.test/").asserter_iri();
-    // A chain of default-scope `cites` assertions retains its Author.
     let (mut plain, keys) = bare_nodes(N);
     for pair in keys.windows(2) {
         plain
@@ -157,8 +120,6 @@ fn common_case_semantic_statement_stays_cheap_in_the_snapshot() {
     }
     let plain_len = snapshot_len(&plain);
 
-    // Compare with the pre-lifecycle JSON shape: these authored assertions
-    // previously had no timestamp, and the old schema had no first-time field.
     let mut pre_lifecycle = serde_json::to_value(plain.to_snapshot()).unwrap();
     for edge in pre_lifecycle["resource_edges"].as_array_mut().unwrap() {
         if let Some(statements) = edge
@@ -192,11 +153,6 @@ fn common_case_semantic_statement_stays_cheap_in_the_snapshot() {
         (current_value_len - pre_lifecycle_len) as f64 / statements as f64,
     );
 
-    // Coarse: the whole `PersistedEdge` wrapper (defaulted edge-family payloads)
-    // dominates here, so this ceiling guards the edge lane from gross regression
-    // rather than isolating statement-metadata cost. Ceiling = measured (~590 B)
-    // with headroom. The assertion lifecycle and basis fields add a small
-    // fixed cost per statement, so this ceiling includes that required shape.
     assert!(
         per_statement < 780.0,
         "common-case statement snapshot cost regressed: {per_statement:.0} B/statement (bare={bare_len}, plain={plain_len})"

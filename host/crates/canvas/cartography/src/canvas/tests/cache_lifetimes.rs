@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Runtime caches must not follow recycled graph slots, including the same UUID.
 use super::*;
 
 fn fixture() -> (Canvas, NodeKey, NodeKey, uuid::Uuid, uuid::Uuid) {
@@ -24,7 +17,7 @@ fn recreate(canvas: &mut Canvas, key: NodeKey, id: uuid::Uuid) {
             key,
             "exercise graph slot reuse"
         );
-        false // kernel membership, not this report, governs retirement
+        false
     }));
 }
 
@@ -54,7 +47,7 @@ fn same_uuid_recreation_retires_caches_without_disturbing_other_members() {
     c.strategy_positions = Some(positions.clone());
     c.paused_positions = Some(positions);
     c.scope = Some(vec![a, b]);
-    let survivor_action = c.described_keys.by_member[&bid];
+    let survivor_action = c.member_actions()[&bid];
     recreate(&mut c, a, aid);
     assert!(
         !c.selected.contains(&a),
@@ -86,7 +79,7 @@ fn same_uuid_recreation_retires_caches_without_disturbing_other_members() {
     assert_eq!(c.member_role(bid), Some(seiche::Role::Anchored));
     assert!(c.node_sprite(b).is_some());
     assert_eq!(c.node_material(b).restitution, 0.6);
-    assert_eq!(c.described_keys.by_member[&bid], survivor_action);
+    assert_eq!(c.member_actions()[&bid], survivor_action);
     let geometry = c.cartography_geometry();
     assert!(!geometry.sprite_iter().any(|(id, _)| id == aid));
     assert!(!geometry.material_iter().any(|(id, _)| id == aid));
@@ -102,7 +95,7 @@ fn ordinary_edits_keep_cache_identity_and_active_keyboard_moves() {
     c.mosaic.scale.insert(a, 1.5);
     c.roles.table.items.insert(a, seiche::Role::Anchored);
     assert!(c.begin_key_move(aid));
-    let action = c.described_keys.by_member[&aid];
+    let action = c.member_actions()[&aid];
     let mut candidate = c.graph.clone();
     candidate.set_node_title(a, "Edited".into());
     c.refresh_same_topology_graph(&candidate).unwrap();
@@ -112,13 +105,12 @@ fn ordinary_edits_keep_cache_identity_and_active_keyboard_moves() {
     assert_eq!(c.mosaic.scale[&a], 1.5);
     assert_eq!(c.member_role(aid), Some(seiche::Role::Anchored));
     assert_eq!(c.key_moving(), Some(aid));
-    assert_eq!(c.described_keys.by_member[&aid], action);
+    assert_eq!(c.member_actions()[&aid], action);
     assert!(c.key_move_by(10., 5.));
-    // A different member's replacement must leave this ongoing move alone.
     let bid = c.graph.get_node(b).unwrap().id;
     recreate(&mut c, b, bid);
     assert_eq!(c.key_moving(), Some(aid));
-    assert_eq!(c.described_keys.by_member[&aid], action);
+    assert_eq!(c.member_actions()[&aid], action);
 }
 
 #[test]
@@ -131,6 +123,7 @@ fn recreated_member_cannot_continue_keyboard_or_pointer_move() {
         } else {
             c.drag = Some(Drag {
                 node: a,
+                instance: c.map_scene.primary(a).unwrap(),
                 press: (0., 0.),
                 moved: true,
             });
@@ -172,7 +165,6 @@ fn retiring_forme_hold_cannot_release_replacement_pin() {
     }))
     .unwrap();
     assert!(c.forme_held.contains(&a));
-    // A member with a different identity takes the same slot.
     let replacement = uuid::Uuid::from_u128(3001);
     recreate(&mut c, a, replacement);
     assert!(
@@ -207,14 +199,14 @@ fn explicit_graph_switch_ends_cache_lives_even_for_a_clone() {
     c.installed_affinity_revision = Some(c.graph.structural_input_key());
     c.affinity_force_installed = true;
     c.selected.insert(a);
-    let old_action = c.described_keys.by_member[&aid];
+    let old_action = c.member_actions()[&aid];
     c.set_graph(graph);
     assert!(c.roles.table.items.is_empty());
     assert!(c.content_affinity.is_none());
     assert!(c.installed_affinity_revision.is_none());
     assert!(!c.affinity_force_installed);
     assert!(c.selected.is_empty());
-    assert_ne!(c.described_keys.by_member[&aid], old_action);
+    assert_ne!(c.member_actions()[&aid], old_action);
     assert_eq!(c.view.position_of(a), Some(Point2D::zero()));
     assert_eq!(c.scope_members(), Some(vec![aid]));
 }

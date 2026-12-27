@@ -1,18 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Byte-bounded LRU for decoded, content-addressed node imagery.
-
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// Default decoded-image working set: 64 MiB.
-///
-/// Hosts can replace this through
-/// [`Canvas::set_resolved_image_cache_limit_bytes`](crate::canvas::Canvas::set_resolved_image_cache_limit_bytes).
 pub const DEFAULT_RESOLVED_IMAGE_CACHE_BYTES: usize = 64 * 1024 * 1024;
 
 #[derive(Debug)]
@@ -23,9 +11,6 @@ struct Entry {
     touched: u64,
 }
 
-/// The decoded working set. Encoded blobs remain durable in the host store;
-/// eviction only means the host will be asked to resolve the digest again if
-/// it becomes visible.
 #[derive(Debug)]
 pub(crate) struct ResolvedImageCache {
     entries: HashMap<[u8; 32], Entry>,
@@ -54,11 +39,6 @@ impl ResolvedImageCache {
         self.entries.contains_key(digest)
     }
 
-    /// Bump the LRU clock for one entry and report whether it was resident.
-    ///
-    /// Reading is split from touching so callers can decide (dimensions, empty
-    /// pixels) before cloning the shared pixel handle. Pair this with
-    /// [`peek`](Self::peek).
     pub(crate) fn touch(&mut self, digest: &[u8; 32]) -> bool {
         self.clock = self.clock.wrapping_add(1);
         match self.entries.get_mut(digest) {
@@ -70,14 +50,11 @@ impl ResolvedImageCache {
         }
     }
 
-    /// Borrow one entry's pixels without disturbing the LRU order.
     pub(crate) fn peek(&self, digest: &[u8; 32]) -> Option<(&Arc<Vec<u8>>, u32, u32)> {
         let entry = self.entries.get(digest)?;
         Some((&entry.rgba, entry.width, entry.height))
     }
 
-    /// Insert decoded pixels and return every digest evicted to honor the
-    /// bound. An image larger than the entire bound is not retained.
     pub(crate) fn insert(
         &mut self,
         digest: [u8; 32],

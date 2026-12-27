@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use scenograph::link::{LinkBucket, LinkEndpoint, LinkReading, LinkSource, LinkStratum};
 use std::cell::Cell;
@@ -203,8 +197,6 @@ fn source_context_must_match_and_each_displayed_endpoint_position_is_resolved_on
         |_| {
             let call = calls.get();
             calls.set(call + 1);
-            // A changing resolver would make shared endpoint handles disagree
-            // if the adapter did not cache the first result.
             Some((call as f32, 10.0 + call as f32))
         },
         &[],

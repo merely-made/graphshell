@@ -1,32 +1,19 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
+mod cross;
+mod values;
 
-//! Binds WIT for native code (capability door D17, D18): a small generator
-//! of our own over an exactly pinned `wit-parser`. It binds one WIT
-//! interface: plain types, a blocking client over any `Transport`, and a
-//! `Handler` trait with a dispatcher. Values are written in wRPC's value encoding (D15) by the
-//! runtime in `script-wire`; calls travel under wRPC's names (`open`,
-//! `session.snapshot`, `session` for a constructor, `[drop]session`);
-//! resources travel as opaque handle bytes.
-//!
-//! Covers the synchronous Component Model: every primitive, records,
-//! variants, enums, flags, options, results, tuples of up to sixteen, lists,
-//! type aliases, resources with methods, static functions and constructors,
-//! and types `use`d from other interfaces, which are emitted as sibling
-//! modules. Async functions, streams, futures, maps and fixed-length lists
-//! are refused, not guessed.
-
+use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
-use heck::{ToSnakeCase, ToUpperCamelCase};
+use heck::{ToLowerCamelCase, ToSnakeCase, ToUpperCamelCase};
 use wit_parser::{
-    Function, FunctionKind, Handle, InterfaceId, Resolve, Type, TypeDefKind, TypeId, TypeOwner,
+    Function, FunctionKind, Handle, InterfaceId, PackageId, Resolve, Type, TypeDefKind, TypeId,
+    TypeOwner,
 };
+
+pub use cross::generate_cross;
+pub use values::generate_values;
 
 const KEYWORDS: &[&str] = &[
     "as", "async", "await", "break", "const", "continue", "dyn", "else", "enum", "extern", "false",
@@ -36,8 +23,6 @@ const KEYWORDS: &[&str] = &[
     "unsized", "virtual", "yield",
 ];
 
-/// A snake-case Rust identifier, escaped where it is a keyword. `self`,
-/// `super` and `crate` cannot be raw, so they take a trailing `_`.
 fn ident(name: &str) -> String {
     let snake = name.to_snake_case();
     match snake.as_str() {
@@ -47,7 +32,6 @@ fn ident(name: &str) -> String {
     }
 }
 
-/// An upper-camel Rust type name; `Self` takes a trailing `_`.
 fn type_name(name: &str) -> String {
     let camel = name.to_upper_camel_case();
     if camel == "Self" {
@@ -57,34 +41,56 @@ fn type_name(name: &str) -> String {
     }
 }
 
-/// A flag's associated constant.
 fn const_name(name: &str) -> String {
     name.to_snake_case().to_uppercase()
 }
 
-/// Generate Rust for `interface` from the WIT file at `wit`.
 pub fn generate(wit: &Path, interface: &str) -> Result<String> {
-    let mut resolve = Resolve::default();
-    let package = resolve.push_file(wit)?;
-    let id = *resolve.packages[package]
-        .interfaces
-        .get(interface)
-        .with_context(|| format!("no interface `{interface}`"))?;
-    generate_interface(&resolve, id)
+    generate_with(wit, interface, &[])
 }
 
-/// Generate Rust for one interface of an already-resolved package: its
-/// items at the top level, and each interface it borrows types from as a
-/// module of types beside them.
+pub fn generate_with(wit: &Path, interface: &str, bound: &[(&str, &str)]) -> Result<String> {
+    let (resolve, package) = read(wit)?;
+    let mut elsewhere = BTreeMap::new();
+    for (name, path) in bound {
+        elsewhere.insert(named(&resolve, package, name)?, (*path).to_string());
+    }
+    bind(&resolve, named(&resolve, package, interface)?, elsewhere)
+}
+
 pub fn generate_interface(resolve: &Resolve, id: InterfaceId) -> Result<String> {
+    bind(resolve, id, BTreeMap::new())
+}
+
+fn read(wit: &Path) -> Result<(Resolve, PackageId)> {
+    let mut resolve = Resolve::default();
+    let package = resolve.push_file(wit)?;
+    Ok((resolve, package))
+}
+
+fn named(resolve: &Resolve, package: PackageId, interface: &str) -> Result<InterfaceId> {
+    resolve.packages[package]
+        .interfaces
+        .get(interface)
+        .copied()
+        .with_context(|| format!("no interface `{interface}`"))
+}
+
+fn bind(
+    resolve: &Resolve,
+    id: InterfaceId,
+    elsewhere: BTreeMap<InterfaceId, String>,
+) -> Result<String> {
     let mut deps = Vec::new();
     borrowed(resolve, id, &mut deps)?;
     let mut out = String::new();
-    for &dep in &deps {
+    for &dep in deps.iter().filter(|dep| !elsewhere.contains_key(*dep)) {
         let mut g = Gen {
             resolve,
             top: id,
             current: dep,
+            elsewhere: &elsewhere,
+            json: false,
             out: String::new(),
         };
         g.types()?;
@@ -99,6 +105,8 @@ pub fn generate_interface(resolve: &Resolve, id: InterfaceId) -> Result<String> 
         resolve,
         top: id,
         current: id,
+        elsewhere: &elsewhere,
+        json: false,
         out: String::new(),
     };
     g.types()?;
@@ -109,7 +117,6 @@ pub fn generate_interface(resolve: &Resolve, id: InterfaceId) -> Result<String> 
     Ok(out)
 }
 
-/// The module an interface's types live in when another borrows them.
 fn module(resolve: &Resolve, id: InterfaceId) -> String {
     let iface = &resolve.interfaces[id];
     let name = iface.name.as_deref().unwrap_or("anonymous");
@@ -128,7 +135,6 @@ fn module(resolve: &Resolve, id: InterfaceId) -> String {
     }
 }
 
-/// Every interface whose types `id` uses, dependencies first.
 fn borrowed(resolve: &Resolve, id: InterfaceId, deps: &mut Vec<InterfaceId>) -> Result<()> {
     for &ty in resolve.interfaces[id].types.values() {
         if let TypeDefKind::Type(Type::Id(other)) = resolve.types[ty].kind {
@@ -149,6 +155,8 @@ struct Gen<'a> {
     resolve: &'a Resolve,
     top: InterfaceId,
     current: InterfaceId,
+    elsewhere: &'a BTreeMap<InterfaceId, String>,
+    json: bool,
     out: String,
 }
 
@@ -186,13 +194,15 @@ impl Gen<'_> {
         })
     }
 
-    /// A named type as seen from the module being generated.
     fn path(&self, owner: TypeOwner, name: &str) -> Result<String> {
         let TypeOwner::Interface(owner) = owner else {
             bail!("unsupported type owned by a world");
         };
         if owner == self.current {
             return Ok(type_name(name));
+        }
+        if let Some(path) = self.elsewhere.get(&owner) {
+            return Ok(format!("{path}::{}", type_name(name)));
         }
         let up = if self.current == self.top {
             ""
@@ -254,8 +264,7 @@ impl Gen<'_> {
             TypeDefKind::Resource => {
                 writeln!(
                     out,
-                    "/// A `{name}` handle: opaque bytes the provider minted.\n\
-                     #[derive(Clone, Debug, PartialEq, Eq)]\n\
+                    "#[derive(Clone, Debug, PartialEq, Eq)]\n\
                      pub struct {rust}(pub Vec<u8>);\n\
                      impl Wire for {rust} {{\n\
                      \x20   fn put(&self, out: &mut Vec<u8>) {{ self.0.put(out) }}\n\
@@ -266,9 +275,11 @@ impl Gen<'_> {
             TypeDefKind::Record(r) => {
                 writeln!(
                     out,
-                    "#[derive(Clone, Debug, PartialEq)]\npub struct {rust} {{"
+                    "#[derive(Clone, Debug, PartialEq)]\n{}pub struct {rust} {{",
+                    self.shape_attr(None)
                 )?;
                 for f in &r.fields {
+                    out.push_str(&self.name_attr(&f.name.to_lower_camel_case()));
                     writeln!(out, "    pub {}: {},", ident(&f.name), self.ty(&f.ty)?)?;
                 }
                 writeln!(
@@ -290,9 +301,11 @@ impl Gen<'_> {
             TypeDefKind::Variant(v) => {
                 writeln!(
                     out,
-                    "#[derive(Clone, Debug, PartialEq)]\npub enum {rust} {{"
+                    "#[derive(Clone, Debug, PartialEq)]\n{}pub enum {rust} {{",
+                    self.shape_attr(Some("tag = \"tag\", content = \"val\""))
                 )?;
                 for c in &v.cases {
+                    out.push_str(&self.name_attr(&c.name));
                     let case = type_name(&c.name);
                     match &c.ty {
                         Some(t) => writeln!(out, "    {case}({}),", self.ty(t)?)?,
@@ -334,9 +347,11 @@ impl Gen<'_> {
             TypeDefKind::Enum(e) => {
                 writeln!(
                     out,
-                    "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\npub enum {rust} {{"
+                    "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\n{}pub enum {rust} {{",
+                    self.shape_attr(None)
                 )?;
                 for c in &e.cases {
+                    out.push_str(&self.name_attr(&c.name));
                     writeln!(out, "    {},", type_name(&c.name))?;
                 }
                 writeln!(
@@ -359,8 +374,7 @@ impl Gen<'_> {
                 let bytes = f.flags.len().div_ceil(8);
                 writeln!(
                     out,
-                    "/// A set of `{name}` flags; bit `i` is the `i`th flag.\n\
-                     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]\n\
+                    "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]\n\
                      pub struct {rust}(pub u64);\nimpl {rust} {{"
                 )?;
                 for (i, flag) in f.flags.iter().enumerate() {
@@ -386,7 +400,6 @@ impl Gen<'_> {
         Ok(())
     }
 
-    /// `(rust name, receiver resource, params after the receiver)`.
     fn shape<'f>(
         &self,
         f: &'f Function,
@@ -398,8 +411,10 @@ impl Gen<'_> {
                 .context("unnamed resource")
         };
         match &f.kind {
-            FunctionKind::Freestanding => Ok((ident(&f.name), None, &f.params)),
-            FunctionKind::Method(r) => {
+            FunctionKind::Freestanding | FunctionKind::AsyncFreestanding => {
+                Ok((ident(&f.name), None, &f.params))
+            },
+            FunctionKind::Method(r) | FunctionKind::AsyncMethod(r) => {
                 let res = resource(r)?;
                 let method = f.name.rsplit('.').next().unwrap();
                 Ok((
@@ -408,7 +423,7 @@ impl Gen<'_> {
                     &f.params[1..],
                 ))
             },
-            FunctionKind::Static(r) => {
+            FunctionKind::Static(r) | FunctionKind::AsyncStatic(r) => {
                 let res = resource(r)?;
                 let name = f.name.rsplit('.').next().unwrap();
                 Ok((ident(&format!("{res}-{name}")), None, &f.params))
@@ -420,15 +435,10 @@ impl Gen<'_> {
         }
     }
 
-    /// The name a call travels under, as wRPC names it.
     fn key(f: &Function) -> &str {
-        ["[method]", "[static]", "[constructor]"]
-            .iter()
-            .find_map(|p| f.name.strip_prefix(p))
-            .unwrap_or(&f.name)
+        f.name.rsplit(']').next().unwrap_or(&f.name)
     }
 
-    /// `(rust type, wire key)` for each resource.
     fn resources(&self) -> Vec<(String, String)> {
         self.resolve.interfaces[self.current]
             .types
@@ -439,14 +449,19 @@ impl Gen<'_> {
     }
 
     fn handler(&mut self, functions: &[&Function]) -> Result<()> {
-        let mut trait_src = String::from("/// The provider side.\npub trait Handler {\n");
+        let mut trait_src = String::from("pub trait Handler {\n");
         let mut arms = String::new();
         for f in functions {
             let key = Self::key(f);
             let (name, receiver, params) = self.shape(f)?;
-            let ret = self.opt(&f.result)?;
+            let mut ret = self.opt(&f.result)?;
             let mut args = String::new();
             let mut call = String::new();
+            if f.kind.is_async() {
+                ret = format!("std::task::Poll<{ret}>");
+                args.push_str(", cx: &mut std::task::Context<'_>");
+                call.push_str("cx, ");
+            }
             arms.push_str(&format!("        {key:?} => {{\n"));
             if let Some(r) = &receiver {
                 args.push_str(&format!(", this: &{r}"));
@@ -464,7 +479,12 @@ impl Gen<'_> {
             }
             trait_src.push_str(&format!("    fn {name}(&mut self{args}) -> {ret};\n"));
             arms.push_str(&format!(
-                "            handler.{name}({call}).put(&mut out);\n        }},\n"
+                "            {}.put(&mut out);\n        }},\n",
+                if f.kind.is_async() {
+                    format!("block_on(|cx| handler.{name}({call}))")
+                } else {
+                    format!("handler.{name}({call})")
+                }
             ));
         }
         for (r, key) in self.resources() {
@@ -478,8 +498,7 @@ impl Gen<'_> {
         self.out.push_str(&trait_src);
         writeln!(
             self.out,
-            "/// Answer one request frame: the call's name, then its arguments.\n\
-             pub fn dispatch<H: Handler>(handler: &mut H, mut frame: &[u8]) -> std::io::Result<Vec<u8>> {{\n\
+            "pub fn dispatch<H: Handler>(handler: &mut H, mut frame: &[u8]) -> std::io::Result<Vec<u8>> {{\n\
              \x20   let input = &mut frame;\n\
              \x20   let mut out = Vec::new();\n\
              \x20   match String::take(input)?.as_str() {{\n{arms}\
@@ -494,8 +513,7 @@ impl Gen<'_> {
 
     fn client(&mut self, functions: &[&Function]) -> Result<()> {
         let mut src = String::from(
-            "/// The consumer side: one blocking call per function.\n\
-             pub struct Client<T: Transport>(pub T);\n\
+            "pub struct Client<T: Transport>(pub T);\n\
              impl<T: Transport> Client<T> {\n",
         );
         for f in functions {

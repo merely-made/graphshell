@@ -1,0 +1,34 @@
+.wasi-pane {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 20px 24px;
+    color: var(--tabard-color-text, #e1e8f2);
+    background-color: var(--tabard-color-surface, #141c28);
+    font-size: 15px;
+    overflow-wrap: anywhere;
+}
+.wasi-caption { font-size: 13px; color: #92c9c2; font-weight: 600; margin: 8px 0 6px; }
+.wasi-row { display: flex; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.wasi-title { font-size: 23px; font-weight: 600; margin-right: 10px; }
+.wasi-status { padding: 4px 10px; color: #b0eade; background-color: #173d3b; border-radius: 5px; font-size: 14px; }
+.wasi-label { margin: 5px 0; }
+.wasi-digest, .wasi-code, .wasi-bytes {
+    font-family: monospace;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 14px;
+    margin: 6px 0;
+}
+.wasi-digest { color: var(--tabard-color-text-dim, #a7b5ca); font-size: 13px; }
+.wasi-button, .wasi-primary, .wasi-input {
+    padding: 8px 14px; box-sizing: border-box; border-radius: 5px;
+    font-size: 14px; color: #edf2f9; background-color: #263446;
+    border: 1px solid #4c627b; min-height: 34px;
+}
+.wasi-primary { color: #10262c; background-color: #92dace; border-color: #92dace; font-weight: 600; }
+.wasi-button:hover { background-color: #374e68; }
+.wasi-primary:hover { background-color: #b1f3e9; }
+.wasi-input { flex: 1; min-width: 170px; background-color: #0b1420; }
+.wasi-stream { padding: 6px 14px 12px; background-color: #0b1420; color: #e5e9f0; border-radius: 6px; margin: 10px 0; }
+.wasi-bytes { min-height: 22px; }
+.wasi-warning { color: #f3be83; padding: 10px 0; white-space: pre-wrap; }

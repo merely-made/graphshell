@@ -1,19 +1,13 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Proof tests for the carriage host, split out for the file ceiling.
-//!
-//! A `#[path]` child of `carriage_host`, so private internals (`scan_held`,
-//! the store field) stay reachable without widening their visibility.
-
 use super::*;
+use personae::Ed25519Keypair;
 
 mod lane {
     use super::*;
-    use personae::InMemoryProvider;
+    use personae::{InMemoryDeviceKeys, PersonaId};
+
+    fn persona() -> PersonaId {
+        PersonaId::for_master(&[0x84; 32])
+    }
 
     const GRAPH: [u8; 32] = [0x81; 32];
 
@@ -38,23 +32,19 @@ mod lane {
         }
     }
 
-    /// The lane's whole point, demonstrated end to end: a peer that never
-    /// held the record recovers it over the wire while the lease is live,
-    /// without re-pairing, and a superseded version is replaced rather than
-    /// accumulated.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_peer_recovers_a_live_slot_and_supersession_replaces_it() {
         let directory = tempfile::tempdir().unwrap();
-        let wallet_device = InMemoryProvider::from_seed([0x85; 32]);
-        let replica_device = InMemoryProvider::from_seed([0x86; 32]);
+        let wallet_device = InMemoryDeviceKeys::from_seed([0x85; 32]);
+        let replica_device = InMemoryDeviceKeys::from_seed([0x86; 32]);
 
         let wallet = CarriageHost::open(
             &wallet_device,
+            persona(),
             config(directory.path().join("wallet.redb"), Vec::new()),
         )
         .await
         .unwrap();
-        // The config's loopback bind reaches the endpoint (long-runs L2).
         let sockets = wallet.transport.as_ref().unwrap().carrier().bound_sockets();
         assert!(
             !sockets.is_empty() && sockets.iter().all(|s| s.ip().is_loopback()),
@@ -62,6 +52,7 @@ mod lane {
         );
         let replica = CarriageHost::open(
             &replica_device,
+            persona(),
             config(
                 directory.path().join("replica.redb"),
                 vec![wallet.ticket().await.unwrap()],
@@ -83,7 +74,6 @@ mod lane {
             .await
             .unwrap();
 
-        // The replica learns the slot from sync alone; nothing hands it over.
         let mut recovered = None;
         for _ in 0..100 {
             recovered = replica.recover(slot()).await.unwrap();
@@ -98,8 +88,6 @@ mod lane {
             "the replica must serve back exactly what the wallet published"
         );
 
-        // Supersession: issue 2 replaces issue 1 on the replica, and the
-        // replica never accumulates history it could be harvested for.
         wallet
             .publish_slot(
                 &issuer(),
@@ -131,14 +119,13 @@ mod lane {
         replica.close().await.unwrap();
     }
 
-    /// Ruling 4's two enforcement points, on one host: an expired lease is
-    /// refused on read, and the purge pass removes it from the store.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn an_expired_lease_is_refused_on_read_and_purged_on_schedule() {
         let directory = tempfile::tempdir().unwrap();
-        let device = InMemoryProvider::from_seed([0x87; 32]);
+        let device = InMemoryDeviceKeys::from_seed([0x87; 32]);
         let host = CarriageHost::open(
             &device,
+            persona(),
             config(directory.path().join("solo.redb"), Vec::new()),
         )
         .await
@@ -172,14 +159,13 @@ mod lane {
         host.close().await.unwrap();
     }
 
-    /// Issue-side loudness: a lease violating a knowable ceiling is refused
-    /// at the issuer, not silently dropped by every peer.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_ceiling_violation_is_refused_at_the_issuer() {
         let directory = tempfile::tempdir().unwrap();
-        let device = InMemoryProvider::from_seed([0x88; 32]);
+        let device = InMemoryDeviceKeys::from_seed([0x88; 32]);
         let host = CarriageHost::open(
             &device,
+            persona(),
             config(directory.path().join("ceiling.redb"), Vec::new()),
         )
         .await
@@ -206,17 +192,11 @@ mod lane {
     }
 }
 
-// The commissioning and retraction stories, which run through the real
-// wallet, moved to djinn's `tests/carriage_commissioning.rs` in DR-C: the
-// wallet is castellan's, and only djinn links castellan (D4, D15).
-
-/// The endpoint fold: carriage attached to the personal sync host's bound
-/// endpoint, both lanes converging over one connection per device.
 mod attached {
     use super::*;
     use crate::sync::personal_sync_host::{PersonalSyncHost, PersonalSyncHostConfig};
     use incipit_session::personal_sync::{PersonalGraphEvent, SyncRoster, SyncSelection};
-    use personae::{IdentityProvider, InMemoryProvider};
+    use personae::{IdentityProvider, InMemoryProvider, PersonaId};
     use uuid::Uuid;
 
     const GRAPH: [u8; 32] = [0xB1; 32];
@@ -250,13 +230,13 @@ mod attached {
             bind: transport::BindIps::LOOPBACK,
             mdns: None,
         };
-        let owner_sync = PersonalSyncHost::open(
+        let owner_sync = PersonalSyncHost::open_for(
             &owner,
             sync_config(directory.path().join("owner.redb"), Vec::new()),
         )
         .await
         .unwrap();
-        let sibling_sync = PersonalSyncHost::open(
+        let sibling_sync = PersonalSyncHost::open_for(
             &sibling,
             sync_config(
                 directory.path().join("sibling.redb"),
@@ -267,11 +247,10 @@ mod attached {
         .unwrap();
         owner_sync.pair_node(sibling_sync.node_id()).await.unwrap();
 
-        // Attach carriage to BOTH existing endpoints: no second bind, and the
-        // append-form overlay tag must leave the graph lane's tag standing.
         let trusted = vec![issuer().public_key().to_bytes()];
         let owner_carriage = CarriageHost::attach(
-            &owner,
+            &personae::InMemoryDeviceKeys::from_seed([0xC5; 32]),
+            PersonaId::for_master(&owner.master_public_key().to_bytes()),
             &owner_sync,
             directory.path().join("owner-carriage.redb"),
             trusted.clone(),
@@ -281,7 +260,8 @@ mod attached {
         .await
         .unwrap();
         let sibling_carriage = CarriageHost::attach(
-            &sibling,
+            &personae::InMemoryDeviceKeys::from_seed([0xC6; 32]),
+            PersonaId::for_master(&sibling.master_public_key().to_bytes()),
             &sibling_sync,
             directory.path().join("sibling-carriage.redb"),
             trusted,
@@ -296,7 +276,6 @@ mod attached {
             "an attached lane is the same endpoint, not a second identity"
         );
 
-        // Carriage lane converges...
         owner_carriage
             .publish_slot(
                 &issuer(),
@@ -322,8 +301,6 @@ mod attached {
             "the carriage lane must converge over the shared endpoint"
         );
 
-        // ...and the graph lane still does, which is what proves the overlay
-        // tags composed instead of clobbering.
         owner_sync
             .author(vec![PersonalGraphEvent::AddNode {
                 id: Uuid::from_u128(0xB7),

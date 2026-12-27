@@ -1,29 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Ingest a scenario-receipt directory into the personal graph's blob store.
-//!
-//! The CLI half of R2: `remote-receipt.ps1` fetches a receipt from another
-//! machine and then calls this, so a run on the ThinkPad or the iMac becomes a
-//! replicated fact in the same motion that produced it.
-//!
-//! ```text
-//! receipt_ingest --dir testing/woodshed/thinkpad-2026-08-10_143105 \
-//!                --store <data-root>/blobs.redb --device laptop
-//! ```
-//!
-//! `--store` is a redb database file, the same backend the resident host uses
-//! for the personal graph on desktop (muniment ships no filesystem backend by
-//! design: the host chooses the realization).
-//!
-//! Prints the receipt's node id, its address, and one line per artifact, then
-//! writes the authored events beside the receipt as `graph-events.json` so the
-//! resident host can pick them up (and so a dry run is inspectable). Ingest is
-//! idempotent, so running it twice on the same directory is safe and says so.
-
 use std::path::PathBuf;
 
 use mere_resident::sync::receipts::{self, ReceiptError};
@@ -76,9 +50,6 @@ fn parse_args() -> Args {
     Args {
         dir,
         store,
-        // The device name defaults to this machine's hostname: blob
-        // availability is per device, and a wrong or missing name would claim
-        // the bytes are somewhere they are not.
         device: device.unwrap_or_else(default_device),
         inbox,
         dry_run,
@@ -91,9 +62,6 @@ fn default_device() -> String {
         .unwrap_or_else(|_| "unknown-device".to_string())
 }
 
-// `block_on` rather than a spawned task: muniment's `Backend` is `?Send` so a
-// browser main thread can await OPFS promises, which means this future never
-// crosses threads. Nothing here wants concurrency anyway.
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     let args = parse_args();
@@ -124,20 +92,12 @@ async fn run(args: &Args) -> Result<(), ReceiptError> {
         return Ok(());
     }
 
-    // A copy beside the receipt, always: it is what an owner reads to see what
-    // is about to be authored on their behalf, and it keeps a receipt
-    // self-describing if it is ever moved by hand.
     let events_path = args.dir.join("graph-events.json");
     let json =
         serde_json::to_string_pretty(&ingested.events).expect("personal graph events serialize");
     std::fs::write(&events_path, json)?;
     println!("wrote   {}", events_path.display());
 
-    // The hand-off. Deposited rather than authored here: the resident host
-    // owns the authoring turn, because it holds the signing identity and the
-    // log, and a CLI writing operations behind its back would be a second
-    // writer for one graph. With no inbox given, ingest still did its real
-    // work (the blobs are stored) and the events simply wait to be filed.
     match &args.inbox {
         Some(inbox) => {
             let deposited =

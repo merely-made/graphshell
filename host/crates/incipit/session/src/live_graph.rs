@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Observed live edits against a complete session writer. No resident keys or
-//! captured replay records cross this boundary.
 use crate::graph_session::apply_one;
 use crate::{
     Applied, SessionError,
@@ -44,9 +36,6 @@ pub enum LiveCommand {
         surface: Uuid,
         mime_hint: Option<String>,
     },
-    /// A relation by predicate IRI. A command written before L7 names it as
-    /// `assertion`, by family and sub-kind: the alias routes it to the claim's
-    /// reader, which refuses it by name (long-runs D82).
     AssertRelation {
         from: Uuid,
         to: Uuid,
@@ -111,9 +100,6 @@ pub struct LiveApplied {
     pub created: Vec<Uuid>,
 }
 
-// Private stable-ID program. It is constructed only after all input checks;
-// execution resolves keys inside each complete candidate and refuses the whole
-// change at an edit admission refuses.
 pub(crate) struct Program {
     operations: Vec<Operation>,
     pub(crate) created: Vec<Uuid>,
@@ -183,8 +169,6 @@ impl Operation {
     }
 }
 impl Program {
-    /// Apply every operation in order, refusing the whole change at the first
-    /// edit admission refuses (engine-split D166).
     pub(crate) fn apply(&self, graph: &mut Graph, author: &Author) -> Result<(), SessionError> {
         for (position, operation) in self.operations.iter().enumerate() {
             operation.apply(graph, author, position)?;
@@ -242,8 +226,6 @@ fn require_content(
     if source.record_digest(address).is_some() && !checks.iter().any(|check| matches!(check, LiveCheck::ShownUnchanged { surface: s, resource: r } if *s == surface && *r == resource)) {
         return Err(LiveEditError::MissingObservation(address));
     }
-    // A newly created Surface can display a Resource that already existed.
-    // That shared record still needs the original complete observation.
     if source
         .record_digest(GraphAddress::Resource(resource))
         .is_some()
@@ -252,7 +234,6 @@ fn require_content(
     }
     Ok(resource)
 }
-/// Where a relation of `relation`'s predicate is placed in `graph`.
 fn relation_stratum(graph: &Graph, relation: &RelationClaim) -> GraphStratum {
     graph
         .effective_predicate_stratum(&relation.predicate)
@@ -265,8 +246,6 @@ pub(crate) fn preflight(
     author: &Author,
     commands: Vec<ObservedCommand>,
 ) -> Result<Program, LiveEditError> {
-    // Validate external observations against one immutable original, before any
-    // sequential scratch writes. Unrelated session revisions do not matter.
     for observed in &commands {
         for check in &observed.checks {
             match check {
@@ -310,8 +289,6 @@ pub(crate) fn preflight(
         scratch.write_as(author.clone(), |scratch| {
         let mut program = Program { operations: vec![], created: vec![] };
         for ObservedCommand { command, checks } in commands {
-            // URL identity takes precedence over the requested new UUID and its
-            // absence observation. A hit supplies no implicit alias.
             let hit = match &command {
                 LiveCommand::CreateAddress { address, .. } => scratch.get_node_by_url(address).map(|(_, node)| node.id),
                 _ => None,

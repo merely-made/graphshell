@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Read-only observations of actual field-coupling execution in this canvas.
 use std::num::NonZeroUsize;
 
 use super::Canvas;
@@ -16,22 +9,14 @@ impl Canvas {
     pub fn coupling_membership(&self) -> Option<&seiche::CouplingMembershipFrame> {
         self.physics.coupling_membership()
     }
-    /// Explicit owner handler, invoked on the physics thread. Reading reports
-    /// never invokes an action. The owner validates its own domain operation.
     pub fn set_coupling_entry_handler(&mut self, handler: Option<seiche::CouplingEntryHandler>) {
         self.physics.set_coupling_entry_handler(handler);
     }
 
-    /// Enable observations with an explicit row cap, or disable with `None`.
-    /// This records no graph edits and does not request simulation ticks.
     pub fn set_coupling_trace_limit(&mut self, limit: Option<NonZeroUsize>) {
         self.physics.set_coupling_trace_limit(limit);
     }
 
-    /// Latest executed tick, using the exact bound owner inputs. Offloaded
-    /// evidence arrives through the normal physics refresh. The node keys are
-    /// local body handles; use the captured member IDs for historical identity.
-    /// Final integrated positions and other forces are outside this report.
     pub fn coupling_trace(&self) -> Option<&seiche::CouplingTrace> {
         self.physics.coupling_trace()
     }
@@ -117,7 +102,6 @@ mod tests {
         assert!(current.records.is_empty());
         assert_eq!(current.binding_generation, old.binding_generation + 1);
         assert_eq!(current.session, old.session);
-        // A different canvas has a distinct runtime owner even with the same IDs.
         let mut other = Canvas::with_graph(canvas.graph.clone());
         other.set_coupling_trace_limit(NonZeroUsize::new(8));
         other.rebuild_coupling_forces();

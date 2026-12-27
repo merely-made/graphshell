@@ -1,38 +1,19 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! What a resident binary says it is (long-runs L5): the version an update
-//! route compares, the commit it was built from, and whether that tree had
-//! uncommitted changes. The build records them as `DJINN_BUILD_VERSION`,
-//! `DJINN_BUILD_COMMIT` and `DJINN_BUILD_DIRTY`; a build that recorded none
-//! reports its package version and no commit.
-
 use serde::{Deserialize, Serialize};
 
-/// The names the build records under, read by the `djinn` binary.
 pub const VERSION_ENV: &str = "DJINN_BUILD_VERSION";
 pub const COMMIT_ENV: &str = "DJINN_BUILD_COMMIT";
 pub const DIRTY_ENV: &str = "DJINN_BUILD_DIRTY";
 
-/// The binary's own account of its build, in `--resident-status`, the
-/// `started` event and `djinn --version`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildV1 {
     pub version: String,
-    /// The full commit id, absent when the build recorded none.
     #[serde(default)]
     pub commit: Option<String>,
-    /// Whether tracked files differed from `commit`; absent with it.
     #[serde(default)]
     pub dirty: Option<bool>,
 }
 
 impl BuildV1 {
-    /// From what the build recorded, `None` where it recorded nothing. A
-    /// recorded value that does not parse is refused rather than reported.
     pub fn recorded(
         package_version: &str,
         version: Option<&str>,
@@ -74,7 +55,6 @@ impl BuildV1 {
     }
 }
 
-/// `MAJOR.MINOR.PATCH` with an optional pre-release, no build metadata.
 fn is_semver(version: &str) -> bool {
     let (core, pre) = match version.split_once('-') {
         Some((core, pre)) => (core, Some(pre)),

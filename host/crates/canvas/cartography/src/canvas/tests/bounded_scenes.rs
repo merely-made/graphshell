@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The graph grammar's bounded scenes picked through the canvas: Partition,
-//! Sets and Provenance.
-
 use super::*;
 use crate::canvas::physics_controls::{FREE_ARRANGEMENT, apply_arrangement};
 use crate::canvas::scene_axes::SOURCES_COLUMN;

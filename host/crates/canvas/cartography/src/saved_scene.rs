@@ -1,18 +1,4 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The saved scene in a facet store: which version a node holds and how a
-//! version-4 scene is written (dynamics grammar plan, F142, F151). The stored
-//! shapes (`SavedSceneV2`, `SavedSceneV3`, `SavedDynamics`, `SavedRolesV1`) and
-//! the facet names are pandect's: they are the grammar its sync lane and
-//! codicil carry (engine split D69, D134). Capture, restore and the version
-//! 2/3 conversion are `canvas::saved_scene`. Strict own versioning (F98): a
-//! version-4 scene is read as version 4 only; the older facets are read,
-//! never written.
-
+use kernel::graph::Graph;
 use pandect::{AcceptAll, FacetId, NodeFacetStore};
 use serde_json::Value;
 use uuid::Uuid;
@@ -22,17 +8,13 @@ pub use pandect::{
     SavedSceneV2, SavedSceneV3,
 };
 
-/// The arrangement a scene that names none opens on.
 pub const DEFAULT_ARRANGEMENT: &str = "phyllotaxis.default";
 
-/// The scene saved on `node` in a facet store, as its stored value.
 pub fn stored_scene(store: &NodeFacetStore, node: Uuid) -> Option<StoredScene<'_>> {
     let facets = store.facets_of(&node)?;
     StoredScene::find(|id| facets.get(&FacetId::new(id)))
 }
 
-/// What a node's scene facets hold: a version-4 value, or an older one that
-/// reads as a [`SavedSceneV2`], for the caller to convert.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum StoredScene<'a> {
     V4(&'a Value),
@@ -40,8 +22,6 @@ pub enum StoredScene<'a> {
 }
 
 impl<'a> StoredScene<'a> {
-    /// The scene in the facets `get` looks up (a graph's node facets, a
-    /// facet store's): version 4 first, else version 3, else version 2.
     pub fn find(get: impl Fn(&str) -> Option<&'a Value>) -> Option<Self> {
         if let Some(value) = get(SAVED_SCENE_FACET) {
             return Some(Self::V4(value));
@@ -52,9 +32,22 @@ impl<'a> StoredScene<'a> {
     }
 }
 
-/// Save `scene` on `node` under [`SAVED_SCENE_FACET`] (F142: every save
-/// writes version 4), clearing the older facets the node may carry so one
-/// scene is never held twice.
+pub fn scene_container(
+    facets: &NodeFacetStore,
+    graph: &Graph,
+    container: Option<Uuid>,
+) -> Option<Uuid> {
+    if let Some(container) = container {
+        return stored_scene(facets, container).map(|_| container);
+    }
+    let mut found = facets.iter().filter_map(|(id, _)| {
+        (graph.get_node_key_by_id(*id).is_none() && stored_scene(facets, *id).is_some())
+            .then_some(*id)
+    });
+    let first = found.next()?;
+    found.next().is_none().then_some(first)
+}
+
 pub fn write_saved_scene(store: &mut NodeFacetStore, node: Uuid, scene: &SavedSceneV3) {
     for older in [SAVED_SCENE_FACET_V3, SAVED_SCENE_FACET_V2] {
         store.remove(&node, &FacetId::new(older));

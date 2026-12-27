@@ -1,22 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The shared commands as a typed vocabulary.
-//!
-//! [`ActionId`] is the typed form of this crate's [`catalogue`] (Scenograph
-//! editor plan, SE49 and SE50): one variant per shared id, its key and label
-//! read from the catalogue, so a command is defined once. ux-events
-//! carries it where a typed id is wanted; hosts register the same
-//! ids as strings. The egui-era catalogue it replaces (68 actions, four
-//! categories) was audited in the plan's F12.
-
 use crate::catalogue::{self, ids};
 use serde::{Deserialize, Serialize};
 
-/// A shared command.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, Serialize, Deserialize)]
 pub enum ActionId {
     NodeNew,
@@ -66,7 +50,6 @@ pub enum ActionId {
 }
 
 impl ActionId {
-    /// Every variant, in the catalogue's order.
     pub const ALL: [Self; 44] = [
         Self::NodeNew,
         Self::NodeDelete,
@@ -114,7 +97,6 @@ impl ActionId {
         Self::ViewTerritory,
     ];
 
-    /// The shared id, `namespace:name`.
     pub fn key(self) -> &'static str {
         match self {
             Self::NodeNew => ids::NODE_NEW,
@@ -164,17 +146,14 @@ impl ActionId {
         }
     }
 
-    /// The catalogue's label.
     pub fn label(self) -> &'static str {
         catalogue::label(self.key()).expect("every variant is in the catalogue")
     }
 
-    /// What it acts on: the id's namespace.
     pub fn namespace(self) -> &'static str {
         catalogue::namespace(self.key())
     }
 
-    /// The variant for a shared id.
     pub fn from_key(key: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|action| action.key() == key)
     }

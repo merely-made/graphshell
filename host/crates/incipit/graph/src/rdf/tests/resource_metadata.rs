@@ -1,9 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
+#[cfg(feature = "query")]
+use super::answers::rows;
 use super::*;
 use crate::graph::apply::{GraphDelta, add_node, apply_graph_delta};
 use crate::graph::{Author, ResourceNode};
@@ -65,7 +61,7 @@ fn fixture() -> Graph {
         ("Suggested", ClassificationStatus::Suggested),
         ("Rejected", ClassificationStatus::Rejected),
     ] {
-        assert!(graph.add_node_classifications(
+        assert!(graph.add_shown_classifications(
             b,
             vec![NodeClassification {
                 scheme: ClassificationScheme::Custom("rdf:type".into()),
@@ -103,8 +99,6 @@ fn resource_metadata_canonical_subjects_affirmative_types_and_reifiers() {
         .iter()
         .filter(|quad| quad.predicate.as_str() == "urn:predicate:greeting")
         .collect();
-    // RDF contains one base quad, while two independently attributable
-    // literal assertions retain their separate reifiers.
     assert_eq!(literals.len(), 1);
     let greetings: Vec<_> = graph
         .resource_properties(id)
@@ -134,18 +128,16 @@ fn resource_metadata_canonical_subjects_affirmative_types_and_reifiers() {
     );
     #[cfg(feature = "query")]
     {
-        let rows = mere::query::sparql(
+        let greeted = rows(mere::query::sparql(
             &graph,
             "SELECT ?s WHERE { ?s <urn:predicate:greeting> ?v } ORDER BY ?s",
-        )
-        .unwrap();
-        assert_eq!(rows.rows.len(), 1);
-        assert_eq!(
-            rows.rows[0][0].as_deref(),
-            Some("https://example.test/page")
-        );
-        let rows=mere::query::sparql(&graph,"SELECT ?r WHERE { { ?r <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> ?t } UNION { GRAPH ?g { ?r <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> ?t } } }").unwrap();
-        assert_eq!(rows.rows.len(), 4);
+        ));
+        assert_eq!(greeted, [[Some("https://example.test/page".to_string())]]);
+        let reifiers = rows(mere::query::sparql(
+            &graph,
+            "SELECT ?r WHERE { { ?r <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> ?t } UNION { GRAPH ?g { ?r <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> ?t } } }",
+        ));
+        assert_eq!(reifiers.len(), 4);
     }
 }
 
@@ -251,7 +243,7 @@ fn resource_metadata_partial_skos_stays_ordinary_with_complete_owner_control() {
             record: None,
         },
     );
-    assert_eq!(graph.to_snapshot().resources, before.resources); // still shown, deletion refused
+    assert_eq!(graph.to_snapshot().resources, before.resources);
 }
 
 #[test]

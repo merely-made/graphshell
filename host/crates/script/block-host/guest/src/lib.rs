@@ -1,20 +1,13 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The `block-guest` test fixture: claims the class `fixture` and exercises every call.
-//!
-//! `mark` proposes one change per selected row and `apply` returns the whole attribute map;
-//! `stamp` and `echo` are `run` commands; `spin` never returns, so the host's watchdog can be
-//! shown to trap it; `view` returns a scene naming two event regions and a sheet with a
-//! compound path, a stroke and a text run.
-
 wit_bindgen::generate!({
     path: "../../wit",
     world: "block-guest",
+    generate_unused_types: true,
 });
+
+graphshell_endpoint::cross_scenes!(mere::script::scenes);
+graphshell_endpoint::cross_sheets!(mere::script::sheets);
+
+use graphshell_endpoint::values::{Convert, Cross, scenes, sheets};
 
 use exports::mere::script::block_adapter::{
     Attr, Block, Change, Claim, Command, CommandKind, Example, Field, Guest, Row, RunResult, ViewAsk,
@@ -138,10 +131,7 @@ impl Guest for Component {
             });
         }
         scene.regions = regions;
-        // Version byte, then canonical CBOR::Core (engine split D209).
-        let body = cbor_core::Value::serialized(&scene).map_err(|e| e.to_string())?;
-        let mut scene_bytes = vec![1u8];
-        scene_bytes.extend(body.encode());
+        let scene: scenes::Scene = scene.convert()?;
 
         let selected_role = if ask.selected.is_some() { Role::Accent } else { Role::Ink };
         let ring = [
@@ -167,13 +157,13 @@ impl Guest for Component {
                 Op::Text { x: 4.0, y: 0.0, size: 12.0, text: "fixture".into(), anchor: Anchor::Start, face: Face::Reading, paint: Paint::new(Role::Ink) },
             ],
         };
-        let sheet_bytes = sheet.encode().map_err(|e| e.to_string())?;
+        let sheet: sheets::Sheet = sheet.convert()?;
         Ok(ViewResult {
-            scene: scene_bytes,
-            sheet: sheet_bytes,
             width: sheet.width,
             height: sheet.height,
             description: format!("fixture view {}", ask.mode),
+            scene: scene.cross(),
+            sheet: sheet.cross(),
         })
     }
 }

@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Product-neutral ownership assembled by the desktop resident.
-//!
-//! This module owns process-lifetime resources without importing a product UI.
-//! Graphshell supplies admitted local sessions; Castellan supplies credential records; Djinn keeps their
-//! lifetimes and local storage topology coherent.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -21,76 +9,91 @@ use graphshell_host::endpoint_catalog::{ResidentEndpointCatalog, ResidentEndpoin
 use personae::{IdentityProvider, ProfileId};
 use transport::BlobScope;
 
+use crate::mesh_author_release::HeldRelease;
 use crate::resident_blobs::ResidentBlobCustody;
-use crate::resident_distillery::ResidentDistillery;
+use crate::resident_distillery::{LaneKeys, ResidentDistillery};
 use crate::resident_inference::{self, ResidentInference};
 use crate::supervisor::AppSupervisor;
-use crate::resident_mere::MereRoutes;
-use crate::resident_reservoir::{ReservoirLane, ResidentReservoir};
+use crate::resident_holder::{HolderLane, HolderLaneSettings};
+use crate::resident_releases::{ReleaseLane, ReleaseLaneSettings};
+use crate::resident_reservoir::ReservoirLane;
 use crate::resident_site::{PublishedSiteEndpoint, PublishedSiteService};
 use crate::settings::{OwnerSettings, ReservoirLaneSettings};
 
-/// Process-wide services retained by one Djinn run.
+mod lanes;
+
 pub struct DjinnResident {
-    /// The profile whose keys seal this run's inference data.
     #[cfg_attr(not(feature = "inference"), allow(dead_code))]
     credential_profile: ProfileId,
     blobs: ResidentBlobCustody,
     site: Arc<tokio::sync::Mutex<PublishedSiteService>>,
-    /// The application the owner named to run while the vault is unlocked
-    /// (cycle breaks P2 step 3). The resident names no application; the
-    /// door's endpoint arrives with [`DjinnResident::start_supervised`].
     supervised: Option<AppSupervisor>,
     distillery: Option<ResidentDistillery>,
-    /// The inference lane, which borrows the Distillery lane's model
-    /// library and so closes before it.
     inference: Option<ResidentInference>,
     #[cfg(feature = "inference")]
     inference_pending: Option<crate::settings::InferenceLaneSettings>,
     #[cfg(feature = "inference")]
     data_root: PathBuf,
     reservoir_settings: ReservoirLaneSettings,
-    /// Off until [`DjinnResident::open_reservoir`] opens it under a shared
-    /// root the caller names.
     reservoir: ReservoirLane,
+    holder_settings: Option<HolderLaneSettings>,
+    holder: HolderLane,
+    release_settings: Option<ReleaseLaneSettings>,
+    releases: ReleaseLane,
 }
 
-/// Where the resident's custody-derived material comes from (custody
-/// isolation plan, H2): Distillery's mesh author (exactly
-/// [`distillery::InstalledAuthority::release_salts`]).
-/// Never a second vault open, and never a wallet read in this process.
 #[derive(Clone)]
 pub enum MeshAuthor {
-    /// Captured from the identity the resident was given.
     Resident,
-    /// Custody itself: the independently launched custodian in production.
-    Custody(Arc<dyn dramatis_resident::custody_host::ResidentCustody>),
+    Custody(crate::sync::listed_device::ListedCustody),
+}
+
+fn lend_worker<T: Send>(call: impl FnOnce() -> T + Send) -> T {
+    if tokio::runtime::Handle::try_current().is_err() {
+        return call();
+    }
+    std::thread::scope(|scope| match scope.spawn(call).join() {
+        Ok(value) => value,
+        Err(panic) => std::panic::resume_unwind(panic),
+    })
 }
 
 impl MeshAuthor {
-    fn identity<P: IdentityProvider + ?Sized>(
+    fn keys<P: IdentityProvider + ?Sized>(
         &self,
         resident: &P,
-        _profile: &ProfileId,
-    ) -> Result<(Arc<dyn IdentityProvider>, String), String> {
-        let salts = distillery::InstalledAuthority::release_salts();
-        let (captured, protection) = match self {
-            Self::Resident => (personae::RetainedKeys::capture(resident, &salts), "derived keys captured from the resident's identity"),
-            // A consent petition may wait on the owner; the worker is lent.
-            Self::Custody(host) => (
-                tokio::task::block_in_place(|| personae::RetainedKeys::capture(host.as_ref(), &salts)),
-                "derived keys released by the custodian",
-            ),
-        };
-        captured
-            .map(|keys| (Arc::new(keys) as Arc<dyn IdentityProvider>, protection.to_string()))
-            .map_err(|error| format!("the Distillery mesh author: {error}"))
+        profile: &ProfileId,
+    ) -> Result<(LaneKeys, String), String> {
+        let refused = |error: &dyn std::fmt::Display| format!("the Distillery mesh author: {error}");
+        match self {
+            Self::Resident => {
+                let salts = distillery::InstalledAuthority::release_salts();
+                let keys = HeldRelease::capture(resident, &salts).map_err(|e| refused(&e))?;
+                let protection = "derived keys captured from the resident's identity";
+                Ok((LaneKeys::Attested(Arc::new(keys)), protection.into()))
+            },
+            Self::Custody(listed) => lend_worker(|| {
+                let mesh = crate::listed_mesh::ListedMesh::open(listed).map_err(|e| refused(&e))?;
+                let former = listed
+                    .custody
+                    .attest(
+                        castellan_client::custody::KeySource::Persona,
+                        Some(profile),
+                        mesh::MESH_AUTHOR_SALT,
+                    )
+                    .ok()
+                    .map(|attestation| *attestation.derived());
+                let keys = LaneKeys::Listed {
+                    custody: Arc::new(mesh),
+                    former,
+                };
+                Ok((keys, "this device's mesh keys in custody".into()))
+            }),
+        }
     }
 }
 
 impl DjinnResident {
-    /// Open a resident with local-only inference. Hosts with personal sync use
-    /// `open_deferred_inference`, then start inference against that live host.
     pub async fn open<P: IdentityProvider + ?Sized>(
         identity: &P,
         data_root: &Path,
@@ -105,7 +108,7 @@ impl DjinnResident {
         #[cfg(feature = "inference")]
         let mut resident = resident;
         #[cfg(feature = "inference")]
-        if let Err(error) = resident.start_inference(identity, None).await {
+        if let Err(error) = resident.start_inference(identity, None, None).await {
             let cleanup = resident.shutdown().await.err();
             return Err(format!(
                 "open resident inference: {error}; cleanup: {cleanup:?}"
@@ -114,18 +117,6 @@ impl DjinnResident {
         Ok(resident)
     }
 
-    /// Open the credential, content, and optional supervised-application and Distillery
-    /// authorities selected for one already-unlocked Personae profile.
-    ///
-    /// The Distillery lane's identity is a profile-derived mesh author. It
-    /// used to come from a second open of the same vault under a kept copy
-    /// of the start's passphrase; it now comes from `mesh_author`: exactly
-    /// the works' two release salts, captured from `identity` or released by
-    /// the custodian (custody isolation plan, §5.1). No vault is opened here.
-    ///
-    /// `bind` is where the Distillery lane's endpoint binds:
-    /// [`transport::BindIps::WILDCARD`] for a real run,
-    /// [`transport::BindIps::LOOPBACK`] for a single-host test (long-runs D1).
     pub async fn open_deferred_inference<P: IdentityProvider + ?Sized>(
         identity: &P,
         data_root: &Path,
@@ -134,7 +125,6 @@ impl DjinnResident {
         mesh_author: MeshAuthor,
         bind: transport::BindIps,
     ) -> Result<Self, String> {
-        // Before anything opens, so a refusal leaves nothing to unwind.
         resident_inference::validate(&owner)?;
         let blobs = ResidentBlobCustody::open(data_root, &owner.content).await?;
         let site_root = published_site_profile_root(data_root, profile);
@@ -173,12 +163,12 @@ impl DjinnResident {
         };
         let distillery = match owner.distillery {
             Some(lane) => {
-                let opened = match mesh_author.identity(identity, profile) {
-                    Ok((author, protection)) => {
+                let opened = match mesh_author.keys(identity, profile) {
+                    Ok((keys, protection)) => {
                         ResidentDistillery::open_mesh(
                             data_root,
                             profile,
-                            author,
+                            keys,
                             protection,
                             lane,
                             automatic_mesh,
@@ -216,15 +206,18 @@ impl DjinnResident {
             data_root: data_root.to_path_buf(),
             reservoir_settings: owner.reservoir,
             reservoir: ReservoirLane::Off,
+            holder_settings: owner.holder,
+            holder: HolderLane::Off,
+            release_settings: owner.releases,
+            releases: ReleaseLane::Off,
         })
     }
 
-    /// Complete inference composition after personal sync opens, before its
-    /// lock holder or route is registered. No actor runs during this handoff.
     #[cfg(feature = "inference")]
     pub async fn start_inference<P: IdentityProvider + ?Sized>(
         &mut self,
         identity: &P,
+        own: Option<&dyn personae::DeviceKeyProvider>,
         personal: Option<Arc<crate::sync::personal_sync_host::PersonalSyncHost>>,
     ) -> Result<(), String> {
         let Some(settings) = self.inference_pending.as_ref() else {
@@ -240,14 +233,10 @@ impl DjinnResident {
             None
         };
         let journal = if library.is_some() {
-            let key = identity
-                .derive_keypair(resident_inference::INFERENCE_DATA_SALT)
-                .map_err(|error| error.to_string())?
-                .to_seed();
-            let local = works.inference_journal(key)?;
+            let (persona, key) = resident_inference::journal_identity(identity, own)?;
+            let local = works.inference_journal(persona, key)?;
             Some(match personal.as_ref() {
                 Some(host) => resident_inference::personal::open(
-                    identity,
                     works.inference_root(),
                     host,
                     local,
@@ -276,9 +265,6 @@ impl DjinnResident {
                         row,
                         *device,
                         stages.clone(),
-                        identity
-                            .attest_derived_key(mesh::MESH_AUTHOR_SALT)
-                            .map_err(|e| e.to_string())?,
                     )
                     .await?,
             )
@@ -337,45 +323,21 @@ impl DjinnResident {
         Ok(())
     }
 
-    /// Open the reservoir lane under `shared_root` as the owner's settings say.
-    ///
-    /// Kept apart from [`DjinnResident::open`] so the shared root is always
-    /// named by the caller: the binary passes the family-shared root, and a
-    /// test passes a scratch directory rather than the owner's real one. It
-    /// never fails the resident; a reservoir that cannot open leaves the lane
-    /// unavailable with its reason.
-    pub async fn open_reservoir(
-        &mut self,
-        shared_root: &Path,
-        host: Arc<dyn dramatis_resident::custody_host::ResidentCustody>,
-    ) -> &ReservoirLane {
-        let personas = Arc::new(dramatis_resident::custody_host::CustodyPersonas {
-            custody: host.clone(),
-            wallet_root: shared_root.to_owned(),
-        });
-        self.reservoir = ReservoirLane::open(shared_root, &self.reservoir_settings, personas, |persona| {
-            crate::reservoir_custody::ReservoirCustody::new(host, shared_root.to_owned(), persona)
-        }).await;
-        &self.reservoir
-    }
-
-    /// The reservoir lane's current state.
-    pub fn reservoir(&self) -> &ReservoirLane {
-        &self.reservoir
-    }
-
-    /// Register the reservoir route when the lane is open, serving each mere
-    /// it ensures through `routes`.
-    pub fn register_reservoir_route(
-        &self,
-        catalog: &mut ResidentEndpointCatalog,
-        routes: Option<MereRoutes>,
-    ) -> Result<Option<ResidentEndpointRoute>, ResidentEndpointCatalogError> {
-        let Some(reservoir) = self.reservoir.reservoir() else {
-            return Ok(None);
+    /// Lets the owner's paired devices leave logs with this computer's holder.
+    pub fn hold_for_paired(&self, host: &Arc<crate::sync::personal_sync_host::PersonalSyncHost>) {
+        let HolderLane::Open(holder) = &self.holder else {
+            return;
         };
-        reservoir.register(catalog, routes)?;
-        Ok(Some(ResidentReservoir::route()))
+        if let Some(receiving) = holder.receive_from(host.clone()) {
+            armillary::tasks::spawn_tracked(receiving);
+        }
+    }
+
+    pub fn held_here(&self) -> Option<crate::resident_holder::HeldHere> {
+        match &self.holder {
+            HolderLane::Open(holder) => holder.held_here(),
+            _ => None,
+        }
     }
 
     #[cfg(feature = "inference")]
@@ -385,7 +347,6 @@ impl DjinnResident {
             .map(|lane| lane.lock_holder(self.credential_profile.clone()))
     }
 
-    /// Private stage workers remain lock holders even without a local ask lane.
     #[cfg(feature = "inference-stages")]
     pub fn inference_stage_lock_holder(&self) -> Option<Arc<dyn VaultLockHolder>> {
         self.distillery
@@ -394,20 +355,14 @@ impl DjinnResident {
     }
 
 
-    /// Clone the shared physical blob custody for a composed product lane.
     pub fn blobs(&self) -> ResidentBlobCustody {
         self.blobs.clone()
     }
 
-    /// Djinn's ordinary immutable-site service. Callers arrive through its
-    /// separately admitted first-party route; this never exposes any supervised application's vault or
-    /// evidence authority.
     pub fn published_site(&self) -> Arc<tokio::sync::Mutex<PublishedSiteService>> {
         Arc::clone(&self.site)
     }
 
-    /// Register the owner-only published-site route. It shares no application's route,
-    /// sync pairing, or evidence reader authority.
     pub fn register_published_site_route(
         &self,
         catalog: &mut ResidentEndpointCatalog,
@@ -415,7 +370,6 @@ impl DjinnResident {
         PublishedSiteEndpoint::register(Arc::clone(&self.site), catalog)
     }
 
-    /// Register the inference route when this run composes the lane.
     pub fn register_inference_route(
         &self,
         catalog: &mut ResidentEndpointCatalog,
@@ -426,14 +380,10 @@ impl DjinnResident {
             .transpose()
     }
 
-    /// The open inference lane, when this run composes it.
     pub fn inference(&self) -> Option<&ResidentInference> {
         self.inference.as_ref()
     }
 
-    /// Borrow a retained corpus from its source owner; never reopen its store.
-    /// Desktop and embedded compositions share this adapter before admitting
-    /// `ask-recall-v1`. Source acquisition and disclosure remain caller-owned.
     #[cfg(feature = "inference")]
     pub fn configure_inference_recall(
         &self,
@@ -447,18 +397,14 @@ impl DjinnResident {
             .configure_recall(corpus, config)
     }
 
-    /// Whether the owner named an application to supervise.
     pub fn supervised_enabled(&self) -> bool {
         self.supervised.is_some()
     }
 
-    /// The supervised application's id, when one is named.
     pub fn supervised_app(&self) -> Option<&str> {
         self.supervised.as_ref().map(AppSupervisor::app)
     }
 
-    /// Start the supervised application against the door at `endpoint`, once
-    /// the door is up. Returns whether a process was started.
     pub fn start_supervised(&mut self, endpoint: &str) -> Result<bool, String> {
         match self.supervised.as_mut() {
             Some(supervised) => supervised.start(endpoint),
@@ -466,7 +412,6 @@ impl DjinnResident {
         }
     }
 
-    /// Start the supervised application again if it exited (after a back-off).
     pub fn ensure_supervised(&mut self, endpoint: &str) -> Result<bool, String> {
         match self.supervised.as_mut() {
             Some(supervised) => supervised.ensure_running(endpoint),
@@ -474,8 +419,6 @@ impl DjinnResident {
         }
     }
 
-    /// End the supervised application for a vault lock (ruling 48). The door
-    /// has already refused it new keys. Returns whether a process was ended.
     pub async fn stop_supervised(&mut self) -> Result<bool, String> {
         match self.supervised.as_mut() {
             Some(supervised) => supervised.stop().await,
@@ -483,46 +426,28 @@ impl DjinnResident {
         }
     }
 
-    /// Whether this run composes the resident Distillery works.
     pub fn distillery_enabled(&self) -> bool {
         self.distillery.is_some()
     }
 
-    /// The composed works, for read-only projection and job posting.
     pub fn distillery(&self) -> Option<&ResidentDistillery> {
         self.distillery.as_ref()
     }
 
-    /// Clone the resident-owned Chronicle source before the works are lifted
-    /// into their long-running loop. The caller can register that source with
-    /// Graphshell while the mutable works borrow is active; only endpoint
-    /// source state crosses the split, never job or authority access.
     pub fn distillery_chronicle_observer(&self) -> Option<distillery::ChronicleObserver> {
         self.distillery
             .as_ref()
             .map(ResidentDistillery::chronicle_observer)
     }
 
-    /// Lift the works out so a caller can drive
-    /// [`ResidentDistillery::run_until`] for the length of its run loop.
-    ///
-    /// This exists because that future needs `&mut` on the lane for the whole
-    /// loop while the Knot arm of the same `select!` still needs `&mut` on this
-    /// resident. Lifting the lane out splits the borrow that Rust cannot split
-    /// on its own; [`restore_distillery`](Self::restore_distillery) hands it
-    /// back before shutdown so the ordered close still owns it.
     pub fn take_distillery(&mut self) -> Option<ResidentDistillery> {
         self.distillery.take()
     }
 
-    /// Return a lane taken by [`take_distillery`](Self::take_distillery).
     pub fn restore_distillery(&mut self, distillery: Option<ResidentDistillery>) {
         self.distillery = distillery;
     }
 
-    /// Stop mesh work, then the supervised application, release credential authority, and
-    /// finally flush the shared physical store. Call only after every broker
-    /// and endpoint view borrowing this resident has stopped.
     pub async fn shutdown(self) -> Result<(), String> {
         let Self {
             credential_profile: _,
@@ -537,10 +462,13 @@ impl DjinnResident {
                 data_root: _,
             reservoir_settings: _,
             reservoir,
+            holder_settings: _,
+            holder,
+            release_settings: _,
+            releases,
         } = self;
         let report = close_all(vec![
             (
-                // Before the Distillery lane, whose model library it borrows.
                 "inference",
                 Box::new(move || {
                     Box::pin(async move {
@@ -552,10 +480,6 @@ impl DjinnResident {
                 }) as CloseAction<'static>,
             ),
             (
-                // First: the works borrow nothing from blob custody or
-                // credentials, and stopping work the ring believes is running
-                // is the one close that other devices can observe. Everything
-                // else here is local teardown.
                 "Distillery",
                 Box::new(move || {
                     Box::pin(async move {
@@ -581,8 +505,18 @@ impl DjinnResident {
                 }) as CloseAction<'static>,
             ),
             (
-                // Local teardown that borrows neither blobs nor credentials:
-                // releasing the reservoir frees its lock for the next owner.
+                "release publisher",
+                Box::new(move || {
+                    Box::pin(async move { releases.close().await }) as CloseFuture<'static>
+                }) as CloseAction<'static>,
+            ),
+            (
+                "release holder",
+                Box::new(move || {
+                    Box::pin(async move { holder.close().await }) as CloseFuture<'static>
+                }) as CloseAction<'static>,
+            ),
+            (
                 "reservoir",
                 Box::new(move || {
                     Box::pin(async move { reservoir.close().await }) as CloseFuture<'static>

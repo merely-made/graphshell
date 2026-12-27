@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The model's lines in the cited results and the traversal explanation. All
-//! of it hangs off optional model data, so an ordinary run renders none.
-
 use super::model::{GoalRunView, ModelVisit, VisitView, verdict_label};
 use super::model_view::score;
 use super::view::Child;
@@ -21,7 +12,6 @@ pub fn rule_label(rule: ModelAssessRule) -> &'static str {
     }
 }
 
-/// `Lexical: ... · Model similarity ...` for one source.
 pub fn visit_line(visit: &VisitView) -> Option<String> {
     let m: &ModelVisit = visit.model.as_ref()?;
     let similarity = match (m.similarity_milli, &m.unavailable) {
@@ -41,7 +31,6 @@ pub fn visit_note(visit: &VisitView) -> Option<Child> {
     visit_line(visit).map(|line| Box::new(el("p", line).attr("class", "goal-meta goal-model-line")) as Child)
 }
 
-/// The run-level model sentence for the meta paragraph.
 pub fn run_summary(run: &GoalRunView) -> Option<String> {
     let m = run.model.as_ref()?;
     let mut text = format!(
@@ -61,7 +50,6 @@ pub fn run_summary(run: &GoalRunView) -> Option<String> {
     Some(text)
 }
 
-/// Whether the model, not the lexical rule, took this selection.
 pub fn model_chose(step: &super::model::StepView) -> bool {
     step.model.as_ref().is_some_and(|p| p.winner == SelectionWinner::Model && p.unavailable.is_none())
 }

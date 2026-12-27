@@ -1,14 +1,4 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! pandect's retraction-by-selector test (Mere 675fd8111, `personal_sync.rs`)
-//! over incipit-graph, through the fold (engine split D272): a semantic one is
-//! refused by name (long-runs D88, C-G3), a non-semantic one withdraws only
-//! the asserter's claims. Its fixture is `tests/personal_sync.rs`'s.
-
+use std::sync::Arc;
 use super::*;
 use identity::{IdentityProvider, InMemoryProvider};
 use mere::model::author::Author;
@@ -31,8 +21,8 @@ fn relation() -> pandect::personal_sync::RelationClaim {
 }
 
 async fn assertion_fixture() -> (PersonalGraphReplica<MemoryBackend>, String, String) {
-    let alice = InMemoryProvider::from_seed([0xa1; 32]);
-    let bob = InMemoryProvider::from_seed([0xb2; 32]);
+    let alice = Arc::new(InMemoryProvider::from_seed([0xa1; 32]));
+    let bob = Arc::new(InMemoryProvider::from_seed([0xb2; 32]));
     let roots = [
         alice.master_public_key().to_bytes(),
         bob.master_public_key().to_bytes(),
@@ -41,13 +31,13 @@ async fn assertion_fixture() -> (PersonalGraphReplica<MemoryBackend>, String, St
     let mut replica = PersonalGraphReplica::for_identity(
         MemoryBackend::new(),
         GRAPH,
-        &alice,
+        alice.clone(),
         roster.clone(),
         selection(),
     )
     .unwrap();
     let mut peer =
-        PersonalGraphReplica::for_identity(MemoryBackend::new(), GRAPH, &bob, roster, selection())
+        PersonalGraphReplica::for_identity(MemoryBackend::new(), GRAPH, bob.clone(), roster, selection())
             .unwrap();
     let seed = replica
         .author(vec![
@@ -124,8 +114,6 @@ fn retract(selector: mere::model::RelationSelector) -> PersonalGraphEvent {
     }
 }
 
-/// Long-runs D88 (C-G3): a semantic retraction by selector, once withdrawn
-/// by the fold, is refused by name and withdraws nothing.
 #[tokio::test]
 async fn p1_sync_a_semantic_retraction_by_selector_is_refused_by_name() {
     use mere::model::RelationSelector;
@@ -153,8 +141,6 @@ async fn p1_sync_a_semantic_retraction_by_selector_is_refused_by_name() {
     assert_eq!(assertion_statements(&projection), before, "nothing withdrawn");
 }
 
-/// A non-semantic retraction by selector withdraws only the asserter's own
-/// held claims, keeping every peer's with its full metadata.
 #[tokio::test]
 async fn p1_sync_a_selector_retraction_keeps_exact_claims_in_both_stores() {
     use kernel::workspace::{self, ids as ws};

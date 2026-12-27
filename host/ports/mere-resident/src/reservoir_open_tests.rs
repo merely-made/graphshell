@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Long-runs D88 (C-G4): the plaintext catalog and a part-way sealing upgrade,
-//! once converted on open, are refused by name and left as they are; a sealed
-//! catalog opens; mere data with no catalog needs recovery.
-
 use super::*;
 use catchment::{DomainId, ReservoirStore, open_mere_backend};
 use personae::PersonaId;
@@ -20,8 +10,6 @@ fn keys() -> ReservoirCustody {
     ReservoirCustody::fixture(PersonaId::from_uuid(Uuid::new_v4()))
 }
 
-/// A plaintext catalog with one mere and its journal, as stores held before
-/// the index was sealed.
 async fn plaintext(root: &Path, person: PersonaId) {
     let raw = open_reservoir_backend(root, person).unwrap();
     let mut catalog = ReservoirStore::<_, pandect::Author>::open(raw.clone(), person)
@@ -38,8 +26,6 @@ async fn plaintext(root: &Path, person: PersonaId) {
         .unwrap();
 }
 
-/// Every file under `dir`, with its bytes; a redb file is named alone, since
-/// opening one rewrites its header (its records are [`records`]).
 fn files(dir: &Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
     let mut out = Vec::new();
     for entry in fs::read_dir(dir).unwrap() {
@@ -56,7 +42,6 @@ fn files(dir: &Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
     out
 }
 
-/// Every record the catalog file holds, read raw.
 async fn records(root: &Path, person: PersonaId) -> Vec<(String, Option<Vec<u8>>)> {
     let raw = open_reservoir_backend(root, person).unwrap();
     let mut out = Vec::new();
@@ -110,7 +95,6 @@ async fn a_sealing_upgrade_left_part_way_is_refused_by_name() {
     assert_eq!((files(&dir), records(tmp.path(), keys.persona).await), before);
 }
 
-/// The control: a catalog written sealed opens, and reopens.
 #[tokio::test]
 async fn a_sealed_catalog_opens() {
     let tmp = tempfile::tempdir().unwrap();

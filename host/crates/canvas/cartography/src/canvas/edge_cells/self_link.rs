@@ -1,14 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
-/// Return the shared flat-square self-link presentation used by graph-only
-/// callers that have no projected billboard. Canvas paint replaces this with
-/// the live screen-space body geometry before rendering and picking.
 pub(super) fn self_link_points(
     center: Point2D<f32>,
     node_size: f32,
@@ -27,10 +18,6 @@ pub(super) fn self_link_points(
     flat_self_link_points(body, stratum).unwrap_or_else(|| vec![center, center])
 }
 
-/// Reattach resting self-links to the current projected body. Returns the number
-/// of candidates that needed the finite ground-foot fallback.
-/// Self-links deliberately remain non-responsive and retain their canonical
-/// appearance identity and stratum.
 pub(crate) fn attach_self_link_geometry(
     segments: &mut [LinkAppearanceSegment],
     camera: &Camera,
@@ -178,9 +165,6 @@ pub(super) fn raised_self_link_points(
     {
         return None;
     }
-    // The two endpoint runs may cross the lifted body because the visible stem
-    // meets the ground anchor. The exposed loop between the first and last
-    // strictly outside samples must never re-enter the body silhouette.
     let outside: Vec<_> = points
         .iter()
         .enumerate()

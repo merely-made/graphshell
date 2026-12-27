@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Direct Canvas replay of an authored grouped dynamics recipe. This adapter
-//! observes only public Canvas group membership, roles, and positions.
-
 use cartography::canvas::Canvas;
 use cartography::canvas::dynamics_spec::{DynamicsSpec, Node as DynamicsNode};
 use cartography::canvas::physics_catalog::PhysicsKindSource;
@@ -31,7 +22,6 @@ const HEIGHT: u32 = 768;
 struct Case {
     nodes: Vec<NodeInput>,
     edges: Vec<EdgeInput>,
-    /// The exact authored wire recipe; it is also the saved recipe carrier.
     spec: String,
     ticks: u32,
 }
@@ -52,8 +42,6 @@ struct EdgeInput {
     to: String,
 }
 
-/// The canonical input is kept separate from this runtime so native and Wasm
-/// execute byte-identical fixture data.
 pub fn canonical_case() -> Result<String, String> {
     Ok(include_str!("../grouped_replay.json").to_owned())
 }
@@ -79,9 +67,6 @@ pub fn run(input: &str) -> Result<String, String> {
         return Err("serialized Canvas recipe changed during reopen".into());
     }
 
-    // Recipe reopen: a second graph and Canvas are built from the same fixture
-    // and the recipe the first Canvas reported. No physics/checkpoint state is
-    // carried between these independent runs.
     let (reopened_trace, reopened_record, reopened_group_sizes) =
         replay(&case, &reopened, partition)?;
     if reopened_record != opened {
@@ -142,8 +127,6 @@ fn partition_source(spec: &DynamicsSpec) -> Result<PhysicsKindSource, String> {
     match partition.as_str() {
         "groups.component" => Ok(PhysicsKindSource::Component),
         "groups.coloring" => Ok(PhysicsKindSource::Coloring),
-        // Route this negative through the Canvas binder so the failure records
-        // its public root.partition path before capture ever asks for a channel.
         "groups.bridges" => Ok(PhysicsKindSource::Component),
         _ => Err(format!("unsupported fixture partition {partition:?}")),
     }

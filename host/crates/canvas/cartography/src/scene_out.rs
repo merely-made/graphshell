@@ -1,30 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The sceno scene output path — cartography as mere's graph adapter.
-//!
-//! [`scene_from_projection`] lowers a [`Projection`] into a portable
-//! [`sceno::Scene`]: positioned nodes become placed instances with real
-//! footprints, edges become routed relations, cluster halos become regions.
-//! This is the projection-proofs P2 consumption slice: the first place mere
-//! speaks the scenograph contract. The caller supplies the *stable* source
-//! id per node (mere's durable ref is the node Uuid, not the session-local
-//! `NodeKey`) and the measured extent per node ("the representation
-//! measures content; the projection places it").
-//!
-//! Overlay migration per the scene-contract note
-//! (`scenograph:design_docs/2026-07-22_scene_contract_note.md`):
-//! `ClusterHalo` → [`sceno::Region`]; per-edge weight rides
-//! [`sceno::RoutedRelation::weight`] (the projection's edges already carry
-//! it); `ImportanceScale` folds into the instance transform; `ActivityHeat`
-//! and `BridgeEmphasis` ride [`sceno::ProjectedItem::channels`] as `"heat"`
-//! and `"bridge"`. The overlay vocabulary is now fully migrated: emphasis
-//! travels inside the scene so a viewer without access to mere's graph can
-//! still shade what it renders.
-
 use std::collections::HashMap;
 
 use kernel::graph::NodeKey;
@@ -36,17 +9,12 @@ use sceno::{
 use crate::overlay::Overlay;
 use crate::projection::Projection;
 
-/// The adapter lane name mere's graph scenes carry in their
-/// [`sceno::SourceRef`]s.
 pub const MERE_GRAPH_ADAPTER: &str = "mere.graph";
 
-/// Channel name carrying `Overlay::ActivityHeat` intensity.
 pub const HEAT_CHANNEL: &str = "heat";
 
-/// Channel name carrying `Overlay::BridgeEmphasis` weight.
 pub const BRIDGE_CHANNEL: &str = "bridge";
 
-/// Graph-specific context stays beside the portable scene.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CoveredScene {
     pub scene: Scene,
@@ -60,16 +28,6 @@ impl std::ops::Deref for CoveredScene {
     }
 }
 
-/// Lower `projection` into a covered portable scene.
-///
-/// - `id_of` supplies each node's stable source id (the node Uuid string;
-///   never the session-local `NodeKey`).
-/// - `extent_of` supplies the measured `(w, h)` per node; `None` falls back
-///   to the projection's `radius` (a [`Footprint::Circle`]) and then to
-///   [`Footprint::Point`].
-///
-/// Instances land in scene order = projection node order; relations and
-/// regions reference them by that instance identity.
 pub fn scene_from_projection(
     projection: &Projection,
     id_of: impl Fn(NodeKey) -> String,
@@ -78,8 +36,6 @@ pub fn scene_from_projection(
     let mut scene = Scene::new();
     let mut instance_of: HashMap<NodeKey, sceno::InstanceId> = HashMap::new();
 
-    // Importance folds into the instance transform's uniform scale; the
-    // per-node emphases ride the item's open channel map.
     let mut importance: HashMap<NodeKey, f32> = HashMap::new();
     let mut channels: HashMap<NodeKey, Vec<(String, f32)>> = HashMap::new();
     for overlay in &projection.overlays {
@@ -141,7 +97,7 @@ pub fn scene_from_projection(
     for edge in &projection.edges {
         let (Some(&from), Some(&to)) = (instance_of.get(&edge.from), instance_of.get(&edge.to))
         else {
-            continue; // an edge whose endpoint was filtered out of the projection
+            continue;
         };
         scene.relations.push(RoutedRelation {
             form: Default::default(),
@@ -236,7 +192,6 @@ mod tests {
             |k| (k.index() == 0).then_some((40.0, 40.0)),
         );
         assert_eq!(scene.items.len(), 2);
-        // Node 0: measured -> Rect. Node 1: unmeasured, radius 0 -> Point.
         assert_eq!(
             scene.items[0].footprint,
             Footprint::Rect {

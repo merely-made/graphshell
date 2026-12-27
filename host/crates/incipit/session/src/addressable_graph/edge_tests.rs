@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Records list their edges without the snapshot index; the reader merges each
-//! edge's two copies by pair and rebuilds `to_snapshot_at`'s columns (engine
-//! split D175); a catalog stored whole is refused by name (long-runs D88).
 use super::tests::linked;
 use super::*;
 use kernel::graph::apply::{self, GraphDelta, apply_graph_delta};
@@ -20,7 +11,6 @@ fn store(backend: &MemoryBackend) -> AddressableGraphStore<MemoryBackend> {
     AddressableGraphStore::new(backend.clone(), GRAPH)
 }
 
-/// Publish `graph`, collecting as a publication does.
 async fn publish(backend: &MemoryBackend, graph: &Graph) -> String {
     let store = store(backend);
     let prepared = store.prepare_with(graph, indexed_links).unwrap();
@@ -29,13 +19,10 @@ async fn publish(backend: &MemoryBackend, graph: &Graph) -> String {
     generation
 }
 
-/// The edge columns as bytes, the form the byte-for-byte checks compare.
 fn columns(snapshot: &GraphSnapshot) -> Vec<u8> {
     encode(&(&snapshot.edges, &snapshot.resource_edges)).unwrap()
 }
 
-/// `read`'s edge columns are `want`'s, byte for byte; a failure names the
-/// first byte that differs rather than printing both columns.
 fn same_columns(read: &GraphSnapshot, want: &GraphSnapshot) {
     let (read, want) = (columns(read), columns(want));
     let at = read.iter().zip(&want).position(|(a, b)| a != b);
@@ -47,7 +34,6 @@ fn same_columns(read: &GraphSnapshot, want: &GraphSnapshot) {
     );
 }
 
-/// `to_snapshot_at`'s columns, keeping only edges with both ends in `resident`.
 fn expected(graph: &Graph, resident: &BTreeSet<GraphAddress>) -> GraphSnapshot {
     let mut snapshot = graph.to_snapshot_at(0);
     let kept = |edge: &PersistedEdge, stratum: fn(Uuid) -> GraphAddress| {
@@ -62,8 +48,6 @@ fn expected(graph: &Graph, resident: &BTreeSet<GraphAddress>) -> GraphSnapshot {
     snapshot
 }
 
-/// The snapshot a reader materializes from `view`'s records, before the
-/// kernel reloads (and so reorders) it.
 async fn materialized(view: &ResidentGraph<MemoryBackend>) -> GraphSnapshot {
     let catalog = view.catalog.as_ref().unwrap();
     let full = view.policy == ResidencyPolicy::Full;
@@ -73,8 +57,6 @@ async fn materialized(view: &ResidentGraph<MemoryBackend>) -> GraphSnapshot {
         .0
 }
 
-/// [`linked`] with a Resource pair holding two edges, listed against the
-/// order their content would sort in.
 fn fixture() -> (Graph, (Uuid, Uuid)) {
     let mut graph = linked(12);
     let resource = |graph: &Graph, n| {
@@ -131,8 +113,6 @@ fn readers_rebuild_the_writers_columns_from_version_2_records() {
     pollster::block_on(async {
         let (graph, pair) = fixture();
         let source = graph.to_snapshot_at(0);
-        // The instrument sees a chain, a fan and self relations among Surface
-        // edges, and a Resource pair with two edges.
         assert!(source.edges.len() >= 23, "{}", source.edges.len());
         assert!(source.edges.iter().any(|e| e.from_node_id == e.to_node_id));
         assert!(
@@ -145,7 +125,6 @@ fn readers_rebuild_the_writers_columns_from_version_2_records() {
         publish(&backend, &graph).await;
         let (_, catalog, _) = store(&backend).catalog().await.unwrap();
         assert_eq!(catalog.version, VERSION);
-        // Records carry no index: no edge is stored as a position pair.
         for row in &catalog.entries {
             let bytes = (backend.get(&store(&backend).record_key(row.address, &row.hash)))
                 .await
@@ -157,7 +136,6 @@ fn readers_rebuild_the_writers_columns_from_version_2_records() {
             assert!(edges.iter().all(serde_json::Value::is_object), "{record}");
         }
 
-        // A fresh full reader.
         let full = store(&backend)
             .open(ResidencyRoots::default())
             .await
@@ -165,7 +143,6 @@ fn readers_rebuild_the_writers_columns_from_version_2_records() {
         same_columns(&materialized(&full).await, &source);
         same_columns(&full.graph().to_snapshot_at(0), &source);
 
-        // A fresh one-hop reader around the Surface showing the pair's start.
         store(&backend)
             .set_policy(ResidencyPolicy::Neighborhood { hops: 1 })
             .await
@@ -190,9 +167,6 @@ fn readers_rebuild_the_writers_columns_from_version_2_records() {
     });
 }
 
-/// Long-runs D88 (C-G5): a head naming a catalog stored whole (versions 1
-/// and 2), once read and rewritten, is refused by name and left as it is; the
-/// version 3 publication it replaced is the control.
 #[test]
 fn a_catalog_stored_whole_is_refused_by_name_and_left_as_it_is() {
     pollster::block_on(async {
@@ -238,8 +212,6 @@ fn a_catalog_stored_whole_is_refused_by_name_and_left_as_it_is() {
     });
 }
 
-/// `count` Surfaces each showing a Resource, and a statement from each
-/// Resource to the next, the last closing the chain: the bench's chain graph.
 fn chain(count: u128) -> Graph {
     let mut graph = Graph::new();
     let keys: Vec<_> = (1..=count)
@@ -275,7 +247,6 @@ fn state(graph: &mut Graph, from: Uuid, to: Uuid, predicate: &str) {
         .unwrap();
 }
 
-/// The record keys `after`'s publication writes over `before`'s.
 fn rewritten(before: &Graph, after: &Graph) -> BTreeSet<String> {
     let store = store(&MemoryBackend::new());
     let keys = |graph| -> BTreeSet<String> {
@@ -295,8 +266,6 @@ fn rewritten(before: &Graph, after: &Graph) -> BTreeSet<String> {
 fn an_insert_between_existing_nodes_writes_only_its_two_records() {
     let before = chain(40);
     let snapshot = before.to_snapshot_at(0);
-    // A new pair from the Resource that sorts first, so a snapshot index
-    // would shift for nearly every edge after it.
     let mut ids: Vec<Uuid> = (snapshot.resources.iter())
         .map(|r| mere::model::resource::ResourceNode::for_term(&r.canonical_iri).id())
         .collect();
@@ -323,7 +292,6 @@ fn an_insert_between_existing_nodes_writes_only_its_two_records() {
     );
 }
 
-/// What a full read of `records` under `view`'s catalog answers.
 async fn refused(
     view: &ResidentGraph<MemoryBackend>,
     records: &BTreeMap<GraphAddress, StoredNode>,
@@ -345,7 +313,6 @@ fn copies_of_an_edge_that_disagree_are_refused() {
             .open(ResidencyRoots::default())
             .await
             .unwrap();
-        // One endpoint lists the pair's two edges in the other order.
         let mut swapped = view.records.clone();
         let Some(StoredNode::Resource { edges, .. }) =
             swapped.get_mut(&GraphAddress::Resource(pair.0))
@@ -362,7 +329,6 @@ fn copies_of_an_edge_that_disagree_are_refused() {
             answer.contains("inconsistent incident relation copies"),
             "{answer}"
         );
-        // One endpoint's copy of a Surface edge says something else.
         let mut changed = view.records.clone();
         let Some(StoredNode::Surface { edges, .. }) =
             changed.get_mut(&GraphAddress::Surface(Uuid::from_u128(3)))
@@ -378,7 +344,6 @@ fn copies_of_an_edge_that_disagree_are_refused() {
             answer.contains("inconsistent incident relation copies"),
             "{answer}"
         );
-        // The untouched records are admitted.
         assert_eq!(refused(&view, &view.records).await, "admitted");
     });
 }
@@ -393,7 +358,6 @@ fn an_edge_one_resident_endpoint_omits_is_refused() {
             .open(ResidencyRoots::default())
             .await
             .unwrap();
-        // Surface 3's record omits one of its edges to another Surface.
         let mut omitted = view.records.clone();
         let Some(StoredNode::Surface { edges, .. }) =
             omitted.get_mut(&GraphAddress::Surface(Uuid::from_u128(3)))
@@ -406,7 +370,6 @@ fn an_edge_one_resident_endpoint_omits_is_refused() {
         edges.remove(at);
         let answer = refused(&view, &omitted).await;
         assert!(answer.contains("listed by one endpoint"), "{answer}");
-        // The pair's start omits both of the pair's edges.
         let mut omitted = view.records.clone();
         let Some(StoredNode::Resource { edges, .. }) =
             omitted.get_mut(&GraphAddress::Resource(pair.0))
@@ -418,8 +381,6 @@ fn an_edge_one_resident_endpoint_omits_is_refused() {
         assert!(answer.contains("listed by one endpoint"), "{answer}");
         assert_eq!(refused(&view, &view.records).await, "admitted");
 
-        // A one-hop view: resident records list edges to items that are not
-        // resident, which only one endpoint can list. Accepted.
         store(&backend)
             .set_policy(ResidencyPolicy::Neighborhood { hops: 1 })
             .await

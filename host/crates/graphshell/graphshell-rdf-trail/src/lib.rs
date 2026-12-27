@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Graphshell's browsing-trail RDF exchange (mere:engine-split D182, D195 to
-//! D199). The trail graph, named for the original workspace's scope, holds the
-//! Surfaces, navigation memory and frame membership. Traversal events and each
-//! edge's aggregate metrics live apart from it in the workspace's history graph.
-//! Surface UUIDs identify occurrences, while an address only identifies the
-//! page an occurrence visited. An event is named by the UUID minted when it was
-//! recorded and names the agent that recorded it, so reopening keeps events
-//! with identical payloads apart.
-
 use std::collections::{BTreeMap, HashMap};
 
 use kernel::geometry::PortablePoint;
@@ -30,8 +18,6 @@ const ATTRIBUTED_TO: &str = "http://www.w3.org/ns/prov#wasAttributedTo";
 const SCOPE: &str = "urn:graphshell:browsing-trail:";
 const HISTORY: &str = "urn:graphshell:browsing-history:";
 
-/// Imported origin scope is kept independently of the new local session ID.
-/// The scope records the source named by the file, without authenticating it.
 pub struct ReopenedTrail {
     pub origin: Uuid,
     pub graph: Graph,
@@ -39,7 +25,6 @@ pub struct ReopenedTrail {
 
 type Result<T> = std::result::Result<T, String>;
 
-/// Export the live trail and its frame membership as a TriG dataset.
 pub fn export(graph: &Graph, origin: Uuid) -> Result<String> {
     let scope = named(format!("{SCOPE}{origin}"));
     let mut out = Writer {
@@ -91,7 +76,6 @@ pub fn export(graph: &Graph, origin: Uuid) -> Result<String> {
         .map_err(|err| err.to_string())
 }
 
-/// Decode a trail into an independent graph, retaining the original surface IDs.
 pub fn reopen(text: &str) -> Result<ReopenedTrail> {
     let dataset = mere::formats::parse::parse_trig(text, None).map_err(|err| err.to_string())?;
     let source = Reader::new(dataset.quads(View::Live))?;
@@ -148,7 +132,6 @@ fn surface_id(node: &NamedNode) -> Result<Uuid> {
     uuid_of(node, "surface")
 }
 
-/// The UUID a canonical `urn:uuid:` IRI names, for a Surface or an event.
 fn uuid_of(node: &NamedNode, what: &str) -> Result<Uuid> {
     let id = Uuid::parse_str(
         node.as_str()
@@ -194,7 +177,6 @@ impl Writer {
             .push(Quad::new(subject.clone(), predicate, object, graph));
     }
 
-    /// A statement in the workspace's history graph.
     fn history_set(&mut self, subject: &NamedNode, predicate: NamedNode, object: impl Into<Term>) {
         let graph = self.history.clone();
         self.write_in(graph, subject, predicate, object);
@@ -230,7 +212,6 @@ struct Reader {
     scope: NamedNode,
     history: NamedNode,
     records: BTreeMap<NamedNode, HashMap<NamedNode, Vec<Term>>>,
-    /// The named graph each subject was read from.
     graphs: HashMap<NamedNode, NamedNode>,
 }
 
@@ -291,7 +272,6 @@ impl Reader {
         Ok(source)
     }
 
-    /// Subjects of `class` described in the history graph.
     fn history_typed<'a>(&'a self, class: &str) -> impl Iterator<Item = &'a NamedNode> {
         self.typed(class)
             .filter(|node| self.graphs.get(*node) == Some(&self.history))

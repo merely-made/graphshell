@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! pandect's session tests whose code is now Graphshell's (Mere 675fd8111,
-//! `graph_session.rs` and `graph_session_refusal_tests.rs`, engine split
-//! D272): the component fork, archive compose, in-process graph deltas and
-//! `transact_live`'s whole-change refusal, over incipit-graph.
-
 use euclid::default::Point2D;
 use incipit_session::{IncipitSession, IncipitSessions};
 use kernel::graph::apply::GraphDelta;
@@ -34,7 +23,6 @@ async fn stored_bytes(store: &MemoryBackend) -> Vec<(String, Vec<u8>)> {
     bytes
 }
 
-/// A graph's whole persisted state: its snapshot, undated, and its facets.
 fn whole(graph: &Graph) -> (serde_json::Value, serde_json::Value) {
     let mut snapshot = graph.to_snapshot();
     snapshot.timestamp_secs = 0;
@@ -44,7 +32,6 @@ fn whole(graph: &Graph) -> (serde_json::Value, serde_json::Value) {
     )
 }
 
-/// What a refused change leaves as it was.
 type Held = ((serde_json::Value, serde_json::Value), Seq, usize, u64);
 
 fn held(session: &GraphSession<MemoryBackend>) -> Held {
@@ -56,7 +43,6 @@ fn held(session: &GraphSession<MemoryBackend>) -> Held {
     )
 }
 
-/// The live graph `a -> b` with one Resource statement, and its handle.
 fn related() -> (Graph, String) {
     let mut graph = kernel::graph::replay_captured_deltas([add(1), add(2)]);
     let key = |graph: &Graph, id| graph.get_node_key_by_id(Uuid::from_u128(id)).unwrap();
@@ -188,7 +174,6 @@ fn a_component_fork_takes_only_the_seed_s_component() {
             Some("Session (picked from Session)"),
             "a picked-off part names where it was picked from"
         );
-        // A pick records where it came from, and is not a fork.
         assert_eq!(
             fork.picked_from,
             Some(pandect::manifest::PickedFrom {
@@ -299,10 +284,6 @@ fn in_process_hosts_apply_graph_deltas_by_key() {
     });
 }
 
-/// `transact_live` refuses a change whole (engine-split D166): commands whose
-/// middle edit gives a Surface a literal holding a held handle are refused,
-/// naming the edit and the handle; the same commands with a fresh handle
-/// commit whole.
 #[test]
 fn transact_live_refuses_a_change_whole() {
     use incipit_session::addressable_graph::{AddressableGraphStore, GraphAddress};
@@ -314,7 +295,6 @@ fn transact_live_refuses_a_change_whole() {
         let mut session = mere.begin_recorded(person(), Some(graph));
         session.flush(SystemTime::now()).await.unwrap();
         let (one, nine) = (Uuid::from_u128(1), Uuid::from_u128(9));
-        // The record as a publication of the live graph names it.
         let digest = AddressableGraphStore::new(MemoryBackend::new(), Uuid::nil())
             .prepare_recorded_graph(session.graph())
             .unwrap()
@@ -374,7 +354,6 @@ fn transact_live_refuses_a_change_whole() {
         assert_eq!(held(&session), before, "nothing is applied");
         assert_eq!(stored_bytes(&store).await, stored, "nothing is stored");
 
-        // Control: the same commands with a fresh handle commit whole.
         let (live, _) = session
             .transact_live(person(), commands("fresh-live"), SystemTime::now())
             .await

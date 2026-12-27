@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Session-wide settings sidecar — `<session_dir>/settings.json`.
-//!
-//! Session/dataspace policy that is neither graph truth nor per-pane view intent.
-//! Application preferences and device policy have separate owners and stores;
-//! they must not travel with this sidecar.
-//!
-//! Each field is `#[serde(default)]`-friendly, so adding a preference later reads
-//! older files without a migration — an unknown-to-old / missing-in-new field
-//! takes its default rather than failing the parse.
-
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -21,70 +5,30 @@ use std::path::{Path, PathBuf};
 use kernel::permissions::Permission;
 use serde::{Deserialize, Serialize};
 
-/// Filename for the session-wide settings sidecar (sibling to `graph.json`).
 pub const SETTINGS_FILENAME: &str = "settings.json";
 
-/// Per-capability **Session-scope** permission opinions for DocumentScripts
-/// (§11.4, the document-script substrate). `None` on a capability = no opinion at
-/// this scope, so the App default (`Allow`) stands; `Some(Deny)` makes a
-/// `>attach-script` fail at instantiation for that capability — a session-wide "no
-/// script may touch the page" switch. The host resolves these through
-/// [`kernel::permissions::resolve_permission`] (the narrowing rule) at attach time.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScriptPermissionPrefs {
     #[serde(default)]
     pub log: Option<Permission>,
     #[serde(default)]
     pub document: Option<Permission>,
-    /// Network egress (`net.fetch`). Denied by default; set `Allow` to let scripts
-    /// fetch this session. `None` = no opinion (the default-deny baseline stands).
     #[serde(default)]
     pub net: Option<Permission>,
 }
 
-/// Persistable session/dataspace policy.
-// Not `Eq`: this record contains no floats, but `PartialEq` matches the older
-// settings API and keeps callers from acquiring a stronger contract here.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PersistedSettings {
-    /// scope=session/dataspace; movement=local-only; mutability=live;
-    /// security=ordinary/private policy. Session-scope DocumentScript capability
-    /// permissions (§11.4). Default = no
-    /// opinion (the App-scope `Allow` default stands); set `document: Deny` to forbid
-    /// any attached script from mutating the page this session.
     pub script_permissions: ScriptPermissionPrefs,
-    /// scope=session/dataspace; movement=local-only; mutability=live;
-    /// security=ordinary. The crawl scope a `>crawl` roams under, as a stable key (`same_host` /
-    /// `same_domain` / `any_host`). `None` = the same-host default. (Crawl controls.)
     pub crawl_scope: Option<String>,
-    /// scope=session/dataspace; movement=local-only; mutability=live;
-    /// security=ordinary. The crawl depth (link-hops from the seed) a `>crawl` reaches. `None` = the
-    /// default 2-hop depth. (Crawl controls.)
     pub crawl_depth: Option<u32>,
-    /// scope=session/dataspace; movement=local-only; mutability=live;
-    /// security=ordinary. "Crawl whole site" mode: seed from the site's `sitemap.xml` rather than only the
-    /// seed page's links. `None` = off (focused neighborhood). (Crawl controls.)
     pub crawl_sitemap: Option<bool>,
-    /// scope=session/dataspace; movement=local-only; mutability=live;
-    /// security=ordinary. The hard page cap a `>crawl` stops at (the runaway backstop). `None` = the default
-    /// 50-page cap. (Crawl controls.)
     pub crawl_max_pages: Option<usize>,
-    /// scope=session/dataspace; movement=local-only; mutability=live;
-    /// security=private policy. The browse-capture consent level (capture/provenance/consent plan C4), as a
-    /// stable key (`off` / `corridor` / `full`). `None` = the `full` default (the
-    /// pre-consent behaviour): governs whether the live recorder writes traces and
-    /// at what granularity.
     pub capture_consent: Option<String>,
-    /// scope=session/dataspace; movement=local-only; mutability=live;
-    /// security=ordinary. The browse-trace retention cap (capture/provenance/consent plan C4): the
-    /// number of most-recent traces kept; older ones age out on a per-launch quota
-    /// pass. `None` = the host default (generous; traces are tiny).
     pub retention_keep_n: Option<usize>,
 }
 
-/// Keys a session sidecar held while application and device settings lived in
-/// it (Mere, 2026-06-04 to 2026-08-06). A file with any of them is refused.
 const OLD_KEYS: [&str; 11] = [
     "tab_cap",
     "theme_id",
@@ -99,14 +43,10 @@ const OLD_KEYS: [&str; 11] = [
     "snapshot_byte_cap_mb",
 ];
 
-/// Build the path `<session_dir>/settings.json`. Pure — callers can use it for an
-/// existence check before loading.
 pub fn settings_path(session_dir: &Path) -> PathBuf {
     session_dir.join(SETTINGS_FILENAME)
 }
 
-/// Serialise `settings` to pretty JSON and replace it through the shared recoverable writer at
-/// the sidecar path, creating the session directory if needed.
 pub fn save_settings(session_dir: &Path, settings: &PersistedSettings) -> io::Result<()> {
     let target = settings_path(session_dir);
     let json = serde_json::to_string_pretty(settings)
@@ -114,9 +54,6 @@ pub fn save_settings(session_dir: &Path, settings: &PersistedSettings) -> io::Re
     muniment::atomic_file::write_bytes_with_backup(&target, json.as_bytes())
 }
 
-/// Read `<session_dir>/settings.json` and parse its session policy.
-/// Returns `Ok(None)` when the file doesn't exist. A file in the old form, with
-/// application or device settings inside, is refused by name and left alone.
 pub fn load_settings(session_dir: &Path) -> io::Result<Option<PersistedSettings>> {
     let path = settings_path(session_dir);
     if !path.exists() {
@@ -142,7 +79,6 @@ pub fn load_settings(session_dir: &Path) -> io::Result<Option<PersistedSettings>
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
-/// True when the settings sidecar exists for this session.
 pub fn settings_exist(session_dir: &Path) -> bool {
     settings_path(session_dir).exists()
 }
@@ -184,7 +120,6 @@ mod tests {
             .unwrap()
             .expect("settings file should be present");
         assert_eq!(restored, original);
-        // The script-permission opinion round-trips (the §11.4 session-scope switch).
         assert_eq!(restored.script_permissions.document, Some(Permission::Deny));
         fs::remove_dir_all(&dir).ok();
     }
@@ -243,8 +178,6 @@ mod tests {
 
     #[test]
     fn missing_field_takes_its_default() {
-        // An empty document parses to the default session policy (forward-compat: a field
-        // added later still reads an old file).
         let dir = temp_session_dir("default-field");
         fs::write(settings_path(&dir), "{}").unwrap();
         let restored = load_settings(&dir).unwrap().unwrap();

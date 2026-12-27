@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The remote board's mapping and sync, moved with it from the port.
-
 use super::*;
 use crate::live_endpoint::LiveEndpoint;
 use graphshell_client::ClientState;
@@ -214,8 +206,6 @@ mod mapping {
         assert!(remote.semantic_geometry(640, 480, fit).is_none());
     }
 
-    /// A board that runs in a Worker asks for its transport once, when it first
-    /// holds a scene: a page that never joins a session starts no Worker.
     #[test]
     fn a_board_started_on_demand_asks_for_its_transport_at_the_first_scene() {
         use std::cell::Cell;
@@ -265,7 +255,6 @@ mod mapping {
 
         endpoint.append();
         let (client, session) = mount(&mut endpoint);
-        // Same revision claimed: nothing is reconciled.
         remote.sync(
             client.mounted(&session),
             Some(1),
@@ -370,9 +359,6 @@ mod mapping {
         assert_eq!(remote.scene().cards[0].labelled(), "Stand-in title +1");
     }
 
-    /// The board steps at the speed the viewer's dial chose, and a change of
-    /// dial reaches it on the next sync. (Ruled 2026-10-04, "The viewer's own
-    /// dial".)
     #[test]
     fn the_board_steps_at_the_viewers_chosen_speed() {
         let mut endpoint = LiveEndpoint::new();
@@ -402,7 +388,6 @@ mod mapping {
         );
         assert_eq!(remote.speed(), Speed::from_factor(5.0));
         assert_eq!(steps(&mut remote, 4), 20, "the viewer's 5x");
-        // Control: the same board back at the viewer's 1x runs a tick a frame.
         remote.sync(
             mounted,
             Some(1),
@@ -465,7 +450,6 @@ mod scoped_session {
                 assert!(rect.y + rect.height <= height as f32 - 23.99);
             }
         }
-        // An external same-layout edit can change slots at a new revision.
         original.scene.tables.items[0]
             .as_mut()
             .unwrap()

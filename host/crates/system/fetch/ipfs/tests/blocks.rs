@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use cid::{Cid, multihash::Multihash};
 use mere_ipfs_reader::{Gateway, read};
 use sha2::{Digest, Sha256};
@@ -26,7 +23,6 @@ impl Gateway for Blocks {
     }
 }
 
-// A DAG-PB UnixFS directory linking one raw file named index.html.
 fn site(content: &[u8], served: &[u8]) -> (Blocks, Url) {
     let file = cid(0x55, content);
     let mut link = vec![0x0a, 36];

@@ -1,0 +1,44 @@
+[package]
+name = "mere-overmap"
+version = "0.1.0"
+description = "A mere route read from another device or application: the route's wire vocabulary, and the mere view filled from its projections over an admitted session."
+edition.workspace = true
+rust-version = "1.97.1"
+license = "MPL-2.0"
+repository.workspace = true
+keywords = ["mere", "cambium", "graph", "sessions", "remote"]
+categories = ["gui"]
+publish = true
+
+[features]
+default = ["view"]
+view = ["dep:mere-view", "dep:graphshell-client", "dep:hest", "dep:cartography", "dep:sceno"]
+
+resident = ["dep:ostiary", "view", "dep:graphshell-door"]
+saved-views = ["resident", "dep:mere-ontology", "dep:periplus", "dep:blake3", "dep:oxiri"]
+
+[dependencies]
+mere-ontology = { workspace = true, optional = true }
+periplus = { workspace = true, optional = true }
+blake3 = { workspace = true, optional = true }
+oxiri = { version = "0.3.1", optional = true }
+ostiary = { workspace = true, optional = true, features = ["native"] }
+chirograph.workspace = true
+kernel.workspace = true
+catchment.workspace = true
+pandect.workspace = true
+incipit = { workspace = true, features = ["view"] }
+scenotime.workspace = true
+serde.workspace = true
+serde_bytes = "0.11"
+serde_json.workspace = true
+cartography = { workspace = true, optional = true }
+graphshell-client = { workspace = true, optional = true }
+hest = { workspace = true, optional = true }
+graphshell-door = { workspace = true, optional = true, features = ["projection-door"] }
+mere-view = { workspace = true, optional = true }
+sceno = { workspace = true, optional = true }
+uuid.workspace = true
+
+[lints]
+workspace = true

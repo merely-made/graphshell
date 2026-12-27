@@ -1,19 +1,5 @@
 #!/usr/bin/env python3
 
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-
-"""Generate an isolated Cargo consumer using the current root patch tables.
-
-The output is deliberately outside the Mere workspace. Pass a new or empty
-output directory; existing receipts are never overwritten. The root lock is a
-starting point, not evidence that the generated dependency graph is resolved:
-the lock on disk when there is one, else the one `house resolved show` has for
-HEAD, else none (cargo then resolves afresh).
-"""
 import argparse
 import json
 from pathlib import Path
@@ -44,8 +30,6 @@ def from_root(name, features):
     dependency["default-features"] = False
     dependency["features"] = features
     return "{ " + ", ".join(key + " = " + toml_value(value) for key, value in dependency.items()) + " }"
-# Root patch sections are top-level tables; preserve their exact entries and
-# rewrite relative path values against the root that owns those entries.
 sections = re.split(r"(?m)(?=^\[)", source)
 patches = []
 for section in sections:
@@ -71,7 +55,6 @@ graphshell-door = { path = %s, default-features = false, features = ["projection
        from_root("ostiary", ["native"]), from_root("castellan-client", ["client"]),
        json.dumps(str(root / "crates/graphshell/graphshell-door")))
 manifest += "\n\n".join(["", *patches]) + "\n"
-# Fail before writing if extraction accidentally produced invalid TOML.
 tomllib.loads(manifest)
 (output / "Cargo.toml").write_text(manifest)
 (output / "src").mkdir()
@@ -79,7 +62,6 @@ shutil.copyfile(fixture / "src/lib.rs", output / "src/lib.rs")
 
 
 def lock_from_note(rel):
-    """The `# ---- <rel>` section of HEAD's resolved note, or None."""
     try:
         shown = subprocess.run(["house", "resolved", "show", "HEAD"], cwd=root,
                                capture_output=True, text=True, check=True).stdout

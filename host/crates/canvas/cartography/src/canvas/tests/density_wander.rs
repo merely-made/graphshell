@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The wander probe: what changes pass to pass under Density's repeated
-//! passes, and which formulations damp it. Per pass: the rank, density CV,
-//! contacts, the flow's own shift beside what rapier moved, and shift by
-//! mass tercile and rim. Ignored; run optimized with `--ignored --nocapture`.
-
 use crate::canvas::tests::ThroughView;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -42,14 +31,12 @@ impl Force for Shared {
     }
 }
 
-/// A formulation under test.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Form {
     pub name: &'static str,
     pub resolution: usize,
     pub blur: f32,
     pub renew: Option<f32>,
-    /// The walls' centre moved this far along x, world units.
     pub shift: f32,
 }
 
@@ -100,7 +87,6 @@ fn near_contacts(at: &[(NodeKey, Point2D<f32>)]) -> usize {
     n
 }
 
-/// One run: the per-pass trace, and where the ruled stop would have landed.
 fn trace(name: &str, graph: &Graph, form: Form, passes: u32, every: u32) {
     let mut canvas = seeded(graph.clone(), 40.0);
     let law = law(&canvas, form, DensityStop::Cap, passes + 1);
@@ -173,7 +159,6 @@ fn trace(name: &str, graph: &Graph, form: Form, passes: u32, every: u32) {
         before = at;
     }
     let ms = (started.elapsed() - stats_time).as_secs_f64() * 1000.0 / f64::from(passes * 60 + 1);
-    // Where the ruled stop (shift < 0.05 for three passes) lands on this trace.
     let history = law.pass_history();
     let mut calm = 0;
     let stop = history.iter().find(|r| {
@@ -246,7 +231,6 @@ fn density_wander_probe() {
     }
 }
 
-/// The negative control on the same seeds: Springs' rank.
 #[test]
 #[ignore = "wander probe: Springs control"]
 fn density_wander_springs_control() {
@@ -276,7 +260,6 @@ fn density_wander_springs_control() {
     }
 }
 
-/// A seed spiral turned by `turn` radians: the same spacing, another start.
 fn seeded_turned(graph: Graph, turn: f32) -> Canvas {
     let mut canvas = Canvas::with_graph(graph);
     canvas.set_layout_strategy(None);
@@ -296,8 +279,6 @@ fn seeded_turned(graph: Graph, turn: f32) -> Canvas {
     canvas
 }
 
-/// The rank where the ruled stop lands, over eight starts per graph, for
-/// each formulation: how much a small graph's reading depends on its start.
 #[test]
 #[ignore = "wander probe: rank at the stop over eight starts"]
 fn density_start_probe() {
@@ -341,9 +322,6 @@ fn rank_at_stop(mut canvas: Canvas, form: Form) -> (f32, u32) {
     (canvas.layout_stats().mass_area_rank, passes)
 }
 
-/// The rank where the ruled stop lands over sixteen inequivalent starts:
-/// golden-angle turns (no multiple of a quarter turn) and a seeded deal of
-/// the nodes onto the spiral per start.
 #[test]
 #[ignore = "wander probe: rank at the stop over sixteen inequivalent starts"]
 fn density_start_probe_inequivalent() {
@@ -380,9 +358,6 @@ fn density_start_probe_inequivalent() {
     }
 }
 
-/// The orientation control: one deal, the turn swept across a quarter turn
-/// in nine steps. A smooth curve in the turn is the grid's or the walls'
-/// anisotropy; a two-valued jump is two basins.
 #[test]
 #[ignore = "wander probe: rank against the seed's turn over a quarter turn"]
 fn density_orientation_probe() {
@@ -415,9 +390,6 @@ fn rank_under(canvas: Canvas, form: Form, stop: DensityStop) -> (f32, u32) {
     )
 }
 
-/// A stop under test: the shift test, its patience, and the passes before it
-/// may end them, all under the 120-pass cap. `min60` became the catalog's
-/// default (ruled 2026-10-03); `shift0.05` is the stop before it.
 #[derive(Clone, Copy, Debug)]
 struct StopVariant {
     name: &'static str,

@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! V4 durable access decisions reloaded by a fresh resident process.
-
 use incipit_session::IncipitSessions;
 use std::path::Path;
 use std::process::Command;
@@ -25,7 +17,6 @@ use pandect::{
 use personae::PersonaId;
 use uuid::Uuid;
 
-// pandect's graph-generic types over this crate's graph, one alias each (engine split D244).
 pub(crate) type MereSessions<B> = pandect::MereSessions<B, kernel::graph::Graph>;
 
 const ROOT: &str = "DJINN_V4_REOPEN_ROOT";
@@ -97,8 +88,6 @@ async fn access_survives_a_fresh_resident_process() {
     for line in stdout.lines().filter(|line| line.contains("RECEIPT")) {
         println!("{line}");
     }
-    // The fresh resident did not erase the denial or turn ambient consent
-    // into a reservoir-wide consent for another mere/application.
     let store = ReservoirStore::open(
         mere_resident::reservoir_custody::ReservoirCustody::fixture(persona()).open_index(root.path()).await.unwrap(),
         persona(),
@@ -139,7 +128,6 @@ async fn fresh_resident_enforces_recorded_access() {
     )
     .with_resident_defaults()
     .unwrap();
-    // Serve fails closed if the composition forgets to load policy.
     let meres = reservoir.meres().await.unwrap();
     assert!(routes.serve(&meres[0]).await.is_err());
     routes.load_access(&reservoir).await.unwrap();

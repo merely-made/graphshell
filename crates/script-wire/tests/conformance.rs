@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! script-wire against wRPC, the reference encoder (D15). `generated/`
-//! holds script-witgen's output for `wit/conformance.wit`; script-witgen's
-//! golden test keeps it current. Random values must encode as wRPC encodes
-//! them, mutated encodings must be accepted exactly when wRPC accepts them,
-//! and each type must agree at its edges.
-
 #[allow(clippy::all, dead_code, unused)]
 mod ours {
     use script_wire::*;
@@ -39,7 +27,6 @@ fn ours<T: Wire>(v: &T) -> Vec<u8> {
     out
 }
 
-/// wRPC decodes `bytes` and encodes what it got.
 fn through_wrpc<T: Decode + Encode>(bytes: &[u8]) -> Result<Vec<u8>, String> {
     let mut buf = BytesMut::from(bytes);
     let value = match T::Decoder::default().decode(&mut buf) {
@@ -118,7 +105,6 @@ type More = (
     Option<Token>,
 );
 
-/// The rest of a bag, past proptest's twelve-element tuples.
 fn more() -> impl Strategy<Value = More> {
     (
         proptest::collection::vec(color(), 0..6),
@@ -183,9 +169,6 @@ proptest! {
         prop_assert_eq!(finish::<Result<Handle, Shape>>(&bytes).unwrap(), v);
     }
 
-    /// A valid bag with one byte changed, inserted or removed: our decoder
-    /// may refuse but never panics, and it accepts exactly what wRPC accepts,
-    /// re-encoding it the same way.
     #[test]
     fn mutated_bags_agree_with_wrpc(v in bag(), at in any::<prop::sample::Index>(), byte in any::<u8>(), how in 0..3u8) {
         let mut bytes = ours(&v);
@@ -204,19 +187,14 @@ proptest! {
     }
 }
 
-/// A claimed length far past the input is refused without allocating it.
 #[test]
 fn a_huge_claimed_length_is_refused() {
-    // shapes: list<shape> claiming u32::MAX elements, after flag and small.
     let bytes = [0u8, 0, 0xff, 0xff, 0xff, 0xff, 0x0f];
     assert!(finish::<Bag>(&bytes).is_err());
-    // An over-long or overflowing integer.
     assert!(finish::<u32>(&[0xff, 0xff, 0xff, 0xff, 0x1f]).is_err());
     assert!(finish::<u64>(&[0xff; 11]).is_err());
 }
 
-/// Positive control: the harness does catch a disagreement. A shape case
-/// past the last one is refused by both decoders.
 #[test]
 fn a_corrupted_case_is_refused_by_both() {
     let v = Bag {
@@ -235,14 +213,12 @@ fn a_corrupted_case_is_refused_by_both() {
         token: None,
     };
     let mut bytes = ours(&v);
-    // flag, small, list length 1, then the shape's case byte.
     assert_eq!(bytes[3], 0);
     bytes[3] = 9;
     assert!(finish::<Bag>(&bytes).is_err());
     assert!(through_wrpc::<w::Bag>(&bytes).is_err());
 }
 
-/// How each side treats a non-minimal integer (0 written in two bytes).
 #[test]
 fn non_minimal_integers() {
     let ours_accepts = finish::<u32>(&[0x80, 0x00]).is_ok();
@@ -254,7 +230,6 @@ fn non_minimal_integers() {
     println!("non-minimal u32: ours accepts {ours_accepts}, wRPC accepts {wrpc_accepts}");
 }
 
-/// How often random bytes decode to a whole bag, so the fuzz is not empty.
 #[test]
 fn random_bytes_reach_the_decoder() {
     use proptest::strategy::ValueTree;
@@ -274,8 +249,6 @@ fn random_bytes_reach_the_decoder() {
     println!("random bytes: {whole} whole bags, {deep} refused past the eighth byte, of 20000");
 }
 
-/// Found by the mutation test: a ten-byte u64 whose last byte carries bits
-/// past 64 was silently truncated; wRPC refuses it, and so do we now.
 #[test]
 fn an_overflowing_u64_is_refused() {
     let mut bytes = vec![0x80; 9];
@@ -291,7 +264,6 @@ fn an_overflowing_u64_is_refused() {
     );
 }
 
-/// Each new encoding against wRPC at its edges.
 #[test]
 fn new_types_at_their_edges() {
     fn same<T: Wire, U: Decode + Encode>(v: T) {
@@ -320,7 +292,6 @@ fn new_types_at_their_edges() {
     for v in [0.0f64, -0.0, f64::INFINITY, f64::NAN, f64::MIN_POSITIVE] {
         same::<f64, f64>(v);
     }
-    // A non-canonical NaN comes out canonical, as wRPC writes it.
     let odd = f32::from_bits(0x7fc0_0001);
     assert_eq!(ours(&odd), 0x7fc0_0000u32.to_le_bytes());
     for v in [Color::Red, Color::Blue] {
@@ -329,7 +300,6 @@ fn new_types_at_their_edges() {
     for v in [Perms(0), Perms(1), Perms(0x3ff)] {
         same::<Perms, w::Perms>(v);
     }
-    // A bit past the tenth flag is refused by both.
     let bad = [0x00, 0x04];
     assert!(finish::<Perms>(&bad).is_err());
     assert!(through_wrpc::<w::Perms>(&bad).is_err());

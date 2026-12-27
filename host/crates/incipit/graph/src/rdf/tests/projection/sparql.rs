@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[cfg(feature = "query")]
@@ -11,22 +5,20 @@ use super::*;
 fn sparql_selects_a_literal_and_an_edge_over_node_quads() {
     let graph = seed();
 
-    // A curated literal: A's schema:name.
-    let names = mere::query::sparql(
+    let (columns, names) = mere::query::sparql(
         &graph,
         "SELECT ?name WHERE { <https://a.test> <https://schema.org/name> ?name }",
     )
-    .expect("name query");
-    assert_eq!(names.variables, vec!["name".to_string()]);
-    assert_eq!(names.rows, vec![vec![Some("Article A".to_string())]]);
+    .expect("name query")
+    .table(mere::query::plain_text);
+    assert_eq!(columns, ["name"]);
+    assert_eq!(names, [[Some("Article A".to_string())]]);
 
-    // A recognized semantic edge: A cites B (canonical Mere IRI).
-    let cites = mere::query::sparql(
+    let cites = rows(mere::query::sparql(
         &graph,
         "SELECT ?t WHERE { <https://a.test> <https://mere.computer/ns/rel#cites> ?t }",
-    )
-    .expect("edge query");
-    assert_eq!(cites.rows, vec![vec![Some("https://b.test".to_string())]]);
+    ));
+    assert_eq!(cites, vec![vec![Some("https://b.test".to_string())]]);
 }
 
 #[cfg(feature = "query")]
@@ -44,7 +36,7 @@ fn sparql_graph_clause_sees_scoped_statements_and_properties() {
         None,
         GraphScope::Source,
     );
-    assert!(graph.append_node_properties(
+    assert!(graph.append_shown_properties(
         a,
         vec![
         NodeProperty::new(
@@ -55,23 +47,21 @@ fn sparql_graph_clause_sees_scoped_statements_and_properties() {
     ]
     ));
 
-    let scoped_edge = mere::query::sparql(
+    let scoped_edge = rows(mere::query::sparql(
         &graph,
         "SELECT ?t WHERE { GRAPH <https://mere.computer/ns/graph#source> { <https://a.test> <https://mere.computer/ns/rel#cites> ?t } }",
-    )
-    .expect("scoped edge query");
+    ));
     assert_eq!(
-        scoped_edge.rows,
+        scoped_edge,
         vec![vec![Some("https://b.test".to_string())]]
     );
 
-    let scoped_property = mere::query::sparql(
+    let scoped_property = rows(mere::query::sparql(
         &graph,
         "SELECT ?v WHERE { GRAPH <https://mere.computer/ns/graph#user> { <https://a.test> <https://schema.org/datePublished> ?v } }",
-    )
-    .expect("scoped property query");
+    ));
     assert_eq!(
-        scoped_property.rows,
+        scoped_property,
         vec![vec![Some("2026-07-04".to_string())]]
     );
 }
@@ -118,7 +108,7 @@ fn sparql_exposes_reifier_metadata_but_node_quads_stay_clean() {
         Some(1_720_000_100_456),
     );
     property.statement_id = "stmt-prop-1".to_string();
-    assert!(graph.append_node_properties(a, vec![property]));
+    assert!(graph.append_shown_properties(a, vec![property]));
 
     let (_, node_a) = graph.get_node_by_url("https://a.test").expect("node a");
     assert!(
@@ -127,7 +117,7 @@ fn sparql_exposes_reifier_metadata_but_node_quads_stay_clean() {
             .all(|quad| quad.predicate.as_str() != RDF_REIFIES)
     );
 
-    let edge_metadata = mere::query::sparql(
+    let edge_metadata = rows(mere::query::sparql(
         &graph,
         "SELECT ?prov ?label WHERE {
                 GRAPH <https://mere.computer/ns/graph#source> {
@@ -135,27 +125,25 @@ fn sparql_exposes_reifier_metadata_but_node_quads_stay_clean() {
                                                      <http://www.w3.org/2000/01/rdf-schema#label> ?label .
                 }
             }",
-    )
-    .expect("edge metadata query");
+    ));
     assert_eq!(
-        edge_metadata.rows,
+        edge_metadata,
         vec![vec![
             Some("https://people.test/alice".to_string()),
             Some("cites".to_string()),
         ]]
     );
 
-    let property_metadata = mere::query::sparql(
+    let property_metadata = rows(mere::query::sparql(
         &graph,
         "SELECT ?prov WHERE {
                 GRAPH <https://mere.computer/ns/graph#user> {
                     <urn:mere:statement:stmt-prop-1> <http://www.w3.org/ns/prov#wasAttributedTo> ?prov .
                 }
             }",
-    )
-    .expect("property metadata query");
+    ));
     assert_eq!(
-        property_metadata.rows,
+        property_metadata,
         vec![vec![Some("https://people.test/bob".to_string())]]
     );
 }

@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Shared-resource and coop interaction draft, independent of a renderer.
-//!
-//! These are disclosed view values, not publication, collection or grant wire
-//! types. Gemot supplies contribution/collection identities and effective reads;
-//! Eidetic supplies exact manifest identity and content verification; the activity
-//! owner supplies its address and lifecycle report. Each action goes back to its
-//! owner for current authority, custody, quota and revision checks at dispatch.
-//! An offer, membership report, selection or accepted UI completion grants none
-//! of those rights. The core model never reads a store or authors an operation;
-//! opt-in owner adapters read existing stores through their established APIs.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -30,8 +13,6 @@ pub mod owners;
 #[cfg(feature = "presentation")]
 pub mod view;
 
-/// A disclosed Gemot contribution and its exact Eidetic manifest. Equal bytes
-/// do not merge independent contributions. This does not name a moving "latest".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct ResourceRef {
     pub moot: [u8; 32],
@@ -39,8 +20,6 @@ pub struct ResourceRef {
     pub manifest: [u8; 32],
 }
 
-/// A domain-owned activity associated with this Moot. Opaque owner and activity
-/// addresses stay distinct; neither grants membership or creates shared state.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct ActivityRef {
     pub moot: [u8; 32],
@@ -48,7 +27,6 @@ pub struct ActivityRef {
     pub activity: String,
 }
 
-/// Owner-disclosed bytes available to this reading, separate from durable custody.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ContentRead {
     AddressOnly,
@@ -67,15 +45,12 @@ pub enum RetentionRead {
         reason: String,
     },
 }
-/// Owner-disclosed terms captured at preparation and rechecked at dispatch.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActionTerms {
     pub revision: [u8; 32],
     pub description: String,
 }
 
-/// Hosting evidence supplied by its owner. An observation reports a particular
-/// retrieval, never continuous reachability. No clock-driven promise fold lives here.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HostingRead {
     Unknown,
@@ -94,8 +69,6 @@ pub enum HostingRead {
     },
 }
 
-/// Disclosed affordance at this read. Offered means "request this from the owner",
-/// not "authorized at dispatch". An absent entry is unknown, not known false.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Offer {
     Offered,
@@ -117,13 +90,9 @@ pub enum ActivityAction {
     Leave,
 }
 
-/// A metadata card already disclosed by the owner. It contains no payload bytes,
-/// roster inference, presence state or permission synthesized from a lifecycle.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResourceRead {
     pub reference: ResourceRef,
-    /// Stable root of the signed sharing act, when its owner disclosed it.
-    /// This does not assert authorship of the underlying content.
     #[serde(default)]
     pub shared_by: Option<[u8; 32]>,
     pub title: String,
@@ -137,8 +106,6 @@ pub struct ResourceRead {
     pub offers: BTreeMap<ResourceAction, Offer>,
 }
 
-/// A copy of the current Gemot collection view's exact frontier and membership
-/// commitment. The owner must resolve and verify these again before forking.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CollectionRead {
     pub id: [u8; 32],
@@ -146,8 +113,6 @@ pub struct CollectionRead {
     pub heads: Vec<[u8; 32]>,
     pub membership_commitment: [u8; 32],
     pub fork: Option<Offer>,
-    /// The reviewed destination is view data and part of the exact intention.
-    /// It is neither a new collection wire record nor authority to author it.
     #[serde(default)]
     pub fork_destination: Option<ForkDestination>,
 }
@@ -163,14 +128,10 @@ pub struct ActivityRead {
     pub reference: ActivityRef,
     pub title: String,
     pub lifecycle: LifecycleReport,
-    /// References may be unresolved or withheld in this reading. Their absence
-    /// from resources does not fabricate content or deny the whole activity.
     pub resources: Vec<ResourceRef>,
     pub offers: BTreeMap<ActivityAction, Offer>,
 }
 
-/// A fresh owner read for one reader and Moot. It is neither durable nor a
-/// capability. Its supplying application keeps owner authorization at dispatch.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
     pub moot: [u8; 32],
@@ -223,7 +184,6 @@ impl Snapshot {
     }
 }
 
-/// Typed local refusal. None of these is a verdict about a remote peer's rights.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refusal {
     ForeignMoot,
@@ -284,8 +244,6 @@ impl std::fmt::Display for Refusal {
 
 impl std::error::Error for Refusal {}
 
-/// The existing domain receives this intention and rechecks current authority.
-/// A collection fork is reference/lineage work, separate from copying content.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
     Refresh {
@@ -306,8 +264,6 @@ pub enum Target {
     },
 }
 
-/// A local completion binding. It cannot be serialized, imported or used as a
-/// grant; its private identity belongs to one preparation in one pane.
 #[derive(Clone, Debug)]
 pub struct Request {
     pub reader: [u8; 32],
@@ -315,8 +271,6 @@ pub struct Request {
     identity: Arc<()>,
 }
 
-/// Reported by the actual action owner. Acceptance does not refresh custody,
-/// hosting or participation; only a new owner Snapshot changes those reads.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Outcome {
     Accepted { owner_receipt: String },
@@ -324,8 +278,6 @@ pub enum Outcome {
     Unsupported { reason: String },
 }
 
-/// Independent attention and request feedback for one reading. Closing a host
-/// pane or editing its Forme never implicitly prepares one of these actions.
 #[derive(Debug)]
 pub struct Pane {
     snapshot: Snapshot,
@@ -420,8 +372,6 @@ impl Pane {
         Ok(())
     }
 
-    /// A changed exact contribution is malformed; a newer, distinct contribution
-    /// never silently retargets the selected old revision. Refusal preserves state.
     pub fn refresh(&mut self, snapshot: Snapshot) -> Result<(), Refusal> {
         snapshot.check()?;
         if snapshot.moot != self.snapshot.moot {
@@ -522,8 +472,6 @@ impl Pane {
         }))
     }
 
-    /// Stale or other-pane completions cannot attach. This does not cancel an
-    /// owner command already dispatched; its authoritative receipt remains there.
     pub fn complete(&mut self, request: &Request, outcome: Outcome) -> bool {
         if !self.is_pending(request) {
             return false;
@@ -558,8 +506,6 @@ fn require_offer(offer: Option<&Offer>) -> Result<(), Refusal> {
     }
 }
 
-/// Re-resolve an intention against a fresh owner read before dispatch. This
-/// supplies no authority itself; the command owner still checks its own policy.
 pub fn validate_request(request: &Request, current: &Snapshot) -> Result<(), Refusal> {
     current.check()?;
     if current.reader != request.reader {

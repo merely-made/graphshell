@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Djinn-owned lifetime for an explicitly handed-off Gemini publication.
-//!
-//! Knot selects a completed immutable snapshot and hands it off under the
-//! contract in `site_host::handoff` (Knot's `knot_site` client). Djinn copies
-//! the snapshot into its scoped blob custody, records only its digest and
-//! listener policy, and owns the listener afterwards. This module never opens a Knot site directory
-//! or a vault, and it deliberately has no governed-hosting interpretation.
-
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::{
@@ -32,7 +18,6 @@ use ostiary::route::ResidentEndpointRoute;
 use graphshell_endpoint::{IntentSink, PresentationSource, ProjectionCatalog, ProjectionSource};
 use graphshell_host::endpoint_catalog::{ResidentEndpointCatalog, ResidentEndpointCatalogError};
 use site_host::Publication;
-// Knot owns the handoff contract; this module owns the listener it hands to.
 pub use site_host::handoff::{
     GeminiListenerPolicyV1, MAX_PUBLISHED_SITE_UPLOAD_CHUNK_BYTES, PUBLISHED_SITE_CHUNK_INTENT,
     PUBLISHED_SITE_COMMIT_INTENT, PUBLISHED_SITE_PREPARE_INTENT, PUBLISHED_SITE_REMOVE_INTENT,
@@ -46,6 +31,7 @@ use sceno::{
 use scenotime::{Revision, SceneEpoch, SceneSnapshot};
 use serde::{Deserialize, Serialize};
 use sha2::Digest;
+use crate::resident_releases::{ReleaseHandle, ReleaseStatus};
 use site_model::{MAX_ENCODED_SNAPSHOT_BYTES, PublishedSnapshotV1, SiteFormat};
 use tokio::sync::watch;
 use transport::{BlobHash, BlobLease, BlobScope};
@@ -123,7 +109,6 @@ impl RunningGemini {
     }
 }
 
-/// Durable service state held by the one Djinn process for a profile.
 pub struct PublishedSiteService {
     root: PathBuf,
     scope: BlobScope,
@@ -131,6 +116,7 @@ pub struct PublishedSiteService {
     descriptor: Option<PublishedSiteDescriptorV1>,
     retired: Option<RetiredSiteCustodyV1>,
     running: Option<RunningGemini>,
+    releases: Option<ReleaseHandle>,
 }
 
 struct PendingUpload {
@@ -139,9 +125,6 @@ struct PendingUpload {
     next_chunk: u32,
 }
 
-/// Endpoint opened only after the local application broker has admitted the
-/// caller. `AppId` is a routing label; the broker's owner-only admission is
-/// the authorization boundary for these destructive local operations.
 pub struct PublishedSiteEndpoint {
     service: Arc<tokio::sync::Mutex<PublishedSiteService>>,
     pending: Option<PendingUpload>,
@@ -196,12 +179,15 @@ impl PublishedSiteEndpoint {
     fn status_resources(&self) -> Result<(Vec<u8>, Vec<u8>), String> {
         let service = Arc::clone(&self.service);
         self.run_async(async move {
-            let status = service.lock().await.status();
+            let service = service.lock().await;
+            let status = service.status();
+            let released = service.releases.as_ref().map(ReleaseHandle::status);
+            drop(service);
             let status_bytes = serde_json::to_vec(&status).map_err(|error| error.to_string())?;
             let status_resource = ContentHash::of(&status_bytes);
             let card = PortableCardV1 {
                 title: "Published Gemini site".into(),
-                values: status_card_values(&status),
+                values: status_card_values(&status, released.as_ref()),
                 badges: status_badges(&status),
                 media: vec![status_resource],
             };
@@ -311,7 +297,10 @@ impl PresentationSource for PublishedSiteEndpoint {
     }
 }
 
-fn status_card_values(status: &PublishedSiteStatusV1) -> Vec<CardValueV1> {
+fn status_card_values(
+    status: &PublishedSiteStatusV1,
+    released: Option<&ReleaseStatus>,
+) -> Vec<CardValueV1> {
     let mut values = vec![CardValueV1 {
         label: "State".into(),
         value: match status.state {
@@ -356,6 +345,9 @@ fn status_card_values(status: &PublishedSiteStatusV1) -> Vec<CardValueV1> {
             label: "Retained custody cleanup".into(),
             value: hex_bytes(&digest),
         });
+    }
+    if let Some(released) = released {
+        values.extend(released.card_values());
     }
     values
 }
@@ -535,6 +527,7 @@ impl PublishedSiteService {
                 descriptor: None,
                 retired,
                 running: None,
+                releases: None,
             });
         }
         let descriptor =
@@ -556,6 +549,7 @@ impl PublishedSiteService {
             descriptor: Some(descriptor),
             retired,
             running: None,
+            releases: None,
         };
         service.verify_retained().await?;
         if service
@@ -566,6 +560,16 @@ impl PublishedSiteService {
             service.restore().await?;
         }
         Ok(service)
+    }
+
+    pub(crate) async fn release_through(&mut self, releases: ReleaseHandle) -> Result<(), String> {
+        if let Some(descriptor) = &self.descriptor {
+            let snapshot = BlobHash::from_bytes(descriptor.blob_hash);
+            let snapshot = self.custody.blobs().get_bytes(snapshot).await;
+            releases.publish(snapshot.map_err(|error| error.to_string())?.to_vec());
+        }
+        self.releases = Some(releases);
+        Ok(())
     }
 
     pub fn state(&self) -> PublishedSiteStateV1 {
@@ -594,9 +598,6 @@ impl PublishedSiteService {
         }
     }
 
-    /// Stage bytes first, then atomically install a complete descriptor. A
-    /// listener starts gated and cannot disclose content until the descriptor
-    /// is durable, so a failed descriptor write never leaks a new revision.
     pub async fn publish(
         &mut self,
         snapshot: PublishedSnapshotV1,
@@ -612,6 +613,7 @@ impl PublishedSiteService {
             return Err("published snapshot encoding exceeds Djinn's 24 MiB custody bound".into());
         }
         let digest = *blake3::hash(&bytes).as_bytes();
+        let released = self.releases.as_ref().map(|releases| (releases.clone(), bytes.clone()));
         let identity = self.identity_for_publish()?;
         let lease = self.site_lease(digest)?;
         let blob_hash = self
@@ -637,9 +639,6 @@ impl PublishedSiteService {
         };
         let publication = Publication::from_snapshot_v1(snapshot)?;
 
-        // A replacement commonly keeps its selected fixed port. Give the old
-        // listener up only after bytes are durable, then restore the previous
-        // durable descriptor if the new bind cannot complete.
         let had_running = self.running.is_some();
         drop(self.running.take());
         let runtime = match start_gemini(publication, &next.policy, &identity) {
@@ -653,8 +652,6 @@ impl PublishedSiteService {
             },
         };
 
-        // Install the durable intent only after the listener was proven able
-        // to bind. Then replace the previous in-memory listener.
         if let Err(error) = save_json_atomic(&self.root.join(DESCRIPTOR), &next) {
             drop(runtime);
             let cleanup = self.release_staged_lease(digest).await.err();
@@ -664,6 +661,9 @@ impl PublishedSiteService {
             return Err(with_cleanup_error(error, cleanup));
         }
         runtime.activate();
+        if let Some((releases, snapshot)) = released {
+            releases.publish(snapshot);
+        }
         let previous = self.descriptor.replace(next);
         let old_runtime = self.running.replace(runtime);
         drop(old_runtime);
@@ -979,8 +979,6 @@ where
     )
 }
 
-/// Host-owned TLS acceptance and task scope shared by native site protocols.
-/// The callback owns exactly one admitted TLS connection; no work is detached.
 pub(super) fn start_tls_handler<F, H, Fut>(
     make_handler: F,
     policy: &GeminiListenerPolicyV1,

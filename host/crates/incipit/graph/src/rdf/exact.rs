@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Exact carried assertions use record captures, not live content deduplication.
-
 use crate::graph::GraphStratum;
 use crate::graph::apply::{GraphDelta, apply_graph_delta};
 use crate::graph::resource_content::RESOURCE_PROPERTIES;
@@ -191,8 +183,6 @@ pub(super) fn import_edge(
         GraphStratum::Surface => {
             let mut pairs = graph.persisted_edges_between(from, to);
             pairs.push(PersistedSurfaceEdge::from(incoming));
-            // Preflight the same complete rows that will be replayed, including
-            // live arrangements absent from the durable snapshot projection.
             snapshot
                 .edges
                 .retain(|record| record.from_node_id != pair.0 || record.to_node_id != pair.1);

@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! C3's receipt: the Graphshell protocol over a real transport connection.
-//!
-//! The module tests prove each half against a duplex. This proves the whole
-//! path against the thing it actually runs on: a viewer dials, the owner's
-//! policy admits it, the served loop answers and rings, and a blocking
-//! `NetworkCarrier` drives it, with no subprocess and no stdio anywhere.
-//!
-//! The client runs on a blocking thread because that is the deployment shape
-//! the carrier was designed for and the reason its surface blocks: `run_hub`
-//! is already a dedicated thread doing a blocking receive.
-
 use personae::delegation::Issue;
 use std::fmt::Display;
 use std::sync::RwLock;
@@ -102,8 +85,6 @@ fn policy() -> LocalNetworkPolicy {
     )
 }
 
-/// An endpoint with one revision to announce, so the round trip covers the
-/// bell as well as the request/response half.
 struct RingingEndpoint {
     pending: Vec<CarrierNotice>,
     polls: std::sync::Arc<AtomicUsize>,
@@ -175,12 +156,6 @@ fn open_body() -> CarrierRequestBody {
     }))
 }
 
-/// A dial, an admission, a served session, and a bell, over one transport.
-///
-/// `MemoryTransport` authenticates its counterparty by construction, which is
-/// why the client node is given the viewer's own key: the responder checks the
-/// claimed subject against the peer the carrier proved, so an honest fixture
-/// has to make those the same key rather than dodge the rule.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_viewer_dials_is_admitted_and_is_served_over_one_transport() {
     let viewer = viewer();
@@ -199,8 +174,6 @@ async fn a_viewer_dials_is_admitted_and_is_served_over_one_transport() {
                 .expect("accept path")
                 .expect("the viewer is admitted");
 
-        // The real path: the authority the loop rechecks is the one the
-        // handshake concluded, not one the test asserted.
         let authority = SessionAuthority::retain_admitted(&session);
         let mut endpoint = RingingEndpoint {
             pending: vec![bell()],
@@ -245,7 +218,6 @@ async fn a_viewer_dials_is_admitted_and_is_served_over_one_transport() {
             .expect("the owner admits this viewer");
 
         let mut carrier = NetworkCarrier::over(stream, CarrierRuntime::borrowed(handle.clone()));
-        // The verb stdio must refuse: this carrier proved its peer.
         let opened = carrier.request(open_body()).expect("open");
         let heard = carrier.wait_for_notice().expect("the endpoint rings");
         carrier.request(CarrierRequestBody::Close).expect("close");

@@ -1,0 +1,440 @@
+use std::collections::{BTreeMap, HashMap};
+
+use cartography::MERE_GRAPH_ADAPTER;
+use chirograph::{
+    ContentHash, EndpointDescriptor, IntentInvocation, IntentResult, PortableCardV1,
+    PresentationOffer, ProjectionRequest, ProjectionSnapshot, ResourceRequest,
+};
+use kernel::graph::Part;
+use mere_view::{
+    ArchiveEntry, ArchiveModel, ArchiveRequest, GraphModel, MereViewModel, MereViewRequest,
+    MergeConflictEntry, MergeModel, MergeOption, MergeRequest, NodeEntry, NodeState, Provenance,
+    RelationEntry, SessionEntry, SessionStep,
+};
+use pandect::MergeChoice;
+use pandect::SessionId;
+use sceno::{InstanceId, SourceRef};
+use serde_json::Value;
+use uuid::Uuid;
+
+use crate::wire::{
+    ARCHIVE_SESSION_LABEL, ARCHIVE_SOURCE, ATTACH_SESSION_INTENT, ArchiveActionV1,
+    BRANCH_SESSION_INTENT, CANCEL_MERGE_INTENT, COMPOSE_CODICILS_INTENT, FORK_SESSION_INTENT,
+    MERE_ARCHIVE, MERE_GRAPH, MERE_SESSIONS, MERGE_SESSION_INTENT, MERGE_SOURCE,
+    MINT_SESSION_INTENT, MergeChoiceV1, MergeResolutionV1, OPEN_CODICIL_INTENT, PendingMergeV1,
+    RESOLVE_MERGE_INTENT, RESTORE_SESSION_INTENT, SAVE_CODICIL_INTENT, SESSION_ITEM_SOURCE,
+    SESSIONS_SOURCE, SessionsActionV1, TRASH_SESSION_INTENT,
+};
+
+const STEPS: [(&str, SessionStep); 6] = [
+    (ATTACH_SESSION_INTENT, SessionStep::Switch),
+    (FORK_SESSION_INTENT, SessionStep::Fork),
+    (BRANCH_SESSION_INTENT, SessionStep::Branch),
+    (MERGE_SESSION_INTENT, SessionStep::Merge),
+    (TRASH_SESSION_INTENT, SessionStep::Trash),
+    (RESTORE_SESSION_INTENT, SessionStep::Restore),
+];
+
+pub fn requests(descriptor: &EndpointDescriptor) -> Option<(ProjectionRequest, ProjectionRequest)> {
+    let find = |name: &str| {
+        descriptor
+            .projections
+            .iter()
+            .find(|offer| offer.request.session.0 == name)
+            .map(|offer| offer.request.clone())
+    };
+    Some((find(MERE_SESSIONS)?, find(MERE_GRAPH)?))
+}
+
+fn advertises(snapshot: &ProjectionSnapshot, instance: InstanceId, intent: &str) -> bool {
+    offer(snapshot, instance).is_some_and(|offer| {
+        offer
+            .semantics
+            .actions
+            .iter()
+            .any(|action| action.intent.0 == intent)
+    })
+}
+
+pub fn card_requests(sessions: &ProjectionSnapshot) -> Vec<ResourceRequest> {
+    sessions
+        .presentation
+        .offers
+        .values()
+        .filter_map(|offers| offers.first())
+        .map(|offer| ResourceRequest {
+            session: sessions.session.clone(),
+            resource: offer.resource,
+        })
+        .collect()
+}
+
+pub fn node_cards(
+    graph: &ProjectionSnapshot,
+    cards: &HashMap<ContentHash, Vec<u8>>,
+) -> HashMap<String, PortableCardV1> {
+    items(graph, MERE_GRAPH_ADAPTER)
+        .filter_map(|(instance, source)| {
+            let card = offer(graph, instance)
+                .and_then(|offer| cards.get(&offer.resource))
+                .and_then(|bytes| serde_json::from_slice(bytes).ok())?;
+            Some((source.id.clone(), card))
+        })
+        .collect()
+}
+
+pub fn session_graph_request(
+    graph: &ProjectionSnapshot,
+    cards: &HashMap<ContentHash, Vec<u8>>,
+) -> Option<ResourceRequest> {
+    let (instance, _) = items(graph, SESSION_ITEM_SOURCE).next()?;
+    let card: PortableCardV1 =
+        serde_json::from_slice(cards.get(&offer(graph, instance)?.resource)?).ok()?;
+    Some(ResourceRequest {
+        session: graph.session.clone(),
+        resource: *card.media.first()?,
+    })
+}
+
+pub fn fill(
+    model: &mut MereViewModel,
+    sessions: &ProjectionSnapshot,
+    graph: &ProjectionSnapshot,
+    cards: &HashMap<ContentHash, Vec<u8>>,
+) {
+    let attached = items(graph, SESSION_ITEM_SOURCE)
+        .next()
+        .and_then(|(_, source)| Uuid::parse_str(&source.id).ok())
+        .map(SessionId);
+    model.mere_id = None;
+    model.sessions.clear();
+    model.can_mint = false;
+    for (instance, source) in items(sessions, SESSIONS_SOURCE) {
+        let Some(offer) = offer(sessions, instance) else {
+            continue;
+        };
+        let card = cards
+            .get(&offer.resource)
+            .and_then(|bytes| serde_json::from_slice::<PortableCardV1>(bytes).ok());
+        let title = card
+            .as_ref()
+            .map(|card| card.title.clone())
+            .unwrap_or_else(|| offer.semantics.label.clone());
+        let offers = |intent: &str| {
+            offer
+                .semantics
+                .actions
+                .iter()
+                .any(|action| action.intent.0 == intent)
+        };
+        let catalog_id = card.as_ref().and_then(|c| {
+            c.values.iter().find(|v| v.label == crate::wire::MERE_ID_LABEL)
+        });
+        let session = Uuid::parse_str(&source.id).ok().map(SessionId);
+        let Some(id) = session.filter(|_| catalog_id.is_none()) else {
+            model.mere_id = catalog_id.and_then(|v| Uuid::parse_str(&v.value).ok());
+            model.title = title;
+            model.can_mint = offers(MINT_SESSION_INTENT);
+            continue;
+        };
+        model.sessions.push(SessionEntry {
+            id,
+            name: title,
+            detail: None,
+            attached: attached == Some(id),
+            trashed: offers(RESTORE_SESSION_INTENT),
+            steps: STEPS
+                .into_iter()
+                .filter(|(intent, _)| offers(intent))
+                .map(|(_, step)| step)
+                .collect(),
+        });
+    }
+    model.graph = graph_model(graph);
+}
+
+fn graph_model(graph: &ProjectionSnapshot) -> GraphModel {
+    let mut keys = HashMap::new();
+    let mut nodes = Vec::new();
+    for (instance, source) in items(graph, MERE_GRAPH_ADAPTER) {
+        let label = offer(graph, instance)
+            .map(|offer| offer.semantics.label.clone())
+            .filter(|label| !label.is_empty())
+            .unwrap_or_else(|| source.id.clone());
+        keys.insert(instance, source.id.clone());
+        nodes.push(NodeEntry {
+            key: source.id.clone(),
+            label,
+            state: NodeState::Available,
+        });
+    }
+    let mut places: HashMap<(String, String, String), usize> = HashMap::new();
+    let mut relations = Vec::new();
+    for relation in graph.scene.tables.relations.iter().flatten() {
+        let (Some(from), Some(to)) = (keys.get(&relation.from), keys.get(&relation.to)) else {
+            continue;
+        };
+        let kind = relation
+            .kind
+            .clone()
+            .unwrap_or_else(|| "related".to_string());
+        let place = places
+            .entry((from.clone(), to.clone(), kind.clone()))
+            .or_default();
+        relations.push(RelationEntry {
+            key: format!("{from}>{to}:{kind}:{place}"),
+            from: from.clone(),
+            to: to.clone(),
+            provenance: Provenance::Other(kind),
+        });
+        *place += 1;
+    }
+    GraphModel { nodes, relations }
+}
+
+pub fn intent(
+    request: &MereViewRequest,
+    sessions: &ProjectionSnapshot,
+) -> Option<IntentInvocation> {
+    let (intent, payload, target) = match request {
+        MereViewRequest::Mint => (
+            MINT_SESSION_INTENT,
+            SessionsActionV1::mint(None),
+            mere_card(sessions),
+        ),
+        MereViewRequest::Session(id, step) => {
+            let (intent, _) = STEPS.into_iter().find(|(_, of)| of == step)?;
+            let card = items(sessions, SESSIONS_SOURCE)
+                .find(|(_, source)| Uuid::parse_str(&source.id).ok() == Some(*id.as_uuid()))
+                .map_or_else(|| mere_card(sessions), |(instance, _)| instance);
+            (intent, SessionsActionV1::on(*id), card)
+        },
+        _ => return None,
+    };
+    Some(IntentInvocation {
+        session: sessions.session.clone(),
+        target,
+        observed_epoch: sessions.scene.epoch,
+        observed_revision: sessions.scene.revision,
+        intent: intent.into(),
+        payload: chirograph::wire::encode(&payload).expect("SessionsActionV1 always serializes"),
+    })
+}
+
+pub fn conflict_key(part: &Part) -> String {
+    serde_json::to_string(part).expect("a part encodes")
+}
+
+fn part_words(part: &Part, graph: &GraphModel) -> String {
+    let name = |id: &uuid::Uuid| {
+        let key = id.to_string();
+        graph
+            .nodes
+            .iter()
+            .find(|node| node.key == key)
+            .map(|node| node.label.clone())
+            .unwrap_or_else(|| key[..8].to_string())
+    };
+    match part {
+        Part::Node(id) => name(id),
+        Part::Title(id) => format!("Title of {}", name(id)),
+        Part::Url(id) => format!("Address of {}", name(id)),
+        Part::Tag(id, tag) => format!("Tag {tag} on {}", name(id)),
+        Part::Body(id) => format!("Body of {}", name(id)),
+        Part::Content(id) => format!("Content of {}", name(id)),
+        Part::MediaType(id) => format!("Media type of {}", name(id)),
+        Part::Nested(id) => format!("World of {}", name(id)),
+        Part::Facet(id, facet) => format!("{facet} of {}", name(id)),
+        Part::History(id) => format!("History of {}", name(id)),
+        Part::Edges(from, to) => format!("Relations from {} to {}", name(from), name(to)),
+        Part::Field(id) => format!("Field {}", &id.to_string()[..8]),
+        Part::Coupling(id) => format!("Coupling {}", &id.to_string()[..8]),
+        Part::ImportRecords => "Import records".to_string(),
+        Part::Resource(id) => format!("Resource {}", &id.to_string()[..8]),
+        Part::ResourceFacet(id, facet) => {
+            format!("{facet} of resource {}", &id.to_string()[..8])
+        },
+        Part::ResourceEdges(from, to) => format!(
+            "Resource relations from {} to {}",
+            &from.to_string()[..8],
+            &to.to_string()[..8]
+        ),
+        Part::ShownResource(id) => format!("Resource shown by {}", name(id)),
+    }
+}
+
+fn value_words(value: Option<&Value>) -> String {
+    match value {
+        None | Some(Value::Null) => String::new(),
+        Some(Value::String(text)) => text.clone(),
+        Some(Value::Object(fields)) if fields.get("title").is_some_and(Value::is_string) => {
+            fields["title"].as_str().unwrap_or_default().to_string()
+        },
+        Some(other) => other.to_string(),
+    }
+}
+
+fn choice_words(choice: &MergeChoice) -> String {
+    match choice {
+        MergeChoice::Source => "Source".to_string(),
+        MergeChoice::Target => "Target".to_string(),
+        MergeChoice::Hand(value) => format!("by hand, {:?}", value_words(Some(value))),
+        MergeChoice::AddAsNew => "Add as new".to_string(),
+    }
+}
+
+pub fn merge_option(choice: &MergeChoice) -> MergeOption {
+    match choice {
+        MergeChoice::Source => MergeOption::Source,
+        MergeChoice::Target => MergeOption::Target,
+        MergeChoice::Hand(value) => MergeOption::Hand(value_words(Some(value))),
+        MergeChoice::AddAsNew => MergeOption::AddAsNew,
+    }
+}
+
+pub fn adopt_merge(chosen: &mut BTreeMap<String, MergeOption>, pending: &PendingMergeV1) {
+    for dropped in &pending.dropped {
+        chosen.remove(&conflict_key(&dropped.part));
+    }
+    for carried in &pending.carried {
+        chosen.insert(conflict_key(&carried.part), merge_option(&carried.choice));
+    }
+}
+
+pub fn declined(result: &IntentResult) -> Option<String> {
+    match result {
+        IntentResult::Accepted => None,
+        IntentResult::Rejected { reason } => Some(reason.clone()),
+        IntentResult::Stale { .. } => Some("The sessions changed; read them again.".to_string()),
+    }
+}
+
+pub(crate) fn items<'a>(
+    snapshot: &'a ProjectionSnapshot,
+    adapter: &'a str,
+) -> impl Iterator<Item = (InstanceId, &'a SourceRef)> + 'a {
+    snapshot
+        .scene
+        .active_items_in_order()
+        .into_iter()
+        .filter_map(move |(instance, item)| {
+            let source = snapshot.scene.tables.sources[item.source.0 as usize].as_ref()?;
+            (source.adapter == adapter).then_some((instance, source))
+        })
+}
+
+pub(crate) fn required_card_instances(
+    snapshot: &ProjectionSnapshot,
+    include_graph: bool,
+) -> Vec<InstanceId> {
+    snapshot
+        .scene
+        .active_items_in_order()
+        .into_iter()
+        .filter_map(|(instance, item)| {
+            let source = snapshot
+                .scene
+                .tables
+                .sources
+                .get(item.source.0 as usize)?
+                .as_ref()?;
+            let required = match snapshot.session.0.as_str() {
+                MERE_SESSIONS => matches!(source.adapter.as_str(), SESSIONS_SOURCE | MERGE_SOURCE),
+                MERE_ARCHIVE => source.adapter == ARCHIVE_SOURCE,
+                MERE_GRAPH if include_graph => matches!(
+                    source.adapter.as_str(),
+                    SESSION_ITEM_SOURCE | MERE_GRAPH_ADAPTER
+                ),
+                _ => false,
+            };
+            required.then_some(instance)
+        })
+        .collect()
+}
+
+pub(crate) fn card_hash(
+    snapshot: &ProjectionSnapshot,
+    instance: InstanceId,
+) -> Result<ContentHash, String> {
+    let mut bindings = snapshot
+        .presentation
+        .bindings
+        .iter()
+        .filter(|binding| binding.instance == instance);
+    let binding = bindings.next().ok_or("Missing material card binding.")?;
+    if bindings.next().is_some() {
+        return Err("Duplicate material card binding.".into());
+    }
+    let offer = snapshot
+        .presentation
+        .offers
+        .get(&binding.key)
+        .and_then(|offers| offers.first())
+        .ok_or("Missing material card offer.")?;
+    if offer.codec != chirograph::PresentationCodec::PortableCardV1
+        || offer.requires != chirograph::PresentationCapability::PortableCard
+    {
+        return Err(
+            "The mere reading requires an advertised portable card codec and capability.".into(),
+        );
+    }
+    Ok(offer.resource)
+}
+
+pub(crate) fn validate_required_cards(
+    snapshot: &ProjectionSnapshot,
+    include_graph: bool,
+) -> Result<(), String> {
+    for instance in required_card_instances(snapshot, include_graph) {
+        card_hash(snapshot, instance)?;
+    }
+    Ok(())
+}
+
+fn offer(snapshot: &ProjectionSnapshot, instance: InstanceId) -> Option<&PresentationOffer> {
+    let binding = snapshot
+        .presentation
+        .bindings
+        .iter()
+        .find(|binding| binding.instance == instance)?;
+    snapshot.presentation.offers.get(&binding.key)?.first()
+}
+
+fn mere_card(sessions: &ProjectionSnapshot) -> InstanceId {
+    items(sessions, SESSIONS_SOURCE)
+        .find(|(_, source)| Uuid::parse_str(&source.id).is_err())
+        .map_or(InstanceId(0), |(instance, _)| instance)
+}
+
+pub fn add_node_facets(
+    cards: &mut HashMap<String, PortableCardV1>,
+    facets: &kernel::graph::NodeFacetStore,
+) -> Result<(), String> {
+    for (key, card) in cards {
+        let id = Uuid::parse_str(key).map_err(|e| e.to_string())?;
+        if let Some(facets) = facets.facets_of(&id) {
+            let mut values = Vec::new();
+            for (_, value) in facets.iter() {
+                crate::record_fields::record_values("", value, &mut values);
+            }
+            values.append(&mut card.values);
+            card.values = values;
+        }
+    }
+    Ok(())
+}
+
+
+#[cfg(test)]
+#[path = "route/tests.rs"]
+mod tests;
+
+#[path = "route/archive_merge.rs"]
+mod archive_merge;
+
+pub use archive_merge::{
+    archive_intent, archive_request, archive_session, fill_archive, fill_merge, merge_cards,
+    merge_intent, merge_material_request,
+};
+
+pub(crate) use archive_merge::{decode_pending_merge, pending_merge_media, unique_merge_card};

@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Portable projection captures: immutable, content-addressed scene snapshots
-//! with their presentation sidecar, for persistence or a resource carrier.
-//!
-//! Version 1 is the scene and its presentation. Version 2 adds an optional
-//! pre-solved [`Score`] and the authority identity the scene was projected
-//! from, so a static viewer that does not run the compiler can still render
-//! and attribute a portable scene. A capture is one instant: a scene-edit
-//! history travels beside it as its own artifact, never inside it.
-
 use std::collections::BTreeSet;
 use std::fmt;
 
@@ -24,17 +9,10 @@ use crate::{
     ContentHash, PresentationManifest, ProjectionSnapshot, SceneSnapshot, Sha256NamedInformation,
 };
 
-/// First portable projection-capture wire shape. A capture is delivery truth,
-/// not a source-time cursor: it reproduces this exact Scenotime table snapshot
-/// and its separately addressed presentation resources.
 pub const PROJECTION_CAPTURE_VERSION: u16 = 1;
 
-/// Second portable projection-capture wire shape: version 1 plus an optional
-/// pre-solved score and an optional authority identity.
 pub const PROJECTION_CAPTURE_V2: u16 = 2;
 
-/// A portable, immutable scene capture. The session identity and cache policy
-/// are intentionally absent: neither contributes to the realized scene.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectionCaptureV1 {
@@ -44,13 +22,6 @@ pub struct ProjectionCaptureV1 {
     pub presentation: PresentationManifest,
 }
 
-/// The authority a captured scene was projected from.
-///
-/// `adapter` names the resolver, `schema` the authority record's own schema,
-/// `sha256` the authority bytes, and `generation` the adapter-stamped input
-/// generation that a score solved from this authority carries. Chirograph
-/// checks only that the generation agrees with the capture's score; how the
-/// generation relates to the scene's epoch is the host's convention.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CaptureAuthorityV1 {
@@ -60,11 +31,6 @@ pub struct CaptureAuthorityV1 {
     pub generation: u64,
 }
 
-/// A portable scene capture with the inputs that produced it.
-///
-/// `score` is the pre-solved request the scene realizes, for a viewer that
-/// wants it without the compiler; `authority` names where that request came
-/// from. Either may be absent. A capture lifted from version 1 has neither.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectionCaptureV2 {
@@ -78,7 +44,6 @@ pub struct ProjectionCaptureV2 {
     pub authority: Option<CaptureAuthorityV1>,
 }
 
-/// A rejected projection capture or load.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProjectionCaptureError {
     UnsupportedVersion {
@@ -86,9 +51,7 @@ pub enum ProjectionCaptureError {
     },
     InvalidScene(String),
     InvalidPresentation(String),
-    /// The captured score is newer than this reader's sceno.
     NewerScore(ScoreVersionError),
-    /// The captured score and authority disagree about the input generation.
     GenerationMismatch {
         score: u64,
         authority: u64,
@@ -133,9 +96,6 @@ impl fmt::Display for ProjectionCaptureError {
 
 impl std::error::Error for ProjectionCaptureError {}
 
-/// What every capture version shares: a version number, a presentation
-/// sidecar, and its own validation. The byte, address, and resource logic
-/// below is written once against this.
 trait CaptureWire: Serialize + DeserializeOwned {
     const VERSION: u16;
 
@@ -232,8 +192,6 @@ fn encode<C: CaptureWire>(capture: &C) -> Result<Vec<u8>, ProjectionCaptureError
     serde_json::to_vec(capture).map_err(|error| ProjectionCaptureError::Encode(error.to_string()))
 }
 
-/// The version a capture's bytes declare, read before the strict shape so a
-/// capture of another version is refused as that, not as an unknown field.
 fn declared_version(bytes: &[u8]) -> Result<u16, ProjectionCaptureError> {
     #[derive(Deserialize)]
     struct Declared {
@@ -257,8 +215,6 @@ fn content_address<C: CaptureWire>(capture: &C) -> Result<ContentHash, Projectio
 }
 
 impl ProjectionCaptureV1 {
-    /// Capture one already-authorized projection snapshot. This preserves the
-    /// Scenotime epoch and revision, but does not claim they are source history.
     pub fn from_projection(snapshot: &ProjectionSnapshot) -> Result<Self, ProjectionCaptureError> {
         let capture = Self {
             version: PROJECTION_CAPTURE_VERSION,
@@ -269,18 +225,14 @@ impl ProjectionCaptureV1 {
         Ok(capture)
     }
 
-    /// Every separately-addressed resource the captured presentation requires.
     pub fn presentation_resources(&self) -> BTreeSet<ContentHash> {
         presentation_resources(&self.presentation)
     }
 
-    /// Reject malformed scene and presentation tables before disclosure or persistence.
     pub fn validate(&self) -> Result<(), ProjectionCaptureError> {
         CaptureWire::validate(self)
     }
 
-    /// Ensure each named presentation resource can be read before a recipient
-    /// is told the projection capture is available.
     pub fn verify_resources(
         &self,
         available: impl FnMut(ContentHash) -> bool,
@@ -288,26 +240,19 @@ impl ProjectionCaptureV1 {
         verify_resources(self, available)
     }
 
-    /// Stable serialized bytes used for persistence or a carrier resource.
     pub fn encode(&self) -> Result<Vec<u8>, ProjectionCaptureError> {
         encode(self)
     }
 
-    /// Decode and validate a projection capture before it reaches a renderer.
-    /// Only version 1 is read here; [`ProjectionCaptureV2::decode`] reads both.
     pub fn decode(bytes: &[u8]) -> Result<Self, ProjectionCaptureError> {
         decode_exact(bytes)
     }
 
-    /// The projection capture's content address. A resource carrier may use
-    /// this as its resource key without knowing any source graph or live session.
     pub fn content_address(&self) -> Result<ContentHash, ProjectionCaptureError> {
         content_address(self)
     }
 }
 
-/// Lifting a version 1 capture changes only its version: it gains no score
-/// and no authority. Its content address changes with its bytes.
 impl From<ProjectionCaptureV1> for ProjectionCaptureV2 {
     fn from(capture: ProjectionCaptureV1) -> Self {
         Self {
@@ -321,19 +266,14 @@ impl From<ProjectionCaptureV1> for ProjectionCaptureV2 {
 }
 
 impl ProjectionCaptureV2 {
-    /// Every separately-addressed resource the captured presentation requires.
     pub fn presentation_resources(&self) -> BTreeSet<ContentHash> {
         presentation_resources(&self.presentation)
     }
 
-    /// Reject malformed scene/presentation tables, a score newer than this reader, and a score
-    /// whose generation disagrees with its authority's.
     pub fn validate(&self) -> Result<(), ProjectionCaptureError> {
         CaptureWire::validate(self)
     }
 
-    /// Ensure each named presentation resource can be read before a recipient
-    /// is told the projection capture is available.
     pub fn verify_resources(
         &self,
         available: impl FnMut(ContentHash) -> bool,
@@ -341,13 +281,10 @@ impl ProjectionCaptureV2 {
         verify_resources(self, available)
     }
 
-    /// Stable serialized bytes used for persistence or a carrier resource.
     pub fn encode(&self) -> Result<Vec<u8>, ProjectionCaptureError> {
         encode(self)
     }
 
-    /// Decode and validate a capture of either version. A version 1 capture is
-    /// lifted; any other version is refused.
     pub fn decode(bytes: &[u8]) -> Result<Self, ProjectionCaptureError> {
         match declared_version(bytes)? {
             PROJECTION_CAPTURE_VERSION => {
@@ -357,7 +294,6 @@ impl ProjectionCaptureV2 {
         }
     }
 
-    /// The projection capture's content address, over its version 2 bytes.
     pub fn content_address(&self) -> Result<ContentHash, ProjectionCaptureError> {
         content_address(self)
     }
@@ -500,7 +436,6 @@ mod tests {
         let bytes = serde_json::to_vec(&mismatched).expect("raw bytes");
         assert_eq!(ProjectionCaptureV2::decode(&bytes).map(|_| ()), expected);
 
-        // Either half alone has nothing to disagree with.
         for half in [
             ProjectionCaptureV2 {
                 score: None,
@@ -524,7 +459,6 @@ mod tests {
             Err(ProjectionCaptureError::NewerScore(ScoreVersionError { found, reader }))
                 if found == SCORE_VERSION + 1 && reader == SCORE_VERSION
         ));
-        // On the wire, sceno refuses it while reading the score.
         let bytes = serde_json::to_vec(&newer).expect("raw bytes");
         assert!(matches!(
             ProjectionCaptureV2::decode(&bytes),

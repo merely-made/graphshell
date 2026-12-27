@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A surface edge as a snapshot and a journal store it (declared-lens D22):
-//! the engine's persisted edge, the pair's traversal events, and the slot of
-//! the arrangement sidecar engines before L7 wrote. JSON writes the pair, the
-//! records and any traversal, flat as before; a positional format keeps every
-//! field in place. A row holding any sidecar's names is an old form, refused
-//! by name (long-runs D82).
-
 use std::ops::{Deref, DerefMut};
 
 use mere::model::{
@@ -27,13 +14,10 @@ use crate::workspace;
 pub struct PersistedSurfaceEdge {
     pub edge: PersistedEdge,
     pub traversal: Option<TraversalData>,
-    /// Legacy arrangement sidecar's slot: never written, refused when it
-    /// holds names.
     pub arrangement: Option<PersistedSubKinds>,
 }
 
 impl PersistedSurfaceEdge {
-    /// An edge holding `assertions` and `traversal`, as every new write is.
     pub fn of(
         from_node_id: String,
         to_node_id: String,
@@ -79,12 +63,9 @@ impl DerefMut for PersistedSurfaceEdge {
     }
 }
 
-/// An edge in either stratum's persisted form: the engine's, or the
-/// surface's record around it.
 pub trait EdgeRecord {
     fn edge(&self) -> &PersistedEdge;
     fn edge_mut(&mut self) -> &mut PersistedEdge;
-    /// Whether the row holds anything besides its assertion records.
     fn sidecars(&self) -> bool;
 }
 
@@ -115,7 +96,6 @@ impl EdgeRecord for PersistedSurfaceEdge {
     }
 }
 
-/// The positional field order, and every field JSON may hold.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Wire {
     from_node_id: String,
@@ -171,8 +151,6 @@ impl serde::Serialize for PersistedSurfaceEdge {
 }
 
 impl<'de> serde::Deserialize<'de> for PersistedSurfaceEdge {
-    /// Reads the current shape. A row holding the sidecars engines wrote
-    /// before L7 is refused by name (long-runs D82).
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let w = Wire::deserialize(deserializer)?;
         let edge = Self {
@@ -195,14 +173,12 @@ impl<'de> serde::Deserialize<'de> for PersistedSurfaceEdge {
     }
 }
 
-/// A surface edge from its persisted form, classified by the workspace vocabulary.
 pub fn surface_edge_from_persisted(pedge: &PersistedSurfaceEdge) -> SurfaceEdge {
     let mut edge = SurfaceEdge::new();
     restore_surface_edge(&mut edge, pedge);
     edge
 }
 
-/// Merge a persisted edge into `edge`; report structural insertions.
 pub fn restore_surface_edge(edge: &mut SurfaceEdge, pedge: &PersistedSurfaceEdge) -> usize {
     edge.payload.set_vocabulary(workspace::vocabulary());
     let changes = edge_decode::restore_persisted_payload(&mut edge.payload, pedge);
@@ -212,8 +188,6 @@ pub fn restore_surface_edge(edge: &mut SurfaceEdge, pedge: &PersistedSurfaceEdge
     changes
 }
 
-/// The persisted form of a surface pair: its records less the session-only
-/// ones, and its traversal.
 pub fn persisted_surface_edge(
     from_node_id: String,
     to_node_id: String,

@@ -1,15 +1,4 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The settings interface natively (capability door K1, D22): the shared
-//! call script over OS pipes matches the server called in process, the
-//! gate is asked on every call, and the owner contract holds through
-//! [`Remote`].
-
-use mere_surface_api::settings::{
+use surface_api::settings::{
     RevisionedSettingsProvider, RevisionedWriteOutcome, SettingValue, SettingsUnavailable,
 };
 use settings_wit::bindings::{
@@ -29,7 +18,6 @@ fn server() -> Server {
     SettingsServer::new(FixtureOwner::default(), FixtureGate::default())
 }
 
-/// The server called in process, with no channel.
 struct Direct(Server);
 
 impl SettingsCalls for Direct {
@@ -41,8 +29,6 @@ impl SettingsCalls for Direct {
     }
 }
 
-/// Run `f` against a client whose server is on a pipe, and return the
-/// server when the client hangs up.
 fn over_pipe<R>(f: impl FnOnce(Client<script_wire::pipe::Client>) -> R) -> (R, Server) {
     let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
     let provider = std::thread::spawn(move || {
@@ -64,7 +50,6 @@ fn the_pipe_matches_the_server_in_process() {
     assert_eq!(transcript, reference);
     assert_eq!(served.gate.asked.len(), CALLS);
     assert_eq!(served.gate.asked, direct.0.gate.asked);
-    // Only the writes that committed moved the owner.
     assert!(served.provider.chrome);
     assert_eq!(served.provider.history, i64::MIN);
     assert_eq!(served.provider.appearance_rev, 6);
@@ -113,7 +98,7 @@ fn remote_is_an_owner() {
         assert_eq!(snapshot, local);
 
         let request =
-            |id: &str, guard| mere_surface_api::settings::RevisionedSettingsWriteRequest {
+            |id: &str, guard| surface_api::settings::RevisionedSettingsWriteRequest {
                 request_id: id.into(),
                 reference: page.clone(),
                 setting_id: "ui.zoom".into(),
@@ -126,21 +111,18 @@ fn remote_is_an_owner() {
         else {
             panic!("current guard commits");
         };
-        // The owner's canonical value comes back, not the requested one.
         assert_eq!(c.value, SettingValue::Number(f64::from(1.1f32)));
         assert!(matches!(
             remote.apply_revisioned(request("b", guard)),
             RevisionedWriteOutcome::Conflict { request_id, .. } if request_id == "b"
         ));
 
-        // Denied has no case in the owner contract: it reads as unavailable.
         assert_eq!(
             remote.snapshot(&SettingsRef(PRIVATE.into())),
             Err(SettingsUnavailable {
                 message: "denied: no grant for product/private".into()
             })
         );
-        // The typed calls keep it.
         assert!(matches!(
             remote.calls().snapshot(PRIVATE.into()),
             Ok(Err(Failure::Denied(_)))
@@ -159,7 +141,7 @@ fn a_vanished_owner_reads_as_unavailable() {
     assert!(err.message.starts_with("disconnected"), "{err:?}");
     let guard = FixtureOwner::default().guard("appearance");
     let outcome =
-        remote.apply_revisioned(mere_surface_api::settings::RevisionedSettingsWriteRequest {
+        remote.apply_revisioned(surface_api::settings::RevisionedSettingsWriteRequest {
             request_id: "lost".into(),
             reference: page,
             setting_id: "chrome.enabled".into(),
@@ -181,7 +163,7 @@ fn conversions_round_trip() {
     );
     for o in testkit::edge_outcomes() {
         if matches!(o, WriteOutcome::Denied(_)) {
-            continue; // Denied folds into Unavailable natively, by design.
+            continue;
         }
         let back = settings_wit::wire_outcome(&settings_wit::native_outcome(o.clone()));
         assert_eq!(format!("{back:?}"), format!("{o:?}"));
@@ -190,7 +172,6 @@ fn conversions_round_trip() {
 
 #[test]
 fn the_client_type_is_the_generated_one() {
-    // Compiles only if the generated client is a SettingsCalls.
     fn calls<C: SettingsCalls>() {}
     calls::<Client<script_wire::pipe::Client>>();
 }

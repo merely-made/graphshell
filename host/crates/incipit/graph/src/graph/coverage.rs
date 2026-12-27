@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Known limits of the supplied graph, not a claim of world completeness.
-
 use super::{Graph, ResourceNode};
 use uuid::Uuid;
 
@@ -16,7 +8,6 @@ impl Graph {
         &self.known_coverage
     }
 
-    /// Runtime host context, never graph truth, a journal edit or a geometry key.
     pub fn set_known_coverage(&mut self, note: CoverageNote) {
         if self.known_coverage != note {
             self.known_coverage = note;
@@ -50,7 +41,6 @@ impl Graph {
                 unavailable += 1;
             }
         }
-        // Aggregate counts carry no private target IRIs or derived target ids.
         note.add_count(
             CoverageLayer::Possession,
             "pending source claims have unavailable endpoints",
@@ -64,7 +54,6 @@ impl Graph {
         note
     }
 
-    /// Coverage for explicit portable references, without inventing absent records.
     pub fn coverage_for_resource_refs(&self, references: &[Uuid]) -> CoverageNote {
         let mut note = self.coverage_note();
         let missing: std::collections::BTreeSet<_> = references
@@ -96,7 +85,6 @@ impl Graph {
         self.set_known_coverage(graph.known_coverage.clone());
     }
 
-    /// History starts from truth only, never an ambient extraction input.
     pub fn clear_semantic_context(&mut self) {
         self.restore_pending_link_state(Default::default());
         self.set_known_coverage(Default::default());

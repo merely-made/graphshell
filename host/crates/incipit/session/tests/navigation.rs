@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! pandect's navigation tests (Mere 675fd8111, `graph_session_navigation_tests.rs`)
-//! over incipit-graph's `Graph`, whose navigation they test (engine split D272).
-
 use kernel::graph::Graph;
 use kernel::graph::apply::{GraphDelta, add_node, apply_graph_delta};
 use mere::model::author::Author;
@@ -20,8 +11,6 @@ const PARENT: &str = "https://example.org/parent";
 const CHILD: &str = "https://example.org/child";
 const LATER: &str = "https://example.org/later";
 
-/// A recorded session over a parent node and a child branched from its history,
-/// the shape whose shared navigation sets used to serialize in hash order.
 fn session_with_branched_child() -> (GraphSession<MemoryBackend>, kernel::graph::NodeKey, Author) {
     let mut graph = Graph::new();
     let parent = add_node(
@@ -84,9 +73,6 @@ fn navigate(
 
 #[test]
 fn ordinary_navigations_are_never_refused_as_non_replayable() {
-    // Each session hydrates its shared navigation sets into fresh hash tables, so
-    // before the sets were written in index order a navigation was refused about
-    // two times in three.
     for _ in 0..16 {
         let (mut session, parent, author) = session_with_branched_child();
         navigate(&mut session, parent, &author).expect("the navigation replays");

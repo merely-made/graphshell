@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -235,7 +229,7 @@ fn checked_resource_load_rejects_invalid_endpoints_and_unhandled_semantic_data()
     let mut aggregate = base.clone();
     let edge = &mut aggregate.resource_edges[0];
     edge.assertions = None;
-    edge.semantic = Some(PersistedSemanticEdgeData {
+    edge.semantic = Some(crate::persistence::PersistedSemanticEdgeData {
         sub_kinds: vec!["Cites".to_owned()],
         ..Default::default()
     });
@@ -303,7 +297,6 @@ fn checked_resource_load_rejects_reused_handles_and_conflicting_shown_resources(
         checked_rejection(&orphan_surface),
         ResourceSnapshotError::MissingSurface { .. }
     ));
-    // Schema 0, once the permissive orphan load, is refused by name.
     orphan_surface.assertion_schema = 0;
     assert!(matches!(
         checked_rejection(&orphan_surface),

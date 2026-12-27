@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! pandect's transfer-offer projection tests (Mere 36a13570b,
-//! `transfer_offer.rs`) over incipit-graph: each projection folds through
-//! `IncipitFold` and `offers_in` reads incipit's graph. The three that never
-//! project stay pandect's.
-
 #![cfg(all(feature = "personal-sync", not(target_arch = "wasm32")))]
 
 use eidetic::Hash;
@@ -52,8 +41,6 @@ fn offer() -> TransferOfferV1 {
     }
 }
 
-/// Every device in these tests shares one roster and one store contents.
-/// Only the selection differs, which is the point: filtering is local.
 fn selection(local_device: &str, offers_enabled: bool) -> SyncSelection {
     let facets: Vec<String> = if offers_enabled {
         vec![TRANSFER_OFFER_FACET.to_string()]

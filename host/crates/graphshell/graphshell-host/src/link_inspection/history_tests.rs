@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use std::collections::BTreeSet;
 
 use super::tests::{assert, fixture, stored_assertion, stored_assertion_kind, traversal_name};
@@ -114,7 +111,6 @@ fn history_is_opt_in_preserves_lifecycle_and_sorts_undated_entries_last() {
         Some("urn:withdrawer:reviewer".into()),
     ));
 
-    // The existing inspector contract remains held-only.
     let held = inspect_link(&graph, LinkTarget::new(a, b)).unwrap();
     let held_ids: Vec<_> = held.records[0]
         .statements
@@ -280,8 +276,6 @@ fn held_inspection_omits_surface_and_resource_tombstone_only_buckets() {
     );
 }
 
-/// An inspection serialized before L7 named `recognized_sub_kind` and a
-/// family by enum name; it still reads, the hint ignored (declared-lens D17).
 #[test]
 fn an_inspection_record_written_before_l7_still_reads() {
     let old = json!({

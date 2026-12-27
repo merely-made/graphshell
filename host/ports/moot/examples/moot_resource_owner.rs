@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Local owner fixture for rendered acceptance. Uses actual Gemot/Eidetic reads;
-//! synthetic unsealed identities and an in-memory store, not live peer delivery.
 use eidetic::*;
 use gemot::moot::constitution::{CapabilityGrant, ConstitutionRules};
 use gemot::moot::{
@@ -120,6 +113,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             collection_id: COLLECTION,
             name: "Protocol notes".into(),
             fork: None,
+            continues: None,
             at_ms: 10,
         },
     });

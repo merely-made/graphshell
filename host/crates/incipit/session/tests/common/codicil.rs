@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! What pandect's codicil tests shared, over incipit-graph (engine split D272).
-
 #![allow(dead_code)]
 
 use eidetic::{
@@ -24,8 +16,6 @@ use pandect::NodeFacetStore;
 use pandect::graph_placement::{PlacementProfile, materialize_snapshot_with};
 use serde::{Deserialize, Serialize};
 
-/// Provenance for a codicil a test writes directly, as pandect's freeze
-/// names it: generated at `created_at`, no upstream.
 pub fn graph_codicil_provenance(created_at: Timestamp) -> ProvenanceRecord {
     ProvenanceRecord {
         origin: ProvenanceOrigin::Generated,
@@ -39,7 +29,6 @@ pub fn schema(id: &[u8]) -> SchemaRef {
     SchemaRef::from_id(ManifestId::of_blob(id))
 }
 
-/// The input adapters' typed bindings, which the tests write old codicils with.
 pub fn legacy_graph_snapshot_schema_ref() -> SchemaRef {
     schema(LEGACY_GRAPH_SNAPSHOT_SCHEMA_ID)
 }
@@ -56,8 +45,6 @@ pub fn current_graph_snapshot_schema_ref() -> SchemaRef {
     schema(GRAPH_SNAPSHOT_SCHEMA_ID)
 }
 
-/// pandect's recorded placement fixture (Mere 675fd8111, `graph_placement.rs`):
-/// two nodes and one held custom claim, read under recorded rules.
 pub fn placement_test_graph() -> Graph {
     let mut graph = kernel::graph::replay_captured_deltas((1..=2).map(|id| {
         CapturedDelta::ReplayAddNodeWithIdIfMissing {
@@ -92,8 +79,6 @@ pub fn placement_test_graph() -> Graph {
     recorded
 }
 
-/// pandect's typed bindings for the payloads the tests write directly
-/// (its private `TypedPayload` impls, Mere 675fd8111 `graph_codicil.rs`).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Profiled(pub ProfiledGraphCodicil<Graph>);
@@ -114,7 +99,6 @@ impl TypedPayload for Plain {
     }
 }
 
-/// The v2 JSON envelope, still readable after the current codicil advanced.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct V2GraphCodicil(pub GraphCodicil<Graph>);
@@ -125,7 +109,6 @@ impl TypedPayload for V2GraphCodicil {
     }
 }
 
-/// The bare-snapshot v1 envelope.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct LegacyGraphCodicil(pub GraphSnapshot);
@@ -136,7 +119,6 @@ impl TypedPayload for LegacyGraphCodicil {
     }
 }
 
-/// A codicil payload a writer that checked nothing could leave.
 pub trait Unchecked {
     fn typed_bytes(&self) -> Box<dyn Fn() -> (SchemaRef, Vec<u8>) + '_>;
 }
@@ -153,8 +135,6 @@ impl Unchecked for GraphCodicil<Graph> {
     }
 }
 
-/// A codicil as a writer that checked nothing would have left it, under the
-/// schema eidetic's typed save gives its payload.
 pub async fn left_unchecked<T: Unchecked>(store: &mut MemoryBackend, payload: &T) -> ManifestId {
     let (schema, bytes) = (payload.typed_bytes())();
     save_payload_sealed(
@@ -172,7 +152,6 @@ pub async fn left_unchecked<T: Unchecked>(store: &mut MemoryBackend, payload: &T
     .unwrap()
 }
 
-/// The graph a codicil loads as: pandect's checked load, kernel-free.
 pub trait IntoGraph {
     fn into_graph(self) -> eidetic::Result<Graph>;
 }

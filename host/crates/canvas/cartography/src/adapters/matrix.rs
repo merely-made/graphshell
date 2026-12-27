@@ -1,24 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The two-reading matrix as a graph reading.
-//!
-//! Two [`GraphReadingProfile`]s, each applied to a host-disclosed dataset,
-//! become the two axes of `scenomise`'s shared matrix derivation, which owns
-//! the cells, their wording, and their refusals (mer3ly site canvas plan,
-//! Ruling 142). This adapter does only the reading half: it evaluates each
-//! profile's actor scope over its dataset, and it reports the disclosed
-//! relationships that run from a row's source to a column's source, from
-//! either axis's authority.
-//!
-//! The readings are evaluated over the host dataset seam (S1's
-//! [`ProjectionDataset`] and [`DisclosedRelationship`]) rather than over a
-//! kernel graph, because a two-reading matrix crosses authorities a single
-//! graph does not hold. Nothing here reads [`crate::IntelligenceSignals`].
-
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
@@ -38,15 +17,10 @@ use scenomise::history::{Comparison, RevisionView, classify_revisions};
 
 use crate::reading::{ActorScope, GraphReadingProfile, ReadingEmphasis, ReadingSurface};
 
-/// The id of the two-reading matrix profile.
 pub const TWO_READING_MATRIX: &str = "two-reading-matrix";
 
-/// The adapter under which a matrix cell names a disclosed relationship.
 pub const DISCLOSED_RELATIONSHIP_ADAPTER: &str = "cartography.disclosed-relationship/v1";
 
-/// The two-reading matrix, beside the one-authority `matrix` reading: rows
-/// from one reading and columns from another, each possibly of another
-/// authority. Its actor scope is each axis's own, so the profile's is `All`.
 pub fn two_reading_matrix_profile() -> GraphReadingProfile {
     GraphReadingProfile {
         id: TWO_READING_MATRIX.to_owned(),
@@ -63,47 +37,26 @@ pub fn two_reading_matrix_profile() -> GraphReadingProfile {
     }
 }
 
-/// One reading of one host dataset, as one matrix axis.
 #[derive(Clone, Copy, Debug)]
 pub struct ReadingAxis<'a> {
-    /// The authority, as the host names it in contributors.
     pub authority: &'a str,
-    /// The authority record that was read.
     pub record: &'a str,
-    /// The reading, which must select actors (a spatial reading).
     pub profile: &'a GraphReadingProfile,
-    /// The focus occurrence, for a focus reading. Required by a focus
-    /// reading and never guessed; a host supplies its own default (Ruling
-    /// 147a).
     pub focus: Option<&'a str>,
-    /// The revision read: the authority's current dataset and relationships.
     pub dataset: &'a ProjectionDataset,
     pub relationships: &'a [DisclosedRelationship],
-    /// The revision before it, which an adjacent-revision reading compares
-    /// against. Without one, that reading selects every current actor, as
-    /// for a first revision. [`ReadingAxis::of_history`] fills it.
     pub previous: Option<RevisionView<'a>>,
-    /// The text field whose value labels a source; the occurrence id when
-    /// absent.
     pub label_field: &'a str,
 }
 
-/// Why a two-reading matrix could not be read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MatrixReadingError {
-    /// The axis's profile is itself a matrix, not a reading of actors.
     NotAnActorReading { axis: MatrixRole, reading: String },
-    /// A focus reading without a focus that names a disclosed occurrence.
-    /// There is deliberately no fallback (site canvas plan, Ruling 147a): a
-    /// host that wants a default focus, as the site does, supplies it.
     MissingFocus { axis: MatrixRole },
-    /// The axis dataset or adjacent predecessor has blank or repeated
-    /// occurrence ids.
     OccurrenceIdentities {
         axis: MatrixRole,
         issues: Vec<CompileIssue>,
     },
-    /// The shared derivation refused the axes.
     Matrix(MatrixError),
 }
 
@@ -139,10 +92,6 @@ impl From<MatrixError> for MatrixReadingError {
     }
 }
 
-/// Read two axes and cross them through the shared derivation.
-///
-/// A relation cell reports every disclosed relationship, from either axis's
-/// dataset, whose endpoints are the row's and the column's sources.
 pub fn project_two_reading_matrix(
     rows: &ReadingAxis<'_>,
     columns: &ReadingAxis<'_>,
@@ -184,7 +133,6 @@ pub fn project_two_reading_matrix(
     })?)
 }
 
-/// Evaluate one axis's actor scope over its dataset.
 fn read_axis(input: &ReadingAxis<'_>, role: MatrixRole) -> Result<MatrixAxis, MatrixReadingError> {
     if input.profile.surface != ReadingSurface::Spatial {
         return Err(MatrixReadingError::NotAnActorReading {
@@ -200,8 +148,6 @@ fn read_axis(input: &ReadingAxis<'_>, role: MatrixRole) -> Result<MatrixAxis, Ma
     }
     let occurrences = &input.dataset.occurrences;
     let sources = match input.profile.actor_scope {
-        // The current actors and then the removed ones, as the changes
-        // reading lists them; the comparison itself does not choose actors.
         ActorScope::AdjacentRevision => {
             let current = RevisionView {
                 dataset: input.dataset,

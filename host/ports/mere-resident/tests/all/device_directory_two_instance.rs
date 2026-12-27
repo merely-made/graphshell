@@ -1,27 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Pairing plan D1, the local receipt (ruling 14): two djinn residents on one
-//! machine, each with its own vault, profile, data and settings, paired with
-//! the ordinary `--pairing-facts` and `--pair-node` commands, and each read
-//! through `djinn-devices` over its own application door.
-//!
-//! It proves three things: the directory lists the peer, connected, on a path;
-//! a peer restarted on a new endpoint shows that endpoint as its path and in
-//! its saved hint within one pairing poll; a stopped peer reads as not
-//! connected (the negative control).
-//!
-//! Ignored by default: it runs two real residents with local discovery for a
-//! minute or two, on `djinn_testkit` (harness plan ruling 10). The record and
-//! everything the residents write land under `DJINN_RECEIPTS_ROOT`:
-//!
-//! ```text
-//! DJINN_RECEIPTS_ROOT=C:\t\receipts cargo test -p djinn --test device_directory_two_instance -- --ignored --nocapture
-//! ```
-
 #[path = "../resident_harness/mod.rs"]
 mod resident_harness;
 
@@ -32,9 +8,7 @@ use resident_harness::*;
 
 const PASSPHRASE: &str = "djinn-device-directory-receipt";
 const GRAPH: &str = "pairing-d1-receipt";
-/// The resident's pairing poll (`personal_sync::PAIRING_POLL`).
 const POLL: Duration = Duration::from_secs(5);
-/// One CLI round trip on top of a poll.
 const SLACK: Duration = Duration::from_secs(2);
 const PATIENCE: Duration = Duration::from_secs(120);
 
@@ -49,7 +23,6 @@ fn two_paired_residents_report_each_other_through_the_directory() {
     let mut a = resident(&run, "a", "d1a", PASSPHRASE);
     let mut b = resident(&run, "b", "d1b", PASSPHRASE);
 
-    // Pair with the ordinary commands, both ways.
     configure(&a, "d1a", GRAPH);
     configure(&b, "d1b", GRAPH);
     let (a_node, a_root) = facts(&a);
@@ -58,10 +31,6 @@ fn two_paired_residents_report_each_other_through_the_directory() {
     pair(&b, &a_node, &a_root, "d1-a");
     println!("RECEIPT a {a_node}\nRECEIPT b {b_node}");
 
-    // The first contact needs an address to dial. Local discovery resolves
-    // each peer's address on this machine but nothing dials on it (see the
-    // D1 report), so b's first start carries a's ticket, the existing
-    // bootstrap. Every later start dials from the saved hints alone.
     a.start(&[]).unwrap();
     let a_ticket = ticket(&a.wait_ready(READY));
     let b_started = b.start(&["--sync-peer", &a_ticket]).unwrap();
@@ -90,8 +59,6 @@ fn two_paired_residents_report_each_other_through_the_directory() {
     });
     println!("RECEIPT b sees a connected after a further {took:?}");
     println!("RECEIPT human output from a:\n{}", human(&a));
-    // The route agrees with the resident's own peer directory, which logs at
-    // its next poll. An assertion on the log's content, not a readiness wait.
     let (_, took) = run.wait_for("a's resident logging b connected", POLL + SLACK, || {
         let logged = std::fs::read_to_string(a.log_path()).ok()?;
         logged
@@ -100,8 +67,6 @@ fn two_paired_residents_report_each_other_through_the_directory() {
     });
     println!("RECEIPT a's resident logged b connected {took:?} later");
 
-    // Restart b on a new endpoint.
-    // Both sides hold a saved hint for the other before b goes away.
     run.wait_for("hints saved on both sides", PATIENCE, || {
         let on_a = !hint_ports(&sees(&a, &b_node)?).is_empty();
         let on_b = !hint_ports(&sees(&b, &a_node)?).is_empty();
@@ -143,7 +108,6 @@ fn two_paired_residents_report_each_other_through_the_directory() {
         hint_took <= POLL + SLACK,
     );
 
-    // The negative control: a stopped peer reads as not connected.
     b.kill();
     let (stopped, took) = run.wait_for("b disconnected in a's directory", PATIENCE, || {
         let device = sees(&a, &b_node)?;

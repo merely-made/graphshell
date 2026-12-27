@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Structural admission for a scene's product-free presentation sidecar.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
@@ -16,7 +8,6 @@ use crate::{
     PresentationManifest, SceneSnapshot,
 };
 
-/// A presentation table does not describe bindings or offers the scene can use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PresentationValidationError {
     AbsentOrTombstonedItem(InstanceId),
@@ -44,9 +35,6 @@ impl fmt::Display for PresentationValidationError {
 
 impl std::error::Error for PresentationValidationError {}
 
-/// Validate the structural relationship between a scene and its presentation
-/// metadata. Session-local retention and resource availability stay with the
-/// caller that owns those policies. Callers validate the scene tables separately.
 pub fn validate_presentation(
     scene: &SceneSnapshot,
     presentation: &PresentationManifest,
@@ -79,10 +67,6 @@ pub fn validate_presentation(
 }
 
 impl PresentationManifest {
-    /// The changes that take this manifest to `next`, bindings by instance
-    /// and offers by key, with every resource `next` no longer advertises
-    /// invalidated, as a fresh keyframe would leave the cache (engine binding
-    /// E3).
     pub fn changes_to(&self, next: &PresentationManifest) -> Vec<PresentationChange> {
         let held: BTreeMap<_, _> = self.bindings.iter().map(|b| (b.instance.0, &b.key)).collect();
         let wanted: BTreeMap<_, _> = next.bindings.iter().map(|b| (b.instance.0, &b.key)).collect();
@@ -125,12 +109,7 @@ impl PresentationManifest {
         changes
     }
 
-    /// Apply a diff's changes in order, in one pass over the bindings rather
-    /// than one per change: a bind replaces the instance's binding and moves
-    /// it to the end, an unbind removes it. A resource invalidation names the
-    /// cache, not the manifest, and leaves it as it was.
     pub fn apply_changes(&mut self, changes: &[PresentationChange]) {
-        // Each touched instance's last word, and when it was said.
         let mut touched: BTreeMap<u32, Option<(usize, &PresentationBinding)>> = BTreeMap::new();
         for (at, change) in changes.iter().enumerate() {
             match change {

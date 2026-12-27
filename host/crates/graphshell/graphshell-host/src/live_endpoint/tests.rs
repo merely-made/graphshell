@@ -1,11 +1,3 @@
-//! The done-condition, stated as tests: *the native state revision changes
-//! only for the admitted intent.*
-//!
-//! Every row here is the same invocation with one thing changed, and each
-//! asserts the revision afterwards — because "was it refused" and "did it
-//! change anything anyway" are different questions, and only the second
-//! one is the property C4a claims.
-
 use super::*;
 
 fn invocation(
@@ -41,9 +33,6 @@ fn the_admitted_intent_advances_the_revision_by_one() {
     );
 }
 
-/// The row that makes the done-condition mean something: an action the
-/// endpoint *advertises*, invoked correctly, refused, and the revision
-/// standing exactly still.
 #[test]
 fn the_refused_intent_changes_nothing() {
     let mut endpoint = LiveEndpoint::new();
@@ -65,8 +54,6 @@ fn the_refused_intent_changes_nothing() {
     );
 }
 
-/// Both intents are visible to a peer. A refusal only proves something
-/// about policy if the action was on offer in the first place.
 #[test]
 fn both_intents_are_advertised() {
     let intents: Vec<String> = LiveEndpoint::actions()
@@ -80,8 +67,6 @@ fn both_intents_are_advertised() {
     );
 }
 
-/// A stale position is answered as a position problem, not an authority
-/// one — and still changes nothing.
 #[test]
 fn a_stale_invocation_is_told_where_the_scene_is() {
     let mut endpoint = LiveEndpoint::new();
@@ -110,8 +95,6 @@ fn a_stale_invocation_is_told_where_the_scene_is() {
     );
 }
 
-/// Each accepted intent leaves a diff a resuming peer can be caught up
-/// with, rather than forcing a fresh snapshot.
 #[test]
 fn a_resuming_peer_is_caught_up_by_diff() {
     let mut endpoint = LiveEndpoint::new();
@@ -161,8 +144,6 @@ fn a_peer_already_current_is_told_so_rather_than_re_sent() {
     assert!(matches!(reply, ResumeReply::Current(_)), "{reply:?}");
 }
 
-/// Accepting an intent rings the bell exactly once, and a refusal rings
-/// nothing — the notice lane carries the same claim as the revision.
 #[test]
 fn only_an_accepted_intent_rings() {
     let mut endpoint = LiveEndpoint::new();

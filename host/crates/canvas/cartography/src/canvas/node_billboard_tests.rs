@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
 use super::*;
 use crate::canvas::scene_paint::Camera;
 use crate::canvas::{NodeShape, Viewport};
@@ -149,8 +144,6 @@ fn canvas_billboard_resolves_grammar_shape_and_projection_once() {
 
     canvas.set_graph_grammar(true);
     let grammar_billboard = canvas.node_billboard(key).unwrap();
-    // An unselected graph node is a site: grammar CSS follows and overrides the
-    // content's rounded shape and representation treatment with radius 2px.
     assert_eq!(grammar_billboard.corner_radius, 2.0);
     assert_eq!(grammar_billboard.local_side, canvas.node_size(key));
     canvas.offer_suggestions([(id, "test".to_string())]);

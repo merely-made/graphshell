@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::resident_blobs::ResidentBlobCustody;
 use graphshell_door::blob_door::{MAX_PART_BYTES, MAX_UPLOAD_BYTES};

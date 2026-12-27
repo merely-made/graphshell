@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The G4 cross-product proof: mount several endpoints and render them behind
-//! one switcher.
-//!
-//! The session state machine this used to hold now lives in
-//! [`graphshell_client::RetainedEndpointSession`], which is where a product
-//! reaching an endpoint should find it. What stays here is what needs the
-//! port: the stdio deployment, the receipt views, and the harness that drives
-//! every advertised action to prove a projection is live rather than rendered.
-
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 use std::collections::BTreeSet;
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
@@ -35,19 +20,11 @@ use graphshell_endpoint::stdio::StdioCarrier;
 use crate::view::{IntentReceiptView, ProjectionLayoutView};
 use crate::view::{ProjectionReceiptView, render_projection_receipt};
 
-/// One mounted endpoint projection and the label used by Graphshell's switcher.
 pub struct SessionProjectionView {
     pub label: String,
     pub projection: ProjectionReceiptView,
 }
 
-/// Mount an endpoint that runs as a child process.
-///
-/// A free function rather than a constructor, because spawning is a property
-/// of one carrier rather than of a mounted session:
-/// [`RetainedEndpointSession`] holds a `Box<dyn Carrier>` and has no business
-/// knowing that processes exist. A host embedding an endpoint or dialling a
-/// remote one builds its own carrier and calls `over` directly.
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 pub fn spawn_endpoint_session(
     program: impl AsRef<OsStr>,
@@ -58,8 +35,6 @@ pub fn spawn_endpoint_session(
     RetainedEndpointSession::over(Box::new(carrier), profile)
 }
 
-/// Spawn endpoint processes, discover their projections, and mount each one
-/// through the same Graphshell client state machine.
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 pub fn mount_endpoint_processes(
     programs: &[PathBuf],
@@ -195,8 +170,6 @@ fn intent_receipt(label: String, result: IntentResult) -> IntentReceiptView {
     }
 }
 
-/// Render independently mounted projections behind keyboard-reachable session
-/// tabs. Each panel uses the existing responsive projection receipt unchanged.
 pub fn render_session_switch_receipt(sessions: &[SessionProjectionView]) -> String {
     let mut html = String::from(
         r##"<!doctype html>

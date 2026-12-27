@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::fmt::Write as _;
 
 use chirograph::{ActionIcon, AdvertisedAction};
@@ -11,8 +5,6 @@ use pictograph::symbols::Symbol;
 
 use super::escape;
 
-/// Resolve a guest's icon hint through the public symbol catalog. Host-only
-/// names and unknown names leave the action available as text.
 pub fn guest_action_symbol(icon: Option<&ActionIcon>) -> Option<Symbol> {
     let ActionIcon::Named(name) = icon?;
     let symbol = Symbol::named(name)?;

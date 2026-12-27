@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -27,12 +21,10 @@ fn copy_dir(from: &Path, to: &Path) {
     }
 }
 
-/// A scratch copy of the fixture, with `edit` applied to its manifest text.
 fn pack_with(edit: impl FnOnce(String) -> String) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     copy_dir(&fixture(), dir.path());
     let path = dir.path().join(LUA_PACK_MANIFEST);
-    // A checkout with autocrlf holds CRLF; the edits below match LF.
     let text = fs::read_to_string(&path).unwrap().lines().collect::<Vec<_>>().join("\n") + "\n";
     fs::write(&path, edit(text)).unwrap();
     dir
@@ -174,7 +166,6 @@ fn a_path_leaving_the_pack_is_refused() {
         let expected = PackRefusal::PathEscape {
             declared: escape.into(),
         };
-        // A backslash in TOML needs escaping; compare the parsed value.
         let dir = if escape.contains('\\') {
             pack_with(|text| text.replace("tidy.lua", &escape.replace('\\', "\\\\")))
         } else {

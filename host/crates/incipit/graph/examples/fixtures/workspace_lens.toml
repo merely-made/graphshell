@@ -1,5 +1,3 @@
-# The fixture lens that loads the workspace stand-in over the core pack.
-
 id = "pack:test/workspace-lens"
 version = "0.1.0"
 kind = ["lens"]

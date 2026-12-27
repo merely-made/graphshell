@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Process-local input versions. Counters alone can collide across sources
-//! and independently edited candidates. These keys are never persisted.
 use super::Graph;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -17,7 +9,7 @@ pub struct GraphInputKey {
 fn fresh() -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(1);
-    NEXT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+    NEXT.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
         .expect("graph input key space exhausted")
 }
 
@@ -32,9 +24,6 @@ impl GraphInputKey {
     pub(super) fn advance(&mut self) {
         self.version = fresh();
     }
-    /// Clones retain their source; independently materialized graphs do not.
-    /// Equality additionally requires the same input version, including forks.
-    /// The source and version, for a key composed from several inputs.
     pub(crate) fn parts(self) -> (u64, u64) {
         (self.source, self.version)
     }
@@ -55,6 +44,9 @@ impl Graph {
     }
     pub fn visit_input_key(&self) -> GraphInputKey {
         self.runtime_input_keys[3]
+    }
+    pub fn description_input_key(&self) -> GraphInputKey {
+        self.runtime_input_keys[4]
     }
 }
 

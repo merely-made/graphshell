@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use layout_dom_api::{LayoutDom, LocalName, Namespace};
 use scenograph::presentation::{Body, Extent, Material, NodeMark, Paint, Silhouette};
@@ -18,6 +12,10 @@ use scenomise::projection::{
 use std::collections::BTreeMap;
 
 fn compiled(canvas: &Canvas, key: NodeKey) -> CompiledProjection {
+    compile_rows(canvas, key, &["one"])
+}
+
+fn compile_rows(canvas: &Canvas, key: NodeKey, names: &[&str]) -> CompiledProjection {
     let id = canvas.graph().get_node(key).unwrap().id;
     let source = SourceBinding {
         authority: "fixture".into(),
@@ -33,16 +31,27 @@ fn compiled(canvas: &Canvas, key: NodeKey) -> CompiledProjection {
             ("x".into(), ProjectionFieldType::Number),
             ("y".into(), ProjectionFieldType::Number),
         ]),
-        occurrences: vec![ProjectionOccurrence::new(
-            "one",
-            sceno::SourceRef::new(crate::MERE_GRAPH_ADAPTER, id.to_string()),
-            BTreeMap::from([
-                ("id".into(), ProjectionValue::Text("one".into())),
-                ("label".into(), ProjectionValue::Text("Event".into())),
-                ("x".into(), ProjectionValue::Number(0.0)),
-                ("y".into(), ProjectionValue::Number(0.0)),
-            ]),
-        )],
+        occurrences: names
+            .iter()
+            .map(|&name| {
+                ProjectionOccurrence::new(
+                    name,
+                    sceno::SourceRef::new(crate::MERE_GRAPH_ADAPTER, id.to_string()),
+                    BTreeMap::from([
+                        ("id".into(), ProjectionValue::Text(name.into())),
+                        (
+                            "label".into(),
+                            ProjectionValue::Text(format!("Event {name}")),
+                        ),
+                        (
+                            "x".into(),
+                            ProjectionValue::Number(if name == "two" { 160.0 } else { 0.0 }),
+                        ),
+                        ("y".into(), ProjectionValue::Number(0.0)),
+                    ]),
+                )
+            })
+            .collect(),
     };
     let recipe = ProjectionDefinition {
         id: "marks".into(),
@@ -263,4 +272,106 @@ fn explicit_mark_silhouettes_control_rounding_in_both_grammars() {
             );
         }
     }
+}
+
+#[test]
+fn repeated_page_uses_the_presented_marks_bounds_and_occurrence_lifetime() {
+    let mut canvas = Canvas::new();
+    let key = canvas.visit("https://repeat.example");
+    let member = canvas.member_of(key).unwrap();
+    canvas.set_physics_paused(true);
+    canvas.set_camera(CameraView {
+        offset: (300.0, 240.0),
+        zoom: 1.0,
+    });
+    let two = |canvas: &Canvas, names: &[&str]| {
+        let mut p = compile_rows(canvas, key, names);
+        for (&id, name) in &p.occurrence_by_instance {
+            let first = name == "one";
+            let item = &mut p.scene.items[id.0 as usize];
+            item.transform = sceno::Transform2::translation(if first { 0. } else { 160. }, 0.);
+            item.footprint = sceno::Footprint::Rect {
+                size: if first {
+                    sceno::Size2::new(84., 32.)
+                } else {
+                    sceno::Size2::new(40., 60.)
+                },
+            };
+            if !first {
+                p.node_marks
+                    .get_mut(&id)
+                    .unwrap()
+                    .marks
+                    .node
+                    .as_mut()
+                    .unwrap()
+                    .body = Body::Silhouette(Silhouette::Square);
+                p.scene.honored_holds.push(sceno::HonoredHold {
+                    instance: id,
+                    placement: sceno::HeldPlacement {
+                        source: p.score.items[id.0 as usize].source.clone(),
+                        at: item.transform.translate,
+                        hold: sceno::Hold::Pinned,
+                    },
+                });
+            }
+        }
+        p
+    };
+    canvas
+        .set_compiled_projection(&two(&canvas, &["one", "two"]))
+        .unwrap();
+    let items = canvas.map_items(member).collect::<Vec<_>>();
+    assert_eq!(items.len(), 2);
+    canvas.frame(800, 600);
+    let stamp = canvas.map_frame().unwrap();
+    let described = canvas.describe_items(10);
+    assert_eq!(described.total, 2);
+    let row = |name: &str| described.items.iter().find(|row| row.name == name).unwrap();
+    let one = row("Event one");
+    let other = row("Event two");
+    assert_ne!(one.key, other.key);
+    let center = |[x, y, w, h]: [f32; 4]| (x + w * 0.5, y + h * 0.5);
+    let a = center(one.rect);
+    let b = center(other.rect);
+    assert_eq!(&one.rect[2..], &[84., 32.]);
+    assert_eq!(&other.rect[2..], &[40., 60.]);
+    let first = canvas.map_item_at(stamp, a).unwrap();
+    let second = canvas.map_item_at(stamp, b).unwrap();
+    assert_ne!(first, second);
+    assert_eq!(canvas.map_item_hold(second), Some(sceno::Hold::Pinned));
+    assert_eq!(canvas.map_item_hold(first), Some(sceno::Hold::Seeded));
+    assert_eq!(canvas.map_item_at(stamp, (a.0 + 38., a.1 + 12.)), None);
+    assert_eq!(
+        canvas.map_item_at(stamp, (b.0 + 18., b.1 + 25.)),
+        Some(second)
+    );
+    canvas.pointer_down(PointerButton::Left, b.0, b.1);
+    canvas
+        .set_compiled_projection(&two(&canvas, &["two", "one"]))
+        .unwrap();
+    canvas.pointer_up(PointerButton::Left, b.0, b.1);
+    canvas.frame(800, 600);
+    assert_eq!(canvas.map_item_at(stamp, b), None);
+    assert_eq!(
+        canvas.map_item_at(canvas.map_frame().unwrap(), b),
+        Some(second)
+    );
+    let focused = canvas
+        .describe_items(10)
+        .items
+        .into_iter()
+        .filter(|r| r.focused)
+        .map(|r| r.key)
+        .collect::<Vec<_>>();
+    assert_eq!(focused, [other.key]);
+    canvas.pointer_down(PointerButton::Left, a.0, a.1);
+    canvas
+        .set_compiled_projection(&two(&canvas, &["two"]))
+        .unwrap();
+    assert!(canvas.drag.is_none());
+    assert_eq!(canvas.member_of_described(one.key), None);
+    assert_eq!(canvas.member_of_map_item(first), None);
+    assert_eq!(canvas.member_of_described(other.key), Some(member));
+    assert_eq!(canvas.member_of_map_item(second), Some(member));
 }

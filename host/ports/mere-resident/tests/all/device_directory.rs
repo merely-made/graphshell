@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Pairing plan D1: only the directory's granted caller reads it.
-//!
-//! The door is served as djinn serves it, with the grant made through the same
-//! function the resident uses. The granted caller reads the directory over the
-//! door (the positive control); every other caller is refused before a session
-//! opens.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -81,8 +68,6 @@ async fn open(endpoint: &str, app: &str) -> Result<AppBrokerClient, AppClientErr
 #[tokio::test(flavor = "multi_thread")]
 async fn only_the_granted_caller_reads_the_device_directory() {
     let catalog = AppEndpointCatalog::new(ResidentEndpointCatalog::new());
-    // Turnstone holds its usual identity grant, so its refusal below is about
-    // this route, not about being unknown to the door.
     let grants = AppRouteGrants::new(AllowedAppRoutes::new([(
         AppId::new("turnstone"),
         ResidentEndpointRoute::new("identity", Duration::from_millis(50)).unwrap(),
@@ -111,7 +96,6 @@ async fn only_the_granted_caller_reads_the_device_directory() {
         })
     };
 
-    // The positive control: the granted caller reads the directory.
     let mut client = None;
     for _ in 0..100 {
         if let Ok(opened) = open(&endpoint, DEVICE_DIRECTORY_APP).await {
@@ -124,8 +108,6 @@ async fn only_the_granted_caller_reads_the_device_directory() {
     assert_eq!(read_directory(&mut client).await.unwrap(), fixture());
     client.close().await.unwrap();
 
-    // A first-party app granted other routes, an app the device does not know,
-    // and the granted label on the version-one hello are each refused.
     let directory = AppRouteId::new(DEVICE_DIRECTORY_ROUTE).unwrap();
     for (app, expected) in [
         (
@@ -158,7 +140,6 @@ async fn only_the_granted_caller_reads_the_device_directory() {
         legacy.map(|_| "a session")
     );
 
-    // And the door still serves the granted caller after the refusals.
     let mut again = open(&endpoint, DEVICE_DIRECTORY_APP).await.unwrap();
     assert_eq!(read_directory(&mut again).await.unwrap(), fixture());
     again.close().await.unwrap();

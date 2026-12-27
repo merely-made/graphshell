@@ -1,25 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Tree projection — platen's first projection of a forme [`Arrangement`]
-//! into a workbench presentation plan.
-//!
-//! Per the composition spine: `forme` owns *what a workbench is* (a
-//! graph-capable, geometry-free arrangement); **platen projects** it into a
-//! concrete plan a host renders. The *tree* projection is the conventional
-//! tiled workbench — splits of tab-stacks. Other projections (cartography,
-//! lattice, corridor) are separate functions, added when a surface needs one.
-//!
-//! v1 scope (small, grows on demand): projects the **root-level** tile-bearing
-//! members into an ordered list of slots laid side-by-side (split); members
-//! joined by `StackedWith` collapse into a tab-stack. Groups / nested splits
-//! are a later refinement (tiles inside a `Group` aren't surfaced yet).
-//! Geometry (split ratios) is **not** here — it's projection-state keyed
-//! `(FormeRef, ProjectionKind)`; this plan is geometry-free structure.
-
 use std::collections::HashMap;
 
 use incipit::forme::{
@@ -28,36 +6,25 @@ use incipit::forme::{
 };
 use serde::{Deserialize, Serialize};
 
-/// Which projection a forme is presented through. Keys projection geometry
-/// (`(FormeRef, ProjectionKind)`) and selects platen's projection function.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ProjectionKind {
-    /// Conventional tiled workbench — splits of tab-stacks ([`project_tree`]).
     Tree,
-    /// The orrery — graph members positioned spatially (cartography).
     Cartography,
 }
 
-/// One tile in a tree-projected workbench.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TilePlan {
-    /// The arrangement node this tile realizes.
     pub node: ArrangementNodeId,
-    /// The graph member it represents, if bound.
     pub member: Option<GraphMemberId>,
     pub label: Option<String>,
 }
 
-/// A top-level workbench slot, laid side-by-side (split) with its siblings.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PlanSlot {
-    /// A single tile.
     Tile(TilePlan),
-    /// A tab-stack (`StackedWith`); the first is the default-active tab.
     Tabs(Vec<TilePlan>),
 }
 
-/// The tree projection of a forme arrangement: slots laid left-to-right.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkbenchPlan {
     pub slots: Vec<PlanSlot>,
@@ -68,7 +35,6 @@ impl WorkbenchPlan {
         self.slots.is_empty()
     }
 
-    /// Total tiles across all slots.
     pub fn tile_count(&self) -> usize {
         self.slots
             .iter()
@@ -80,11 +46,8 @@ impl WorkbenchPlan {
     }
 }
 
-/// Project `arrangement` into a tree-shaped [`WorkbenchPlan`].
 pub fn project_tree(arrangement: &Arrangement) -> WorkbenchPlan {
     let root = arrangement.root();
-    // Root-level tile-bearing members, in arrangement order (members_of
-    // preserves MemberOf-edge insertion order).
     let ordered: Vec<TilePlan> = arrangement
         .members_of(root)
         .filter_map(|id| arrangement.node(id).and_then(tile_plan))
@@ -116,22 +79,6 @@ pub fn project_tree(arrangement: &Arrangement) -> WorkbenchPlan {
     WorkbenchPlan { slots }
 }
 
-/// Project a [`WorkbenchPlan`] onto Genet's [`TileTree`] contract (V5/V6), the seam
-/// that lets a host use Genet's tile surface as its workbench pane.
-///
-/// The plan owns the **structure** (the left-to-right slots, each a tile or a
-/// tab-stack); the host owns each tile's **resolution** — its stable [`TileId`], title,
-/// and content lane (a member's actor texture is an
-/// [`ExternalTexture`](workbench::ContentSource::ExternalTexture), a document is a
-/// [`Document`](workbench::ContentSource::Document)) — supplied by `tile_for`. So
-/// this stays a pure projection: forme remains the arrangement authority, this never
-/// writes back (mere applies tile events to forme and re-projects).
-///
-/// An empty plan yields `None` (the surface has nothing to show). A single slot maps to
-/// that slot's stack directly (no enclosing split); multiple slots map to a `Row` split
-/// with **equal** fractions — the plan is geometry-free, so split ratios start even and
-/// a [`DividerMoved`](workbench::TileEvent::DividerMoved) refines them (the real
-/// ratios live in platen's projection-state, applied by the host).
 pub fn tile_tree_from_plan(
     plan: &WorkbenchPlan,
     mut tile_for: impl FnMut(&TilePlan) -> workbench::Tile,
@@ -159,8 +106,6 @@ pub fn tile_tree_from_plan(
     Some(TileTree::split(SplitAxis::Row, children))
 }
 
-/// A leaf tile plan for member/tile-intent nodes; `None` for non-leaf kinds
-/// (root, group, portal, collapsed-subgraph — not surfaced in the v1 tree).
 fn tile_plan(node: &ArrangementNode) -> Option<TilePlan> {
     let member = match &node.kind {
         ArrangementNodeKind::MemberIntent { member } => Some(*member),
@@ -174,7 +119,6 @@ fn tile_plan(node: &ArrangementNode) -> Option<TilePlan> {
     })
 }
 
-/// If `node` is `StackedWith` an already-placed tile, return that tile's slot.
 fn stacked_slot(
     arrangement: &Arrangement,
     node: ArrangementNodeId,
@@ -227,7 +171,6 @@ mod tests {
         a.stack(t1, t2);
         a.stack(t2, t3);
         let plan = project_tree(&a);
-        // All three stacked → one Tabs slot.
         assert_eq!(plan.slots.len(), 1);
         match &plan.slots[0] {
             PlanSlot::Tabs(v) => assert_eq!(v.len(), 3),
@@ -243,7 +186,6 @@ mod tests {
         let t3 = a.add_tile_intent(Some(Uuid::from_u128(3)));
         a.stack(t2, t3);
         let plan = project_tree(&a);
-        // solo Tile + (t2,t3) Tabs = 2 slots, 3 tiles.
         assert_eq!(plan.slots.len(), 2);
         assert_eq!(plan.tile_count(), 3);
         assert!(matches!(plan.slots[0], PlanSlot::Tile(_)));
@@ -255,7 +197,6 @@ mod tests {
         let mut a = Arrangement::new();
         a.add_group(Some("g".into()));
         let plan = project_tree(&a);
-        // Group isn't a leaf tile; root isn't either.
         assert!(plan.is_empty());
     }
 
@@ -269,13 +210,8 @@ mod tests {
         assert_eq!(plan, back);
     }
 
-    // ── WorkbenchPlan -> Genet TileTree projection (the V6 surface seam) ──
-
     use workbench::{ContentSource, DocumentRef, SplitAxis, Tile, TileId, TileTree};
 
-    /// A host resolver standing in for meerkat's: sequential tile ids, the label as
-    /// title, a document lane. (The real host resolves a member to its actor-texture
-    /// key or document subtree; the projection is agnostic to which.)
     fn make_tile_for() -> impl FnMut(&TilePlan) -> Tile {
         let mut next = 0u64;
         move |t: &TilePlan| {
@@ -289,14 +225,12 @@ mod tests {
         }
     }
 
-    /// An empty arrangement projects to no tree (the surface shows nothing).
     #[test]
     fn empty_plan_projects_to_no_tree() {
         let plan = project_tree(&Arrangement::new());
         assert!(tile_tree_from_plan(&plan, make_tile_for()).is_none());
     }
 
-    /// A single slot maps to its stack directly — no enclosing split.
     #[test]
     fn single_slot_projects_to_a_bare_stack() {
         let mut a = Arrangement::new();
@@ -310,7 +244,6 @@ mod tests {
         assert_eq!(tree.tiles().len(), 1);
     }
 
-    /// A `StackedWith` slot maps to a tabbed stack with the first tab active.
     #[test]
     fn stacked_slot_projects_to_a_tabbed_stack() {
         let mut a = Arrangement::new();
@@ -328,7 +261,6 @@ mod tests {
         }
     }
 
-    /// Several unstacked slots map to an even `Row` split, one branch each.
     #[test]
     fn multiple_slots_project_to_an_even_row_split() {
         let mut a = Arrangement::new();

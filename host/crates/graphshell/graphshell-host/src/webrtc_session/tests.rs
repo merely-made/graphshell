@@ -1,12 +1,3 @@
-//! The join sequence with both roles live, over in-memory frames.
-//!
-//! The door's fail-closed matrix already proves every rule; the pump test
-//! in `webrtc-carrier` already proves frames-over-DTLS become a byte
-//! stream. What is proven here is the piece neither can: the two roles
-//! agree on the sequence, a refusal is *told* to the peer, and a completed
-//! join carries a real Graphshell session driven by the event-driven
-//! adapter against the real serve loop.
-
 use std::sync::RwLock;
 
 use super::*;
@@ -32,7 +23,6 @@ const TTL_MS: u64 = 10_000;
 const INVITE_EXPIRY_MS: u64 = 20_000;
 const LABEL: &str = "mere-graphshell";
 
-/// One direction of an in-memory frame channel.
 struct MemFrames {
     tx: mpsc::Sender<Vec<u8>>,
     rx: mpsc::Receiver<Vec<u8>>,
@@ -97,8 +87,6 @@ fn policy() -> LocalNetworkPolicy {
     )
 }
 
-/// Issue an invitation and split it the way a real join splits it: the
-/// fragment travels, the host keeps its own copy plus the redemption.
 fn issued() -> (HostedInvite, InviteV1) {
     let issue = issue_invite(
         &host(),
@@ -116,7 +104,6 @@ fn issued() -> (HostedInvite, InviteV1) {
     )
 }
 
-/// Run both roles to completion and return what each concluded.
 async fn joined() -> (JoinConclusion, PeerJoin, InMemoryProvider) {
     let (mut host_frames, mut peer_frames) = frame_pair();
     let (client_fp, server_fp) = fingerprints();
@@ -158,13 +145,6 @@ async fn joined() -> (JoinConclusion, PeerJoin, InMemoryProvider) {
     )
 }
 
-/// Reconnect is a new link with fresh admission and no second redemption.
-///
-/// The first join spends the invitation's only use. The rejoin runs on a
-/// fresh channel with fresh fingerprints — a genuinely different DTLS link
-/// — presenting the retained delegation, and is admitted even though the
-/// invitation has nothing left to spend. That is C2's one-use ceiling and
-/// C3's fresh-admission rule holding at the same time.
 #[tokio::test]
 async fn a_rejoin_reuses_the_delegation_and_spends_nothing() {
     let (mut host_frames, mut peer_frames) = frame_pair();
@@ -176,7 +156,6 @@ async fn a_rejoin_reuses_the_delegation_and_spends_nothing() {
     let ledger = RevocationLedger::new();
     let limits = policy.limits.clamped();
 
-    // First join, spending the one use.
     let first = {
         let host_side = host_join(
             &mut host_frames,
@@ -207,7 +186,6 @@ async fn a_rejoin_reuses_the_delegation_and_spends_nothing() {
     };
     assert_eq!(hosted.redemption.remaining_uses(), 0, "the use is spent");
 
-    // A new link: new frames, new fingerprints, same delegation.
     let (mut host_frames, mut peer_frames) = frame_pair();
     let client_fp =
         DtlsFingerprint::new(FingerprintRole::Client, [0xcc; DTLS_FINGERPRINT_BYTES]);
@@ -259,7 +237,6 @@ async fn a_rejoin_reuses_the_delegation_and_spends_nothing() {
     );
 }
 
-/// The positive control: both roles, one sequence, agreeing conclusions.
 #[tokio::test]
 async fn a_join_over_frames_is_admitted_end_to_end() {
     let (conclusion, peer, ephemeral) = joined().await;
@@ -278,14 +255,11 @@ async fn a_join_over_frames_is_admitted_end_to_end() {
     );
 }
 
-/// A second redemption of a one-use invitation is refused, and the peer is
-/// told rather than left watching a dead channel.
 #[tokio::test]
 async fn a_spent_invitation_refuses_and_says_so() {
     let (mut host_frames, mut peer_frames) = frame_pair();
     let (client_fp, server_fp) = fingerprints();
     let (mut hosted, peer_invite) = issued();
-    // Spend the single use before the join.
     hosted.redemption = RedemptionState::new(hosted.redemption.verifier(), 0, INVITE_EXPIRY_MS);
     let host_provider = host();
     let ephemeral = InMemoryProvider::from_seed([9; 32]);
@@ -331,11 +305,6 @@ async fn a_spent_invitation_refuses_and_says_so() {
     );
 }
 
-/// A host that cannot prove the invitation's key gets no redemption proof.
-///
-/// The peer walks away after the challenge, so the invitation's use count
-/// is never spent — which is the property that makes a relay-in-the-middle
-/// unable to exhaust an invitation it cannot sign for.
 #[tokio::test]
 async fn a_wrong_host_is_refused_before_any_secret_crosses() {
     let (mut host_frames, peer_frames) = frame_pair();
@@ -345,12 +314,8 @@ async fn a_wrong_host_is_refused_before_any_secret_crosses() {
     let policy = policy();
     let ledger = RevocationLedger::new();
     let limits = policy.limits.clamped();
-    // The signer is not the host the invitation names.
     let impostor = InMemoryProvider::from_seed([2; 32]);
 
-    // The peer runs in its own task and *drops its channel* on return —
-    // walking away is the refusal, and the host has to cope with a peer
-    // that says nothing more, not one that politely explains.
     let peer = tokio::spawn(async move {
         let mut frames = peer_frames;
         peer_join(
@@ -384,8 +349,6 @@ async fn a_wrong_host_is_refused_before_any_secret_crosses() {
         matches!(peer_end, Err(JoinError::HostUnverified)),
         "the peer refuses the channel: {peer_end:?}"
     );
-    // The peer hung up without redeeming, so the host ends on the closed
-    // channel — and critically, the use count is intact.
     assert!(
         matches!(host_end, Err(JoinError::Channel(_))),
         "{host_end:?}"
@@ -397,13 +360,6 @@ async fn a_wrong_host_is_refused_before_any_secret_crosses() {
     );
 }
 
-/// The flagship: a completed join carries a real Graphshell session.
-///
-/// The host end is the real `serve_admitted_session` over a real
-/// `ResumeFixtureEndpoint`; the peer end is the event-driven
-/// `SessionDriver` — the browser's adapter — speaking wire items. This
-/// is every C4a seam except DTLS itself composed in one test: join,
-/// admission, authority, serve loop, discovery, mount, close.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_completed_join_serves_a_real_session_to_the_event_driver() {
     let (conclusion, _peer, _ephemeral) = joined().await;
@@ -436,9 +392,6 @@ async fn a_completed_join_serves_a_real_session_to_the_event_driver() {
         let mut items = crate::wire::ItemReader::new(read);
         let mut driver = SessionDriver::new(chirograph::CapabilityProfile::default());
 
-        // Carry one Advance to the wire, then feed items back until the
-        // operation concludes — the event-driven loop a browser runs, with
-        // a duplex where the data channel will be.
         async fn drive<R, W>(
             driver: &mut SessionDriver,
             write: &mut W,

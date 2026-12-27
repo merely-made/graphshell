@@ -1025,8 +1025,8 @@ Left from the headed pages (T4):
 
 - 2026-11-14 (at `a0469fc1`): the data grid exists. `cambium::data_grid` is a sticky header
   over virtualized, absolutely placed rows with header clicks for sorting
-  (`host/crates/cambium/cambium/src/grid.rs`), over `sprigging::GridSpec` and
-  `VirtualWindow` (`host/crates/cambium/sprigging/src/grid.rs`).
+  (`cambium/crates/cambium/cambium/src/grid.rs`), over `sprigging::GridSpec` and
+  `VirtualWindow` (`cambium/crates/cambium/sprigging/src/grid.rs`).
 - 2026-11-14: a dataset already discloses typed fields per occurrence:
   `ProjectionDataset.fields: BTreeMap<String, ProjectionFieldType>` with `Text`, `Number`
   and `Boolean`, and each occurrence's `values` (`scenograph/src/dataset.rs:25,79`).
@@ -1040,7 +1040,7 @@ Left from the headed pages (T4):
   does not follow it (D1).
 - 2026-11-14: an image can be offered per item as `PresentationCodec::ImageV1` with a
   content hash (`crates/chirograph/src/lib.rs:202`), and `cambium::external_texture`
-  composites a texture into a box (`host/crates/cambium/cambium/src/tags.rs:74`). No image
+  composites a texture into a box (`cambium/crates/cambium/cambium/src/tags.rs:74`). No image
   element helper was found in `tags.rs`, and the dataset has no media field type. Whether
   the layout engine decodes an image element was not checked.
 - 2026-11-14: Mere's design docs mention SHACL in twelve files; a tracked-file search found
@@ -1048,7 +1048,7 @@ Left from the headed pages (T4):
 
 - 2026-11-19 (T3): the data grid T4 will use sizes a column by a fixed width and every row
   by one height, under a header height, with no gaps (`sprigging/src/grid.rs:14-50`).
-  `sceno::Table` (`crates/sceno/src/table.rs`) has the same shape: an origin, column
+  `sceno::Table` (`scenograph/crates/sceno/src/table.rs`) has the same shape: an origin, column
   widths in field order, a row height and a header band.
 - 2026-11-19 (T3): no family could see the recipe's fields when its arrangement was built;
   `catalog::Measure` gains `columns`, the field count or one. Knot builds a `Measure` as a
@@ -1165,7 +1165,7 @@ Left from the headed pages (T4):
   defaults landed; family rows loosened in five repositories (D17).
 - 2026-11-15: T1 landed on main, merged with M1 (the compiler checks both the mark's extent
   and the fields). Distillery takes sceno, scenotime, scenograph, scenomise, incipit,
-  chirograph, graphshell-endpoint, cambium, hest and mere-surface-api from Graphshell's git
+  chirograph, graphshell-endpoint, cambium, hest and mere-surface-api (now `surface-api`, 2026-12-07) from Graphshell's git
   and its recipe defaults later slots (`cf8b9e4` and the commit before it); Graphshell
   patches those to its local copies. Floor-only rows are on main in thirteen repositories
   (D20). Another session published eidetic 0.0.4, catchment 0.1.0, incipit 0.2.3 and

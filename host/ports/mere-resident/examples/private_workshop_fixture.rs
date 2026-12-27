@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Synthetic private-workshop receiving harness. The custodian service runs in
-//! a separate child process; this process owns only a RemoteHost and the app
-//! broker. Consumers run in their own processes. This is a development fixture,
-//! never an installed or signed custody host, and it opens no existing store.
-//!
-//! Usage: private_workshop_fixture <new-directory>
-//! stdout emits redacted JSON readiness/control receipts. stdin accepts `lock`,
-//! `unlock`, `status`, `lose-custodian`, and `quit`; EOF also stops the fixture.
-
 #[cfg(any(unix, windows))]
 mod fixture {
     use std::{
@@ -33,15 +18,19 @@ mod fixture {
     use mere_resident::door::app_broker::{AppEndpointCatalog, serve_app_broker_on};
     use ostiary::app_admission::AppId;
     use ostiary::declaration::{AppGrant, CustodyOperation, NamePattern};
-    use personae::{PersonaId, ProfileId};
+    use personae::ProfileId;
     use serde_json::json;
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
 
     const PASSPHRASE: &str = "synthetic private workshop fixture only";
     const PROFILE: &str = "private-workshop-fixture";
-    const PERSONA: u128 = 0xa1eb_1c00_2026_1029_0000_0000_0000_0001;
+    const SEED: [u8; 32] = [0x91; 32];
     const READY_TIMEOUT: Duration = Duration::from_secs(20);
+
+    fn owner() -> personae::carry::PersonaChainRoot {
+        personae::carry::PersonaChainRoot(personae::Ed25519Keypair::from_seed(SEED).public_key().to_bytes())
+    }
 
     fn emit(value: serde_json::Value) -> Result<(), String> {
         let stdout = std::io::stdout();
@@ -55,8 +44,6 @@ mod fixture {
         if !root.is_absolute() {
             return Err("fixture requires an absolute new-directory path".into());
         }
-        // Refuse even an empty existing directory: selecting a real user's
-        // store by mistake must not turn a fixture into a migration tool.
         std::fs::create_dir(root).map_err(|e| format!("fixture requires a new directory: {e}"))?;
         #[cfg(unix)]
         std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o700))
@@ -70,7 +57,7 @@ mod fixture {
             root,
             djinn_custodian::fixture::Spec {
                 passphrase: PASSPHRASE,
-                profiles: &[(PROFILE, "Synthetic workshop", [0x91; 32])],
+                profiles: &[(PROFILE, "Synthetic workshop", SEED)],
                 grants: json!([
                     {"operation":"status"}, {"operation":"lock"}, {"operation":"unlock"},
                     {"operation":"snapshot"}, {"operation":"manage","consent":"none"},
@@ -78,15 +65,13 @@ mod fixture {
                     {"operation":"payload","consent":"none"}
                 ]),
                 consent: "deny",
-                mechanism: None,
-                agent: false,
+                mechanism: None,
             },
         )?;
-        // Only this process opens the wallet, so an in-memory store serves it.
-        castellan::custody::os_kek::install_memory_os_kek(&custodian.data_root);
+        castellan::custody::os_kek::install_memory_os_kek(&custodian.wallet);
         castellan::custody::wallet::ensure_wallet_state(
-            &custodian.data_root,
-            PersonaId::from_uuid(uuid::Uuid::from_u128(PERSONA)),
+            &custodian.wallet,
+            owner(),
             "Synthetic private workshop",
         )
         .map_err(|e| e.to_string())?;
@@ -183,19 +168,16 @@ mod fixture {
         let mut child = CustodianChild::start(&child_root)?;
         let remote = RemoteHost::connect(InstalledCustodian::from_path(
             &child_root.join("client.json"),
-            false,
         )?)?;
         remote.unlock_with_passphrase(PASSPHRASE.as_bytes())?;
         let keeper = Arc::new(Keeper::new(remote.clone()));
         keeper.configure_payload_custody(
             ProfileId(PROFILE.into()),
-            PersonaId::from_uuid(uuid::Uuid::from_u128(PERSONA)),
-            child_root.join("data"),
+            owner().persona_id(),
+            personae::wallet_dir(&child_root.join("vault")),
         )?;
         let grants = AppRouteGrants::new(AllowedAppRoutes::none());
         mere_resident::custody::grant(&grants).map_err(|e| e.to_string())?;
-        // Act as the synthetic owner. Turnstone must still declare these
-        // operations when it connects to retain and reopen private sources.
         let mut turnstone = AppGrant::new(AppId::new("turnstone"));
         turnstone.routes = vec![NamePattern::exact(castellan_client::custody::CUSTODY_ROUTE)];
         turnstone.custody.operations = [

@@ -3,15 +3,12 @@ use super::*;
 const EXPIRES_AT_MS: u64 = 1_000;
 const FOUNDER: [u8; 32] = [7; 32];
 
-/// A store-free driver: the state machine both consumers implement over
-/// their own commands, with nothing behind it.
 struct Reference {
     caps: Capabilities,
     now_ms: u64,
     installed: bool,
     left: bool,
     revoked: bool,
-    /// Reports Joined whatever happened, to prove the harness catches it.
     lies_after_revoke: bool,
 }
 
@@ -150,8 +147,6 @@ impl LifecycleDriver for Reference {
     }
 }
 
-/// The practice fixture's profile: one grant is all authority, reading
-/// survives revocation, duplicate replay is receipted, clock is fixed.
 fn fixture_profile() -> Capabilities {
     Capabilities {
         grant_is_all_authority: true,
@@ -161,10 +156,6 @@ fn fixture_profile() -> Capabilities {
     }
 }
 
-/// Turnstone's profile: membership outlives the grant, revocation rotates
-/// the group so reading is cut, duplicate replay is not separately
-/// receipted. Its clock is the system's in product; this store-free
-/// driver advances deterministically, so it declares Fixed.
 fn turnstone_profile() -> Capabilities {
     Capabilities {
         grant_is_all_authority: false,
@@ -197,7 +188,6 @@ fn the_reference_driver_conforms_under_the_turnstone_profile() {
         conformance.at(Step::Revoke).map(|report| report.reading),
         Some(Reading::Cut)
     );
-    // Not declared, so the walk does not reach it.
     assert!(conformance.at(Step::ReplayDuplicate).is_none());
 }
 
@@ -239,8 +229,6 @@ fn a_driver_that_reports_joined_after_revoke_fails_at_the_revoke_step() {
 
 #[test]
 fn a_declared_capability_does_not_skip_the_verdict_check() {
-    // Declaring "reading is cut" while the driver says it continues is a
-    // failure, not a waiver.
     let caps = Capabilities {
         cuts_reading_on_revoke: true,
         ..fixture_profile()
@@ -253,7 +241,6 @@ fn a_declared_capability_does_not_skip_the_verdict_check() {
 
 #[test]
 fn a_grant_that_is_all_authority_must_refuse_reconnect_after_expiry() {
-    // The driver behaves like Turnstone; the declaration says fixture.
     let caps = fixture_profile();
     let failure = conform(&mut Reference::new(turnstone_profile()), &caps)
         .expect_err("an admitted reconnect must fail here");
@@ -332,7 +319,6 @@ fn a_report_round_trips_through_serde() {
     assert_eq!(report, back);
 }
 
-/// Pinned wire shape. Changing this string is a version bump.
 const PINNED_JSON: &str = r#"{"version":1,"verdict":"revoked","reason":"revoked: the issuer revoked this peer's delegation","membership":{"members":2,"access":"write"},"grant":{"expires_at_ms":1000,"expired_at_ms":null},"revocation":{"by":null,"at_ms":1001},"reading":"continues","now_ms":1001}"#;
 
 #[test]

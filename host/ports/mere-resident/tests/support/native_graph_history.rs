@@ -1,16 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, you can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use graphshell_host::handlers::HandlerOffer;
 use std::path::Path;
 
-/// A synthetic owner for a headed Turnstone run. The ordinary local route
-/// stays up across browser restarts. The independent writer uses that same
-/// route and runs only after the harness signals that the browser is pinned.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "run explicitly with TURNSTONE_HISTORY_FIXTURE_DIR for headed acceptance"]
 async fn serve_history_fixture() {

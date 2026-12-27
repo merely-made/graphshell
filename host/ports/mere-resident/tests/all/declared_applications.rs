@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Declared applications over the real door (capability door plan, M1).
-//!
-//! Knot carries its own declaration; Mere's default grants decide what it
-//! receives. Nothing in the resident names Knot: its epoch keys come from its
-//! declaration within the owner grant, an undeclared or ungranted request is
-//! refused with that reason, a label-admitted application no longer reaches
-//! Knot's keys, and a provider offers only the projections it declares.
-
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -30,6 +16,7 @@ use dramatis::view::VaultProtectionView;
 use mere_resident::door::app_broker::{AppEndpointCatalog, serve_app_broker};
 use mere_resident::door::projection_offers::ProviderPermission;
 use dramatis_resident::keeper::Keeper;
+use personae::carry::PersonaChainRoot;
 use personae::{Ed25519Keypair, IdentityProvider, PersonaId, ProfileId};
 
 const DEVICE: &str = "declared-applications-fixture";
@@ -44,28 +31,31 @@ fn endpoint_name() -> String {
         .to_string();
 }
 
-fn persona() -> PersonaId {
-    PersonaId::from_uuid(uuid::Uuid::from_u128(0xdec1_2026_1030))
+const MASTER_SEED: [u8; 32] = [0x5d; 32];
+
+fn owner() -> PersonaChainRoot {
+    PersonaChainRoot(Ed25519Keypair::from_seed(MASTER_SEED).public_key().to_bytes())
 }
 
-fn resident_host() -> Arc<PersonaeHost<InMemoryStorage>> {
+fn persona() -> PersonaId {
+    owner().persona_id()
+}
+
+fn resident_host(wallet: &Path) -> Arc<PersonaeHost<InMemoryStorage>> {
     let profile = Profile::new(
         ProfileId("default".into()),
         "Default",
-        Ed25519Keypair::from_seed([0x5d; 32]),
+        Ed25519Keypair::from_seed(MASTER_SEED),
     );
     let storage = InMemoryStorage::new();
     storage.save_profile(&profile).unwrap();
     Arc::new(PersonaeHost::new(
         IdentityVault::with_profile(storage, profile),
-        None,
+        Some(wallet.to_path_buf()),
         VaultProtectionView::Ephemeral,
     ))
 }
 
-/// Serve the door as the resident does: custody, an owner's written grants
-/// for Knot and Turnstone (`fixtures/owner_applications.json`), and `extra`
-/// grants for fixture applications.
 async fn serve(wallet: &Path, extra: Vec<AppGrant>, catalog: AppEndpointCatalog) -> String {
     let grants = AppRouteGrants::new(AllowedAppRoutes::none());
     mere_resident::custody::grant(&grants).unwrap();
@@ -77,7 +67,7 @@ async fn serve(wallet: &Path, extra: Vec<AppGrant>, catalog: AppEndpointCatalog)
         mere_resident::applications::validated(policy).unwrap(),
     );
     let endpoint = endpoint_name();
-    let keeper = Arc::new(Keeper::new(resident_host()).with_wallet_root(Some(wallet.to_path_buf())));
+    let keeper = Arc::new(Keeper::new(resident_host(wallet)));
     let serving = endpoint.clone();
     tokio::spawn(async move {
         let _ = serve_app_broker(&serving, keeper, grants, 60_000, None, catalog).await;
@@ -122,10 +112,6 @@ fn refusal(result: Result<impl std::fmt::Debug, CustodyClientError>) -> CustodyR
     }
 }
 
-/// A stand-in shaped like a personal-vault application (Knot is the real one;
-/// its own tests hold the real declaration against these contexts). The
-/// resident names no application crate, so the shapes are literals here and
-/// the owner's grant for them is `fixtures/owner_applications.json`.
 const VAULT_APP: &str = "knot-editor";
 const ROOT_CONTEXT: &str = "mere.knot.persona-vault.root.v1";
 const WRITER_CONTEXT: &str = "mere.knot.persona-vault.writer.v1";
@@ -181,11 +167,10 @@ fn vault_offering(route: AppRouteId, label: impl Into<String>) -> AppDeclaration
 async fn a_vault_application_receives_its_declared_custody_within_the_default_grant() {
     let wallet = tempfile::tempdir().unwrap();
     castellan::custody::os_kek::install_memory_os_kek(wallet.path());
-    castellan::custody::wallet::ensure_wallet_state(wallet.path(), persona(), DEVICE).unwrap();
+    castellan::custody::wallet::ensure_wallet_state(wallet.path(), owner(), DEVICE).unwrap();
     let endpoint = serve(wallet.path(), Vec::new(), AppEndpointCatalog::default()).await;
     let declared = vault_declaration();
 
-    // The vault application's three epoch keys, exactly as the in-process release derives them.
     let mut client = open(&endpoint, VAULT_APP, Some(declared.clone()))
         .await
         .expect("the vault application is admitted by its declaration");
@@ -206,7 +191,6 @@ async fn a_vault_application_receives_its_declared_custody_within_the_default_gr
     assert_eq!(released, expected);
     assert_eq!(released.len(), 3, "the vault key, this device's writer and the legacy writer's public key");
 
-    // What it does not declare is refused as undeclared, before any policy.
     assert!(matches!(
         refusal(client.call(CustodyCall::LockVault).await),
         CustodyRefusal::Undeclared { .. }
@@ -225,10 +209,8 @@ async fn a_vault_application_receives_its_declared_custody_within_the_default_gr
         CustodyRefusal::Undeclared { .. }
     ));
 
-    // Its label without its declaration is refused at the door.
     assert!(open(&endpoint, VAULT_APP, None).await.is_err());
 
-    // No application reaches custody by its label alone.
     assert!(open(&endpoint, "cleromancy", None).await.is_err());
 }
 
@@ -236,7 +218,7 @@ async fn a_vault_application_receives_its_declared_custody_within_the_default_gr
 async fn a_declared_request_beyond_the_owner_grant_is_refused_as_not_granted() {
     let wallet = tempfile::tempdir().unwrap();
     castellan::custody::os_kek::install_memory_os_kek(wallet.path());
-    castellan::custody::wallet::ensure_wallet_state(wallet.path(), persona(), DEVICE).unwrap();
+    castellan::custody::wallet::ensure_wallet_state(wallet.path(), owner(), DEVICE).unwrap();
     let mut narrow = AppGrant::new(AppId::new("fixture-app"));
     narrow.routes = vec![NamePattern::exact("custody")];
     narrow.custody.operations = [CustodyOperation::Status, CustodyOperation::ReleaseEpochKeys].into();
@@ -277,7 +259,6 @@ async fn a_declared_request_beyond_the_owner_grant_is_refused_as_not_granted() {
         "a context the application declares and the owner grants is released: {granted:?}"
     );
 
-    // A route the application does not declare is refused at the door.
     let undeclared = AppDeclaration {
         routes: vec![NamePattern::exact("published-site-v1")],
         ..AppDeclaration::default()
@@ -294,7 +275,7 @@ async fn declared_salts_release_and_sign_only_within_declaration_and_grant() {
     grant.routes = vec![NamePattern::exact("custody")];
     grant.custody.operations =
         [CustodyOperation::Release, CustodyOperation::Sign, CustodyOperation::Attest].into();
-    grant.custody.salts = vec![SaltUse::persona(SaltPattern::Prefix("salted.".into()))];
+    grant.custody.secrets = vec![SaltUse::persona(SaltPattern::Prefix("salted.".into()))];
     grant.custody.acts = vec![SaltUse::persona(SaltPattern::Prefix("salted-acts/".into()))];
     let endpoint = serve(wallet.path(), vec![grant], AppEndpointCatalog::default()).await;
     let mut declaration = AppDeclaration {
@@ -303,20 +284,18 @@ async fn declared_salts_release_and_sign_only_within_declaration_and_grant() {
     };
     declaration.custody.operations =
         [CustodyOperation::Release, CustodyOperation::Sign, CustodyOperation::Attest].into();
-    declaration.custody.salts = vec![
+    declaration.custody.secrets = vec![
         SaltUse::persona(SaltPattern::Prefix("salted.place.".into())),
         SaltUse::persona(SaltPattern::Exact("undeclared-by-grant".into())),
     ];
     declaration.custody.acts = vec![SaltUse::persona(SaltPattern::Prefix("salted-acts/".into()))];
     let mut client = open(&endpoint, "salted-app", Some(declaration)).await.unwrap();
 
-    // Released within both, and not from the label policy, which names none of these.
-    let released = client
+    let mut released = client
         .release(KeySource::Persona, vec![b"salted.place.one".to_vec()])
         .await
-        .expect("a declared, granted salt is released");
-    assert!(released.derive_keypair(b"salted.place.one").is_ok());
-    // Signed with, never released.
+        .expect("a declared, granted secret is released");
+    assert!(released.take(b"salted.place.one").is_some());
     let act = [b"salted-acts/".as_slice(), &[0xff, 0x01]].concat();
     client
         .sign(KeySource::Persona, act.clone(), b"m".to_vec())
@@ -337,7 +316,7 @@ async fn declared_salts_release_and_sign_only_within_declaration_and_grant() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn turnstone_releases_its_place_and_scope_keys_within_the_default_grant() {
+async fn turnstone_releases_its_secrets_and_signs_its_keys_within_the_default_grant() {
     use castellan_client::custody::KeySource;
     use ostiary::declaration::{SaltPattern, SaltUse, delegation_scope_prefix};
     let wallet = tempfile::tempdir().unwrap();
@@ -346,38 +325,42 @@ async fn turnstone_releases_its_place_and_scope_keys_within_the_default_grant() 
         routes: vec![NamePattern::exact("custody")],
         ..AppDeclaration::default()
     };
-    declaration.custody.operations =
-        [CustodyOperation::Status, CustodyOperation::Release, CustodyOperation::Attest].into();
-    declaration.custody.salts = vec![
-        SaltUse::persona(SaltPattern::Prefix("turnstone.place.".into())),
+    declaration.custody.operations = [
+        CustodyOperation::Status,
+        CustodyOperation::Release,
+        CustodyOperation::Attest,
+        CustodyOperation::Sign,
+    ]
+    .into();
+    declaration.custody.secrets = vec![SaltUse::persona(SaltPattern::Prefix("turnstone.place.secrets.v1/".into()))];
+    declaration.custody.acts = vec![
+        SaltUse::persona(SaltPattern::Prefix("turnstone.place.founding.v1/".into())),
         SaltUse::persona(SaltPattern::DelegationScope("moot".into())),
         SaltUse::persona(SaltPattern::DelegationScope("mere.graphshell".into())),
     ];
     let mut client = open(&endpoint, "turnstone", Some(declaration)).await.unwrap();
     client
-        .release(KeySource::Persona, vec![b"turnstone.place.transport.v1/moot".to_vec()])
+        .release(KeySource::Persona, vec![b"turnstone.place.secrets.v1/moot".to_vec()])
         .await
-        .expect("a place key is released");
+        .expect("a place's sealing secret is released");
     let scope = |domain: &str| [delegation_scope_prefix(domain), vec![4, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4]].concat();
     client
-        .release(KeySource::Persona, vec![scope("moot")])
+        .sign(KeySource::Persona, scope("moot"), b"m".to_vec())
         .await
-        .expect("a Moot's delegation scope key is released");
-    // The owner grants a place's Graphshell guest scope as an act only.
+        .expect("a Moot's delegation scope key signs");
     client
         .attest(KeySource::Persona, scope("mere.graphshell"))
         .await
         .expect("the Graphshell guest scope is attested");
-    assert!(matches!(
-        refusal(client.release(KeySource::Persona, vec![scope("mere.graphshell")]).await),
-        CustodyRefusal::NotGranted { .. }
-    ));
-    // Turnstone's label without its declaration is refused at the door.
+    for salt in [scope("moot"), b"turnstone.place.founding.v1/moot".to_vec()] {
+        assert!(matches!(
+            refusal(client.release(KeySource::Persona, vec![salt]).await),
+            CustodyRefusal::Undeclared { .. }
+        ));
+    }
     assert!(open(&endpoint, "turnstone", None).await.is_err());
 }
 
-/// I1: a label the owner pinned to a macOS code signature is refused for a
-/// peer without it; the same grant unpinned is admitted (development mode).
 #[cfg(target_os = "macos")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_label_pinned_to_a_signature_refuses_an_unsigned_peer() {
@@ -471,7 +454,6 @@ async fn a_declared_provider_offers_only_what_it_declares() {
         }
     };
 
-    // Offering a route the declaration does not name is refused.
     let undeclared = connect(vault_offering(route.clone(), "Knot directory")).await;
     let root = directory.path().to_owned();
     let refused = tokio::time::timeout(
@@ -483,7 +465,6 @@ async fn a_declared_provider_offers_only_what_it_declares() {
     assert!(refused.is_err(), "an undeclared offer is refused");
     assert!(!offered(&other).await);
 
-    // The declared offer registers.
     let declared = connect(vault_offering(route.clone(), "Knot directory")).await;
     let serving = tokio::spawn(projection_provider_serve(declared, route.clone(), root));
     tokio::time::timeout(Duration::from_secs(4), async {

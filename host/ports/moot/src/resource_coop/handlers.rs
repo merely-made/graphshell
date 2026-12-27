@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Native owner composition. The host serializes this with configuration and
-//! authority ingestion; the UI supplies intentions, never grants or key material.
 use super::*;
 use eidetic::retention::{self, Limits};
 use eidetic::seal::PayloadSealer;
@@ -18,10 +11,7 @@ use servitor::{Cap, cap_path};
 
 #[derive(Clone, Debug)]
 pub struct Config {
-    /// Exact payloads explicitly approved by the supplying content owner for
-    /// public export. A manifest's unsigned privacy tag is not this permission.
     pub public_export_manifests: BTreeSet<[u8; 32]>,
-    /// Actual configured owner powers, not inferred from membership or a UI offer.
     pub read_cap: Cap,
     pub retain_cap: Cap,
     pub retention_revision: [u8; 32],
@@ -32,8 +22,6 @@ pub struct Config {
     pub requested_host_bytes: u64,
     pub requested_duration_ms: u64,
 }
-/// Actual application owners and wallet keys are supplied explicitly. Local
-/// copies and hosting facts live in their existing stores, never in Pane.
 pub struct Owner<'a, B, P: ?Sized> {
     pub moot: &'a Moot<B>,
     pub identity: &'a P,
@@ -94,8 +82,6 @@ impl<B: Backend + Clone, P: IdentityProvider + ?Sized> Owner<'_, B, P> {
             ),
             _ => "Read the exact permitted content locally".into(),
         };
-        // The complete local configuration is bound, including powers, policy
-        // revisions and ceilings. Changing settings requires another preparation.
         let revision = *Hash::of(
             format!(
                 "resource-owner-terms/v1:{:?}:{action:?}:{}",
@@ -149,8 +135,6 @@ impl<B: Backend + Clone, P: IdentityProvider + ?Sized> Owner<'_, B, P> {
             .await
             .map_err(|e| e.to_string())?
         {
-            // Owned copies keep their local sealing marker. They can be opened
-            // or served directly; a duplicate retention uses the encounter form.
             return Ok((m, bytes));
         }
         let mut m = eidetic::manifest::load_manifest(self.encounter, id)
@@ -385,8 +369,6 @@ impl<B: Backend + Clone, P: IdentityProvider + ?Sized> Owner<'_, B, P> {
             activities: vec![],
         })
     }
-    /// The successful Open body is transient. Writes return receipts only and
-    /// require a subsequent owner read to disclose the resulting custody/promise.
     pub async fn dispatch(&mut self, request: &Request, at_ms: u64) -> (Outcome, Option<Vec<u8>>) {
         let result = self.execute(request, at_ms).await;
         match result {
@@ -454,8 +436,6 @@ impl<B: Backend + Clone, P: IdentityProvider + ?Sized> Owner<'_, B, P> {
         } else {
             None
         };
-        // The source's at-rest marker describes its source key. The destination
-        // is sealed independently through the same actual wallet owner.
         if let serde_json::Value::Object(metadata) = &mut manifest.schema_metadata {
             metadata.remove(eidetic::seal::SEAL_MARKER_KEY);
         }

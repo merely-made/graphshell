@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
@@ -19,14 +13,10 @@ struct DiskModManifest {
     provides: Vec<String>,
     #[serde(default)]
     requires: Vec<String>,
-    /// TOML `[[contributes]]` tables, each a `kind` and its declaration.
     #[serde(default)]
     contributes: Vec<Contribution>,
     #[serde(default)]
     capabilities: Vec<String>,
-    /// Origin globs this mod's wasm binds as a DocumentScript (TOML
-    /// `document_script_origins = ["example.com", "*.example.org"]`). Absent /
-    /// empty = an ordinary mod, not a document-script.
     #[serde(default)]
     document_script_origins: Vec<String>,
 }
@@ -74,11 +64,6 @@ fn candidate_manifest_paths(path: &Path) -> Vec<PathBuf> {
     candidates
 }
 
-/// The 8-byte Component-Model preamble (`\0asm` + version 0x0d 0x00 + layer
-/// 0x01 0x00), not just the `\0asm` magic, so a core module (version
-/// 0x01 0x00 0x00 0x00) or a truncated file is rejected at discovery rather
-/// than failing later at instantiation. Document-script mods are components,
-/// never bare modules.
 pub(super) fn component_preamble_ok(bytes: &[u8]) -> bool {
     bytes.len() >= 8
         && bytes[..4] == [0x00, 0x61, 0x73, 0x6d]
@@ -148,13 +133,6 @@ pub(super) fn read_wasm_mod_from_path(
     ))
 }
 
-/// Discover wasm mods installed in `dir`: every `*.wasm` with a readable sidecar
-/// manifest, parsed via [`read_wasm_mod_from_path`]. Best-effort — a malformed,
-/// manifest-less, or unreadable `.wasm` is skipped so one bad mod never hides the
-/// rest, and an absent / unreadable `dir` yields an empty list (no mods installed).
-/// Order is unspecified (filesystem order). The host pairs each manifest's
-/// [`ModManifest::document_script_origins`] with its [`WasmModSource::module_path`]
-/// to derive auto-attach bindings (the "installed extension" form).
 pub fn discover_wasm_mods_in_dir(dir: &Path) -> Vec<(ModManifest, WasmModSource)> {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
@@ -263,70 +241,18 @@ pub fn resolve_mod_load_order(
     Ok(ordered)
 }
 
-/// DI seam for the WASM mod runtime. The mod loader needs to
-/// activate / deactivate WASM mods but the actual runtime
-/// (wasmtime, wasmer, etc.) is host-side. This trait lets the
-/// host inject the runtime as a dependency at registry construction
-/// time, so the loader stays portable.
-///
-/// Slice 68. The default is `None` — a `ModRegistry` constructed
-/// without a runtime can still discover + parse manifests, but
-/// `load_all` returns an activation error for `ModType::Wasm` mods.
-/// Hosts that support WASM call [`ModRegistry::with_wasm_runtime`]
-/// at construction.
 pub trait WasmModRuntime: Send + Sync {
-    /// Activate a WASM mod. The runtime owns instantiation, WASI
-    /// wiring, and any per-mod sandbox state.
     fn activate(&self, manifest: &ModManifest, source: &WasmModSource) -> Result<(), String>;
-    /// Deactivate a previously-activated WASM mod by ID. Called on
-    /// rollback (activation failed midway through a load batch) and
-    /// on explicit unload.
     fn deactivate(&self, mod_id: &str) -> Result<(), String>;
 }
 
-/// DI seam for the native mod runtime. Native mods are functions
-/// compiled into the binary (e.g. `crate::mod_loader::mods::native::nostrcore::activate`)
-/// — the activation table is intrinsically host-side. This trait
-/// lets the host expose the dispatch entrypoint (`activate(mod_id)`)
-/// without the mod loader needing to know which native mods are
-/// linked in.
-///
-/// Slice 68b. Like [`WasmModRuntime`], the default is `None` and
-/// `load_all` returns an activation error for `ModType::Native`
-/// mods until the host calls [`ModRegistry::with_native_runtime`].
 pub trait NativeModRuntime: Send + Sync {
-    /// Activate a native mod by ID. The host's activation table
-    /// looks up the mod_id and dispatches to the mod's `activate` fn.
     fn activate(&self, mod_id: &str) -> Result<(), String>;
 }
 
-/// DI seam for the Lua command-pack runner (command packs CP2, D6, D8). The
-/// runner lives in its own crate so this one links no Lua VM; a host that runs
-/// packs injects it with [`ModRegistry::with_lua_runtime`]. Without one,
-/// `load_all` fails an admitted pack with a reason, as it does for wasm.
 pub trait LuaPackRuntime: Send + Sync {
-    /// Register `pack`'s commands. Returns the ids registered, one rollback
-    /// record each.
-    ///
-    /// # Errors
-    ///
-    /// A reason the pack cannot register; the runtime has left nothing registered.
     fn activate(&self, pack: &AdmittedPack) -> Result<Vec<String>, String>;
-    /// Remove one registered command by id. Called on rollback. An id the
-    /// runtime does not hold is `Ok`.
-    ///
-    /// # Errors
-    ///
-    /// A reason the command could not be removed.
     fn unregister(&self, command_id: &str) -> Result<(), String>;
-    /// Swap `old`'s commands for `new`'s (reload, D9). Returns the ids now
-    /// registered. On `Err` the runtime holds `old`'s commands, unchanged.
-    /// The default removes, activates and restores; a runtime that can swap
-    /// under one lock should override it.
-    ///
-    /// # Errors
-    ///
-    /// A reason `new` cannot register.
     fn replace(&self, old: &AdmittedPack, new: &AdmittedPack) -> Result<Vec<String>, String> {
         for contribution in &old.manifest.contributes {
             if let super::contributes::Contribution::Command { id, .. } = contribution {

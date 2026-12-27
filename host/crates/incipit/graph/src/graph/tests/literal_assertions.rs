@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::super::*;
 use crate::graph::apply::{GraphDelta, GraphDeltaResult, apply_graph_delta};
 use crate::graph::capture::{CapturedDelta, replay_captured_deltas_onto};
@@ -31,7 +25,7 @@ fn assert_literal_writers_keep_asserters_and_first_ids(batched: bool) {
     })));
     let write = |graph: &mut Graph, property: NodeProperty| {
         if batched {
-            graph.append_node_properties(key, vec![property])
+            graph.append_shown_properties(key, vec![property])
         } else {
             matches!(
                 apply_graph_delta(graph, GraphDelta::AppendNodeProperty { key, property }),

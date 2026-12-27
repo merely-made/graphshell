@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Mod projects MP4: the `NetFetcher` contract is uncredentialed, and manifest
-//! origins span at most one registrable domain (D8).
-
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -15,7 +6,7 @@ use document_host::mod_loader::{
 };
 use document_host::runtime::DocumentScriptRuntime;
 use document_host::{
-    DocumentScript, Grant, NetFetcher, NetResponse, Quota, TurnOutcome, url_carries_credentials,
+    DocumentScript, Fetching, Grant, NetFetcher, NetResponse, Quota, TurnOutcome, url_carries_credentials,
 };
 use genet_scripted_dom::ScriptedDom;
 use layout_dom_api::{LayoutDom, LayoutDomMut, LocalName, Namespace, QualName};
@@ -29,9 +20,6 @@ fn guest() -> PathBuf {
     path
 }
 
-/// `NetFetcher` takes only a URL, so a request can carry credentials only as URL
-/// userinfo. This fetcher records every request and every one that carried any;
-/// a test ends by asserting `violations` is empty.
 #[derive(Default)]
 struct UncredentialedFetcher {
     seen: Mutex<Vec<String>>,
@@ -50,17 +38,19 @@ impl UncredentialedFetcher {
 }
 
 impl NetFetcher for UncredentialedFetcher {
-    fn fetch(&self, url: &str) -> Result<NetResponse, String> {
-        self.seen.lock().expect("lock").push(url.to_string());
-        if url_carries_credentials(url) {
-            self.violations.lock().expect("lock").push(url.to_string());
-            return Err("credentials".into());
-        }
-        Ok(NetResponse {
-            status: 200,
-            content_type: Some("text/plain".into()),
-            body: format!("fetched:{url}"),
-        })
+    fn fetch(&self, url: String) -> Fetching {
+        self.seen.lock().expect("lock").push(url.clone());
+        let answer = if url_carries_credentials(&url) {
+            self.violations.lock().expect("lock").push(url);
+            Err("credentials".into())
+        } else {
+            Ok(NetResponse {
+                status: 200,
+                content_type: Some("text/plain".into()),
+                body: format!("fetched:{url}"),
+            })
+        };
+        Box::pin(std::future::ready(answer))
     }
 }
 
@@ -95,12 +85,11 @@ fn attach(fetcher: &Arc<UncredentialedFetcher>) -> DocumentScript {
 
 #[test]
 fn the_test_fetcher_catches_credentials() {
-    // The positive control: the instrument flags what it exists to flag.
     let f = UncredentialedFetcher::default();
     assert!(url_carries_credentials("https://user:pw@example.com/"));
     assert!(url_carries_credentials("https://token@example.com"));
     assert!(!url_carries_credentials("https://example.com/a@b?c=d@e"));
-    assert!(f.fetch("https://user:pw@example.com/").is_err());
+    drop(f.fetch("https://user:pw@example.com/".into()));
     assert_eq!(f.violations.lock().expect("lock").len(), 1);
 }
 
@@ -129,6 +118,25 @@ fn a_url_with_credentials_never_reaches_the_backend() {
     assert!(why.contains("credentials"), "{why}");
     assert!(fetcher.seen().is_empty(), "the backend was called");
     fetcher.assert_clean();
+}
+
+#[test]
+fn a_url_two_parsers_could_read_differently_is_checked_as_the_backend_reads_it() {
+    let fetcher = Arc::new(UncredentialedFetcher::default());
+    let mut script = attach(&fetcher);
+    for sly in [
+        "http:/evil.test://example.com/",
+        "http:\\\\evil.test\\://example.com/",
+        "example.com:data",
+        "data:x://example.com",
+        "example.com",
+    ] {
+        let out = script.deliver_event("fetch", sly).expect("turn");
+        assert!(matches!(out, TurnOutcome::Refused(_)), "{sly}: {out:?}");
+    }
+    assert!(fetcher.seen().is_empty(), "{:?}", fetcher.seen());
+    script.deliver_event("fetch", "HTTPS://EXAMPLE.com/a b").expect("turn");
+    assert_eq!(fetcher.seen(), ["https://example.com/a%20b"]);
 }
 
 fn manifest_with(origins: &[&str]) -> ModManifest {

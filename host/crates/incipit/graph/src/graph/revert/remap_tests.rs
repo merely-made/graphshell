@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use serde_json::json;
 
 use super::tests::{facet, id};
@@ -20,7 +14,6 @@ fn node(n: u128) -> String {
     id(n).to_string()
 }
 
-/// Ids 1 to 8, the ones the edits below hold, each mapped to itself plus 100.
 fn ids() -> BTreeMap<String, String> {
     (1..=8).map(|n| (node(n), node(n + 100))).collect()
 }
@@ -37,8 +30,6 @@ fn hint(first: u128, second: u128) -> FrameLayoutHint {
     }
 }
 
-/// Edits whose other strings read as the id of node 1, with the leaves of
-/// each that are ids.
 fn cases() -> Vec<(CapturedDelta, Vec<&'static str>)> {
     use CapturedDelta as D;
     let text = node(1);
@@ -266,16 +257,33 @@ fn cases() -> Vec<(CapturedDelta, Vec<&'static str>)> {
             },
             vec!["/surface_id", "/resource_id"],
         ),
+        (
+            D::ReplaySetNodeTrails {
+                trails: vec![crate::graph::NodeTrail {
+                    node_id: node(1),
+                    opened_by: Some(node(2)),
+                    opened_from: Some(crate::graph::VisitRef {
+                        node_id: node(2),
+                        url: text.clone(),
+                        at_ms: 1,
+                    }),
+                    ..Default::default()
+                }],
+            },
+            vec![
+                "/trails/0/node_id",
+                "/trails/0/opened_by",
+                "/trails/0/opened_from/node_id",
+            ],
+        ),
     ]
 }
 
-/// The variant's fields, without its name.
 fn body(edit: &CapturedDelta) -> Value {
     let value = serde_json::to_value(edit).unwrap();
     value.as_object().unwrap().values().next().unwrap().clone()
 }
 
-/// The paths of the leaves that differ.
 fn changed(before: &Value, after: &Value, at: String, out: &mut Vec<String>) {
     match (before, after) {
         (Value::Object(a), Value::Object(b)) if a.len() == b.len() => {
@@ -293,7 +301,6 @@ fn changed(before: &Value, after: &Value, at: String, out: &mut Vec<String>) {
     }
 }
 
-/// What `Touched` reports, with each id it names taken through `ids`.
 fn renamed(touched: &Touched, ids: &BTreeMap<String, String>) -> Touched {
     let swap = |id: &Uuid| {
         ids.get(&id.to_string())
@@ -372,12 +379,10 @@ fn a_facet_value_is_remapped_only_through_the_ids_it_declares() {
         },
         other => panic!("{other:?}"),
     };
-    // Frame-layout members are node ids.
     assert_eq!(
         remapped(ARRANGEMENT_FRAME_LAYOUT, &text_of(&[hint(2, 3)])),
         text_of(&[hint(102, 103)])
     );
-    // Everything else the kernel defines, and anything it does not, carries as written.
     let derivation = vec![NodeDerivation {
         predicate: mere::profile::core::iri(mere::profile::core::ids::REL_PROVENANCE_COPIED_FROM)
             .into(),

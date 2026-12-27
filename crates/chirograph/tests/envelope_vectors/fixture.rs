@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The vectors' keyframe and diff: every table, optional field and scene
-//! operation the schema names, in a scene that validates.
-
 use std::collections::BTreeMap;
 
 use chirograph::{
@@ -128,7 +119,6 @@ fn scene() -> Scene {
     scene
 }
 
-/// The placed-relation, region, fold and hold facts beside the tables.
 fn arrange(scene: &mut Scene) {
     scene.relation_constraints = vec![RelationConstraintReport {
         constraint: RelationConstraint {
@@ -292,7 +282,6 @@ pub fn keyframe() -> ProjectionSnapshot {
     }
 }
 
-/// Every scene operation once, in an order that leaves the keyframe valid.
 fn operations() -> Vec<SceneOp> {
     let lane = Space {
         parent: Some(SpaceId(0)),

@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The camera itself: zoom anchoring, the screen/world inverse, and a resize
-//! that must hold the viewport's center world point fixed.
-
 use super::*;
 
 #[test]
@@ -49,7 +40,6 @@ fn camera_round_trips_and_guards_bad_zoom() {
     let cv = canvas.camera();
     assert_eq!(cv.offset, (123.0, -45.0));
     assert_eq!(cv.zoom, 2.5);
-    // A zero / non-finite zoom falls back to 1.0 rather than collapsing.
     canvas.set_camera(CameraView {
         offset: (0.0, 0.0),
         zoom: 0.0,
@@ -60,13 +50,11 @@ fn camera_round_trips_and_guards_bad_zoom() {
 #[test]
 fn resize_keeps_the_viewport_center_world_point_fixed() {
     let mut canvas = Canvas::new();
-    // A non-trivial pan + zoom at the starting viewport.
     canvas.camera.offset = (512.0, 300.0);
     canvas.camera.zoom = 1.5;
     let center_world =
         |o: &Canvas| o.screen_to_world((o.view_w as f32 / 2.0, o.view_h as f32 / 2.0));
     let before = center_world(&canvas);
-    // Grow the surface the way startup does (1024x600 -> 2560x1504).
     canvas.resize(2560, 1504);
     let after = center_world(&canvas);
     assert!(
@@ -78,4 +66,28 @@ fn resize_keeps_the_viewport_center_world_point_fixed() {
         "center world y fixed across resize"
     );
     assert_eq!(canvas.camera.zoom, 1.5, "resize leaves zoom untouched");
+}
+
+#[test]
+fn fitting_all_pages_agrees_with_visible_fit_after_orbit() {
+    let mut graph = Graph::new();
+    let a = graph.add_node("https://first.test".to_string(), PortablePoint::zero());
+    let b = graph.add_node("https://second.test".to_string(), PortablePoint::zero());
+    let mut canvas = Canvas::with_graph(graph);
+    canvas.resize(950, 320);
+    canvas.camera.yaw = std::f32::consts::FRAC_PI_2;
+    canvas.camera.tilt = 0.5;
+    canvas.set_physics_paused(true);
+    canvas.land_paused_positions(&[
+        (a, PortablePoint::new(-1100., 140.)),
+        (b, PortablePoint::new(1700., 140.)),
+    ]);
+    canvas.fit_to_content();
+    let all = canvas.camera();
+    assert!(canvas.fit_visible());
+    assert_eq!(canvas.camera(), all);
+    for page in [a, b] {
+        let (x, y) = canvas.screen_position_of(page).unwrap();
+        assert!((0.0..=950.).contains(&x) && (0.0..=320.).contains(&y));
+    }
 }

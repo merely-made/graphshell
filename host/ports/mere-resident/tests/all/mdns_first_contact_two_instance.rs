@@ -1,25 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Pairing plan D1b (ruling 16): two djinn residents on one machine, paired
-//! both ways with no ticket and no `--sync-peer`, meet by local discovery
-//! alone, and meet again after either side restarts with its saved dial hints
-//! removed, so mDNS stays the only way in.
-//!
-//! Its second restart fails until a separate overlay fix lands (pairing plan
-//! ruling 36).
-//!
-//! Ignored by default: it runs two real residents for a few minutes, on
-//! `djinn_testkit` (harness plan ruling 10). The record and everything the
-//! residents write land under `DJINN_RECEIPTS_ROOT`:
-//!
-//! ```text
-//! DJINN_RECEIPTS_ROOT=C:\t\receipts cargo test -p djinn --test mdns_first_contact_two_instance -- --ignored --nocapture
-//! ```
-
 #[path = "../resident_harness/mod.rs"]
 mod resident_harness;
 
@@ -33,11 +11,8 @@ use resident_harness::*;
 
 const PASSPHRASE: &str = "djinn-mdns-first-contact-receipt";
 const GRAPH: &str = "pairing-d1b-receipt";
-/// Long enough for several pairing polls and mDNS query rounds; D1 saw no
-/// contact in 45 s, and a ticket connects in under 4 s.
 const PATIENCE: Duration = Duration::from_secs(90);
 
-/// Remove every saved dial hint, so the next start has only mDNS.
 fn forget_hints(side: &Resident, profile: &str) -> usize {
     let path = mere_resident::settings::settings_path(&side.app_dir(), &ProfileId(profile.into()));
     let mut settings = OwnerSettings::load(&path).unwrap();
@@ -51,9 +26,6 @@ fn forget_hints(side: &Resident, profile: &str) -> usize {
     forgotten
 }
 
-/// Contact after `fresh` (re)started: the fresh process sees its peer
-/// connected, and the other side's live path is one of the fresh process's
-/// own ports, so a path left over from an earlier process cannot pass.
 fn contact(
     run: &Run,
     label: &str,
@@ -77,7 +49,6 @@ fn contact(
     );
 }
 
-/// Both sides hold a saved hint for the other, so removing them is a change.
 fn wait_for_hints(run: &Run, a: &Resident, a_node: &str, b: &Resident, b_node: &str) {
     let (_, took) = run.wait_for("hints saved on both sides", PATIENCE, || {
         let on_a = sees(a, b_node)?.hint.is_some();
@@ -87,7 +58,6 @@ fn wait_for_hints(run: &Run, a: &Resident, a_node: &str, b: &Resident, b_node: &
     println!("RECEIPT hints saved on both sides after {took:?}");
 }
 
-/// Kill `side`, remove its saved hints, and start it again.
 fn restart_without_hints(
     run: &Run,
     side: &mut Resident,
@@ -123,7 +93,6 @@ fn two_paired_residents_meet_by_mdns_alone_and_again_after_restarts() {
     let mut a = resident(&run, "a", "d1ba", PASSPHRASE);
     let mut b = resident(&run, "b", "d1bb", PASSPHRASE);
 
-    // Pair with the ordinary commands, both ways, and no ticket anywhere.
     configure(&a, "d1ba", GRAPH);
     configure(&b, "d1bb", GRAPH);
     let (a_node, a_root) = facts(&a);
@@ -132,7 +101,6 @@ fn two_paired_residents_meet_by_mdns_alone_and_again_after_restarts() {
     pair(&b, &a_node, &a_root, "d1b-a");
     println!("RECEIPT a {a_node}\nRECEIPT b {b_node}");
 
-    // First contact: no ticket, no hint, no `--sync-peer`.
     let a_spawned = a.start(&[]).unwrap();
     let a_ports = listening_ports(&a.wait_ready(READY));
     println!("RECEIPT a listening {:?} after spawn", a_spawned.elapsed());
@@ -146,8 +114,6 @@ fn two_paired_residents_meet_by_mdns_alone_and_again_after_restarts() {
         (&a, &a_node),
     );
 
-    // Each restart removes the restarted side's saved hint first, so mDNS
-    // stays its only way back: first contact again, not the cached-hint rung.
     wait_for_hints(&run, &a, &a_node, &b, &b_node);
     let (b_ports, b_spawned) = restart_without_hints(&run, &mut b, "d1bb");
     contact(

@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Inspector projections of existing reports. No retained geometry, trace,
-//! field registry or relationship authority is introduced here.
 use super::*;
 use serde_json::json;
 
@@ -43,7 +35,6 @@ pub(super) fn paths(canvas: &Canvas, target: DynamicsTarget) -> Option<Value> {
         "compatible_links": settings.compatible_links,
         "evaluator": format!("{:?}", settings.config),
         "paths": paths,
-        // These totals concern the whole evaluation cohort, not just this pair.
         "cohort_presentation_fallbacks": report.presentation_fallbacks,
         "cohort_excluded_endpoints": report.excluded_endpoints,
         "cohort_ineligible_self_links": report.ineligible_self_links,
@@ -61,9 +52,6 @@ pub(super) fn couplings(canvas: &Canvas, target: DynamicsTarget) -> Value {
                 continue;
             };
             let member = Uuid::from_u128(identity.member);
-            // Membership reconciliation clears observations before a replacement
-            // body can reuse a key. Also require both captured owner identity and
-            // current handle; occurrence-owned bodies are a different domain.
             if identity.occurrence.is_some()
                 || !members.contains(&member)
                 || canvas.graph.get_node_key_by_id(member) != Some(row.node)
@@ -71,8 +59,6 @@ pub(super) fn couplings(canvas: &Canvas, target: DynamicsTarget) -> Value {
                 continue;
             }
             let binding = &row.binding;
-            // One exact immutable binding per observed coupling, shared by its
-            // rows. Do not copy the full field registry into every target row.
             bindings.entry(row.coupling_index).or_insert_with(|| {
                 json!({
                     "source": binding.source.map(|source| json!({

@@ -61,11 +61,13 @@ tests/            caps, document_script, eight_turns, grants, guarded, runtime
 
 ## Test
 
+With the `test-support` feature, which this crate's own tests turn on,
 `build.rs` builds both guests with `cargo build --target wasm32-wasip2
 --release` in their own workspaces, so `cargo test` is enough on a checkout that
-has the `wasm32-wasip2` target installed. If the target is missing the build
-warns and the affected tests fail naming the command to run. Artifact paths can
-be overridden with `DOC_HOST_GUEST_WASM` and `DOC_HOST_BOMB_WASM`.
+has the `wasm32-wasip2` target installed. A plain build leaves the guests alone.
+If the target is missing the build warns and the affected tests fail naming the
+command to run. Artifact paths can be overridden with `DOC_HOST_GUEST_WASM` and
+`DOC_HOST_BOMB_WASM`.
 
 ## Dependencies
 

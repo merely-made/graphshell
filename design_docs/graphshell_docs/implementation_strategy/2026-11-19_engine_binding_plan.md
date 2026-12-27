@@ -104,6 +104,163 @@ On 2026-12-01 a fresh offline process reopened cursor 1 and its `river` block. R
 selected cursor 2. [Turnstone native receipt](https://github.com/merely-made/turnstone/blob/575558bbb0d3993ba15aa87cc7538d57a8075808/design_docs/2026-10-28_graphshell_host_plan.md#l1-a-pages-claims-to-a-shacl-finding)
 The scene envelope and its intent routing remain in E1 and E2.
 
+### E6. Bind a document checkpoint to one showing (2026-12-13, in progress)
+
+The `mere-host` module `document_checkpoint` binds a producer snapshot to
+the domain, document, tile instance and generation. It checks the route on
+both sides of context selection and passes owned bytes to the domain. A
+stale showing refuses admission. The host does not gain storage authority.
+For D27, preserve a permitted guarded file write while personal custody is
+locked; report “Saved, version not kept”. Keep version itself needs custody.
+
+On 2026-12-13 the five `document_checkpoint::` host checks passed with
+`native,mere-host`. `DocumentParts` uses a producer-declared `SourceLayout`
+rather than treating the returned files as a complete inventory. After
+directory restart, the same read-only path reopened binary bytes, HTML and
+required CSS, an epoch-sealed vault revision and a typed RDF dataset. It
+refused missing CSS, another document, a wrong key, changed facets, assets
+or saved base during selection, navigation and stale generations. A
+metadata-only draft qualifies for dirty close. These are host and owner
+checks. They do not establish editor-specific UI support.
+Cambium's opt-in retained surface poll lets the host check for a periodic
+capture or a retired binding even when there is no new input. Idle polls
+return no effects. A tick is not itself a request to keep a version.
+
+Receive the host rulings from `mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
+Expose capture and historical reopen as a producer capability beside
+`EditableTextV1`. A text edit token is opaque, not a durable source revision.
+A binary, multipart or graph-native producer supplies its own immutable
+representation. The host coordinates the binding and outcome; the owner
+performs Save and the resident admits the attributed retention operation.
+
+Bind document, showing, producer generation, source revision and context
+witness together. On navigation or producer replacement, discard stale UI
+completions without misreporting a completed write. Present historical source
+and inspector from the same retained set. Keep attention local. Mark a missing
+part, denied open or unavailable producer explicitly rather than looking up
+the live resource. Editing from history preserves the checkpoint and forks
+only on an accepted mutation.
+
+D6–D8: distinguish a recorded reference, a kept version awaiting fetch and
+a verified offline copy. Present recorded interpretations with their original
+inputs and method, separately from any current evaluation. Request a restore
+preview from the owner: source and document-owned facets form one change,
+relationship differences are separate choices. Bind the preview to the live
+revisions. Report partial recovery distinctly if a write was interrupted.
+Never infer write scope from the set of visible statements.
+
+D28 refines D8: “restore should be an undoable edit to the working draft and
+its facets. Save to disk separately.” Cambium's retained `TextInput` journals
+source, caret, and optional opaque facets together; changing facets alone is
+an undo step. Replacing the draft does not advance a saved baseline. The
+producer and its domain still own the review guard, dirty state, and separate
+Save, including acknowledging only the facets the domain accepted.
+
+D30: “Save publishes the owned facet edit through the document owner,
+independently of automatic history. If custody is locked, save the file and
+leave those facets dirty.” Opening a saved draft can initialize its opaque
+facets without recording an edit. Later saves acknowledge the submitted facets
+through the owner; the field does not publish them.
+
+D9–D12: an observational open need not have a durable ID. Ask the owner to
+establish it with the first accepted edit or explicit Keep, and return
+new lineage on Save As.
+Distinguish durable Save with capture pending, capture failure after a write,
+and a verified kept version. Carry request ID and accepted generation through
+each response. Closing a tile detaches its subscription, not the durable job.
+Hosts expose domain settings for automatic history and evidence selection;
+release a retention claim through its owner, never by deleting a blob.
+
+D13–D16: the host presents the person's replicated review queue separately
+from committed content. Resolve current and historical access through the
+owner. Never execute native declarations on historical open. Decode the
+kept context through Mere's RDF model so queries, Inspector and shape
+validation address the same graph and revision. Host projection counters
+and CBOR digests are not substitutes for statement or graph identity.
+
+D31: “The owning device applies it as a guarded edit. Other devices can
+decide and show ‘Accepted, awaiting owner’ until it arrives.” The resident
+offers document review to the admitted Turnstone application at
+`mere/document-checkpoints/review`, separate from any mere's domain route.
+Its paired log takes listed devices for the same persona, independently
+of graph or Moot admission. The log carries the original petition, signed
+decisions and the owning device's receipt in the paired data epoch. Each
+resident seals its local store under its own wallet. The queue applies no
+edit and saves no file; the document owner revalidates the proposal against
+the live draft and sends the receipt only after the edit.
+The resident test runs the paired carrier on loopback with two listed
+devices and two wallets. It checks the route and its revocation, rejects a
+receipt from the deciding device, and reopens the owner's receipt on that
+device after the owner shuts down.
+
+On 2026-12-13 a Windows reader and Fedora owner repeated review over a
+direct private QUIC path with Murm's D46 `lan_only` bind. Separate sealed
+wallets and resident App Broker routes carried the hold, decision, refusal
+of a non-owner acknowledgement and the owner's signed receipt. Both
+processes exited. A new offline reader with zero peers reopened the same
+operation. This is a resident test with a disposable draft, not a headed
+Turnstone file-write test.
+
+Build the same `host/` graph on both machines with
+`cargo test -p mere-resident --lib --features test-fixtures --no-run`.
+Pass the two test executables, private IPs, known Linux SSH host and two
+test directories to `ports/mere-resident/tests/document_fleet.py` (see
+`--help`). It exchanges disposable enrolment data and endpoint tickets
+through SSH. Review records travel through the resident carrier. The
+separate `--collection` case sends only the reviewed public test archive
+from Mere's browser run through a dedicated Murm test protocol and reopens
+the recipient after shutdown. Neither case uses normal user profiles.
+
+Kept versions travel the same way. The resident serves
+`mere/document-checkpoints/history` to the admitted application and carries
+signed versions, their bodies and releases between listed devices of one
+person. On 2026-12-22 two Linux machines (Fedora and Ubuntu) exchanged two
+versions over a direct private address. The receiver rebuilt each exact root
+from the fetched bodies, saw the owner release one, and reopened the other
+after the owner's process had exited. These are test documents and disposable
+identities, not an application window. Build once with
+`cargo test -p mere-resident --lib --features test-fixtures --no-run`, copy the
+test binary to both machines and run `ports/mere-resident/tests/history_fleet.py`
+(see `--help`).
+
+P6 passed on the same physical pair. The Windows sender carried the
+browser-returned collection over the direct connection, and Fedora
+verified the complete selection before acknowledging. A new Fedora process
+reopened the same root from a directory after both original processes
+exited. The first run verified the bytes but timed out on the reply because
+the test blocked the network runtime waiting for controller input. Moving
+that wait off the runtime allowed the sender to receive the acknowledgement.
+Both rebuilt roles passed. This is delivery of the portable public
+selection, independent of private review and of Place authorization.
+
+Repeat the P7 parallel-relation control above through D16's kept-context
+path. Compare scoped query bindings, findings, independent withdrawal and
+history after fresh RDF import. Expose format limitations before export,
+including graph declarations a quad-only route cannot preserve.
+
+D17–D22: show uncertain file matches for confirmation. Do not infer
+continuity from the same path or matching bytes. When retention remains
+full after permitted thinning, surface the owner's successful guarded file
+write as “Saved, version not kept” with recovery actions. Distinguish that
+from pending capture and a failed write. Display which claim is being
+released. Never promise physical deletion of shared bytes.
+
+Show both decisions and any applied receipt for concurrent disagreement.
+Keep reconciliation distinct from a compensating edit. Expose the domain's
+capture, thinning and evidence presets without hardcoding them in the host.
+Test both device arrival orders, two surviving claimants, a dirty close
+without a file write and recovery after quota becomes available.
+
+**Done when:** two producers of different formats share the same host actions.
+Change a binding during capture, advance the live graph during inspection,
+refuse a first edit, then accept one. Verify correct attribution, consistent
+historical context, the surviving dirty live buffer, and a distinct saved but
+not checkpointed outcome on retention failure. Refuse a stale restore
+preview, preserve an independent relationship edit, and reopen with a recorded
+interpretation but without its original producer installed. Close the
+tile after Save acknowledgement; verify restart completes that version
+once and a subsequently opened showing never receives its stale result.
+
 ## Decisions
 
 - **D1. The host reports the Resource digest through an accessor, not in the snapshot (Mark, 2026-11-23):** Mere exposes `PinnedView::resource_digest` (`mere:engine-split D192`, D194), computed lazily once per pin at about 3 s for 100k nodes (D191), and no Graphshell host code reports it yet. "Host accessor (Recommended)": `MereHost` returns the digest with its algorithm id and version on request, the asker paying the lazy cost once per pin, and snapshots stay as cheap as they are; against an optional snapshot field filled only when the pin has already computed it, whose presence would depend on who asked first, and a digest in every snapshot, which breaks D161's 100 ms edit target. Outcome: *New.*
@@ -207,8 +364,8 @@ The scene envelope and its intent routing remain in E1 and E2.
   `PresentationManifest::apply_changes` applies a diff's changes in one pass, to the same result
   (`resume_tests.rs` checks it against one-by-one application): 1.4 to 2.3 s and 2.9 s.
 - 2026-11-24, D3: two quadratic patterns remain in `scenomise::solve`, both scaling with how many holds a score
-  carries. `Score::hold_for` finds a hold by linear search (`crates/sceno/src/score.rs:162`) and is called per item
-  (`host/crates/cambium/scenes/scenomise/src/solve.rs:114`, and `report_holds`'s honored holds at :215), items times
+  carries. `Score::hold_for` finds a hold by linear search (`scenograph/crates/sceno/src/score.rs:162`) and is called per item
+  (`scenograph/crates/scenomise/src/solve.rs:114`, and `report_holds`'s honored holds at :215), items times
   holds; and `report_holds` finds each unmet hold by searching the scene's sources (:227), holds times sources. The
   served spiral carries no holds, so neither shows in the keyframe numbers. Numbers, probe and digests:
   `Code/testing/engine-split/kf_perf/numbers.tsv`.

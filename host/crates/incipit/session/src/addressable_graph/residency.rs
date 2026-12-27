@@ -1,14 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use std::collections::VecDeque;
 impl<B: Backend> ResidentGraph<B> {
-    /// Reconcile against the latest published checkpoint. Failed reads never
-    /// replace the previously available graph or its source generation.
     pub async fn reconcile(&mut self, roots: ResidencyRoots) -> Result<(), StoreError> {
         self.update(roots, BTreeSet::new(), self.policy, false)
             .await
@@ -43,8 +35,6 @@ impl<B: Backend> ResidentGraph<B> {
         let identical = generation == self.generation
             && records.keys().eq(self.records.keys())
             && policy == self.policy;
-        // All candidate construction and validation precedes policy persistence.
-        // A new source generation alone is not a change to available graph truth.
         let replacement = if identical {
             None
         } else {
@@ -134,8 +124,6 @@ impl<B: Backend> ResidentGraph<B> {
                 );
             },
         }
-        // The walk flag makes projection neighborhoods distinct from individual
-        // pins/focus/demand. Surface dependencies always follow shown bindings.
         let mut walked: BTreeMap<GraphAddress, u16> = BTreeMap::new();
         while let Some((address, distance, walk)) = queue.pop_front() {
             let row = catalog

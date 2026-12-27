@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The H1 reference fixture: literal demo truth for [`MereHost`].
-//!
-//! Data only. It sits beside `mere_host` rather than in it because none of it
-//! is host behaviour — every line is a node, a relation, a facet, or an access
-//! record that the demo and the tests read back, and keeping it here leaves
-//! the host module about what the host does.
-
 use crate::handlers::HandlerRegistry;
 use kernel::geometry::PortablePoint;
 use kernel::graph::apply::{GraphDelta, add_node, apply_graph_delta, assert_relation};
@@ -38,9 +25,6 @@ const LINK_REST_SOURCE: &str = "urn:graphshell:fixture:link-rest";
 const LINK_FAMILY_SOURCE: &str = "urn:graphshell:fixture:link-family-assertions";
 
 impl<B: Backend + Clone> MereHost<B> {
-    /// The existing ordinary-link cohort with one authored global flow. A
-    /// separate fixture store keeps execution evidence independent of region
-    /// painting and leaves all assertion/alias inputs with their existing owner.
     pub fn seed_link_effects_fixture(&mut self) -> Result<(), MereHostError> {
         self.seed_link_promotion_fixture()?;
         self.mutate_product_graph(|graph| {
@@ -71,8 +55,6 @@ impl<B: Backend + Clone> MereHost<B> {
         Ok(())
     }
 
-    /// P7 has its own browser database. Reuse the small topology, then supply
-    /// two personal, independently reasoned assertions by the journal's persona.
     pub fn seed_link_promotion_fixture(&mut self) -> Result<(), MereHostError> {
         self.seed_link_family_assertion_fixture()?;
         self.mutate_product_graph(|graph| {
@@ -106,9 +88,6 @@ impl<B: Backend + Clone> MereHost<B> {
         })
     }
 
-    /// Add a compact, source-owned link topology to a separately routed
-    /// acceptance store. The four surfaces represent two Resource aliases;
-    /// assertions remain ordinary exact graph statements with fixture IDs.
     pub fn seed_link_rest_fixture(&mut self) -> Result<(), MereHostError> {
         self.begin_profiled_session(
             Graph::new(),
@@ -238,10 +217,6 @@ impl<B: Backend + Clone> MereHost<B> {
         })
     }
 
-    /// Seed a separate exact-assertion visibility fixture. It deliberately
-    /// starts from the same small endpoint topology as P4, then replaces the
-    /// link facts with two independent CollectionMember reasons and one
-    /// Resource-stratum citation control.
     pub fn seed_link_family_assertion_fixture(&mut self) -> Result<(), MereHostError> {
         self.seed_link_rest_fixture()?;
         self.mutate_product_graph(|graph| {
@@ -258,8 +233,6 @@ impl<B: Backend + Clone> MereHost<B> {
                 .get_node_by_url(LINK_REST_B2_ADDRESS)
                 .expect("fixture B2 endpoint");
 
-            // Clear the source-owned P4 records from both strata before
-            // installing this fixture's independent set.
             for (from, to) in [(a1, b1), (b1, a1), (a2, b2)] {
                 let (from_id, to_id) = (
                     graph.get_node(from).expect("fixture source").id,
@@ -359,8 +332,6 @@ impl<B: Backend + Clone> MereHost<B> {
         })
     }
 
-    /// Declared presentation coordinates for this isolated fixture. Graph
-    /// truth is position-free; these are reapplied only by its fixture route.
     pub fn link_rest_fixture_positions(&self) -> Vec<(NodeKey, PortablePoint)> {
         [
             (LINK_REST_A1_ADDRESS, -180.0, -80.0),
@@ -377,8 +348,6 @@ impl<B: Backend + Clone> MereHost<B> {
         .collect()
     }
 
-    /// Replace the reference pair's demo assertion with a deterministic
-    /// lifecycle fixture. The browser route gives this fixture its own store.
     pub fn seed_link_history_fixture(&mut self) -> Result<(), MereHostError> {
         self.mutate_product_graph(|graph| {
             let (web, _) = graph
@@ -388,9 +357,6 @@ impl<B: Backend + Clone> MereHost<B> {
                 .get_node_by_url(FIXTURE_FILE_ADDRESS)
                 .expect("reference file node is present");
 
-            // The normal reference fixture has one Cites assertion on this
-            // pair. Replace only its isolated fixture buckets so the history
-            // has exactly the four explicit records below.
             let web_id = graph.get_node(web).expect("web node").id;
             let file_id = graph.get_node(file).expect("file node").id;
             apply_graph_delta(
@@ -487,7 +453,6 @@ impl<B: Backend + Clone> MereHost<B> {
         })
     }
 
-    /// Opt-in inspection data. Callers must use a separate fixture store.
     pub fn field_inspection_fixture(
         backend: B,
         selected_persona: SelectedPersonaRef,
@@ -563,8 +528,6 @@ impl<B: Backend + Clone> MereHost<B> {
         Ok(host)
     }
 
-    /// Deterministic H1 source truth with synthetic public identity material,
-    /// journaled as Graphshell's own edits.
     pub fn fixture(
         backend: B,
         selected_persona: SelectedPersonaRef,

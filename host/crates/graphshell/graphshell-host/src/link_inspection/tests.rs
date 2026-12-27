@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use kernel::graph::apply::{GraphDelta, add_node, apply_graph_delta, assert_relation};
 use kernel::graph::{NavigationTrigger, RelationClaim};
@@ -47,7 +41,6 @@ pub(super) fn assert(graph: &mut Graph, from: Uuid, to: Uuid, kind: TermId, auth
         .statement_id
 }
 
-/// The traversal family's name as link reading gives a legacy member.
 pub(super) fn traversal_name() -> Option<&'static str> {
     workspace::terms()
         .get(workspace_ids::FAMILY_TRAVERSAL)

@@ -1,30 +1,11 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The notes projection (`djinn.mere/v1/notes`): a memory-shaped surface over
-//! the attached session, so an agent remembers by appending a typed note
-//! rather than by composing graph deltas.
-//!
-//! A note is a Knot-shaped node of the session graph: `notes://<uuid>`, its
-//! subject as the title, its djot body inline, and its kind, evidence and
-//! append time in the `mere.note` facet. Appending is one journaled change
-//! through the shared host, so it is attributed, undone and merged like any
-//! other edit. Searching sets this connection's query; the projection then
-//! lists what matches, newest first.
-
 use super::*;
 use mere_overmap::wire::{
     APPEND_NOTE_INTENT, APPEND_NOTE_SCHEMA, AppendNoteV1, MERE_NOTES, NOTE_FACET, NOTE_SCHEME,
     NOTES_SOURCE, SEARCH_NOTES_INTENT, SEARCH_NOTES_SCHEMA, SearchNotesV1,
 };
 
-/// The most notes one snapshot lists.
 const NOTES_LISTED: usize = 50;
 
-/// What the `mere.note` facet holds.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct NoteFacet {
     kind: String,
@@ -34,7 +15,6 @@ struct NoteFacet {
     at_ms: u64,
 }
 
-/// One note as read back from the graph.
 struct Note {
     address: String,
     subject: String,
@@ -83,7 +63,6 @@ impl Note {
     }
 }
 
-/// Every note in `host`'s graph, newest first.
 fn notes_in(host: &MereHost<Protected<DirectoryBackend>>) -> Vec<Note> {
     let mut notes: Vec<Note> = host
         .graph()
@@ -103,7 +82,6 @@ fn notes_in(host: &MereHost<Protected<DirectoryBackend>>) -> Vec<Note> {
     notes
 }
 
-/// The edits that make `note` a node: one change, nothing else touched.
 fn note_edits(note: AppendNoteV1, at_ms: u64) -> Vec<kernel::graph::CapturedDelta> {
     let id = uuid::Uuid::new_v4().to_string();
     let facet = NoteFacet {
@@ -161,14 +139,10 @@ impl MereEndpoint {
         }
     }
 
-    /// Whether this mere's writes need a journaled domain candidate, which a
-    /// note is not.
     fn domain_bound(&self) -> bool {
         self.shared.domain_bound()
     }
 
-    /// The graph's epoch, and the notes revision: the graph's revision moved
-    /// once more for each search this connection set.
     pub(super) fn notes_position(&self, graph: (SceneEpoch, Revision)) -> (SceneEpoch, Revision) {
         (
             graph.0,
@@ -176,7 +150,6 @@ impl MereEndpoint {
         )
     }
 
-    /// The notes card first, carrying the actions, then each note listed.
     fn notes_cards(&self) -> Result<(Vec<SessionsCard>, (SceneEpoch, Revision)), String> {
         let host = Arc::clone(&self.host);
         let (notes, read_only, graph) = run(async move {
@@ -279,7 +252,6 @@ impl MereEndpoint {
                 host.graph_session().manifest().codicil_read_only,
             )
         });
-        // By intent at any revision of the session, but not across an epoch.
         if intent.observed_epoch != graph.0 {
             let (current_epoch, current_revision) = self.notes_position(graph);
             return Ok(IntentResult::stale(current_epoch, current_revision));
@@ -339,7 +311,6 @@ impl MereEndpoint {
                         (host.projection_epoch(), host.projection_revision()),
                     )
                 });
-                // An application is not rung for its own change.
                 self.seen_graph = graph;
                 self.seen_notes = self.notes_position(graph);
                 match written {

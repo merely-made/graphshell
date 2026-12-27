@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! A binary envelope for takes and operation payloads. The installed custodian
-//! authenticates bounded frames. Both the original and optional vault layers
-//! keep ciphertext as bytes, including for multi-megabyte audio.
-
 use eidetic::{Hash, SealedBlobRef};
 use p2panda_core::cbor::{decode_cbor_strict, encode_cbor};
 use pandect::SharedSealer;
@@ -16,7 +9,6 @@ const FRAME: usize = 256 * 1024;
 #[derive(Clone)]
 pub(crate) struct WireCustody(pub SharedSealer);
 
-/// A part cannot be moved between keys, records, positions, or record lengths.
 fn binding(scope: &str, id: &[u8], total: u64, offset: u64) -> Vec<u8> {
     [
         FORMAT,
@@ -33,7 +25,6 @@ impl WireCustody {
         let id = Uuid::new_v4();
         let total = bytes.len() as u64;
         let mut out = [FORMAT, id.as_bytes(), &total.to_be_bytes()].concat();
-        // Even an empty body carries one authenticated frame.
         let mut offset = 0usize;
         loop {
             let end = offset.saturating_add(FRAME).min(bytes.len());
@@ -59,7 +50,6 @@ impl WireCustody {
             .ok_or("unknown domain custody format")?;
         let id = take(&mut rest, 16)?;
         let total = u64::from_be_bytes(take(&mut rest, 8)?.try_into().unwrap());
-        // Never reserve a buffer from an unauthenticated length.
         let mut out = Vec::new();
         loop {
             let (hash, marker): (Hash, SealedBlobRef) =

@@ -1,9 +1,3 @@
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-# Run from an elevated PowerShell. Installs the inbox server for one LAN peer.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$PeerAddress,
@@ -47,8 +41,6 @@ if ($capability.State -ne 'Installed') {
     $result = Add-WindowsCapability -Online -Name 'OpenSSH.Server~~~~0.0.1.0'
     if ($result.RestartNeeded) { throw 'OpenSSH installation requires a Windows restart; rerun afterward.' }
 }
-# Windows creates this rule during capability installation. Limit that rule
-# before starting the new service, including when Wi-Fi is classified Public.
 $defaultRule = Get-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -ErrorAction SilentlyContinue
 if ($defaultRule) {
     $defaultRule | Set-NetFirewallRule -Enabled False
@@ -83,13 +75,8 @@ Match Group administrators
 "@
 [IO.File]::WriteAllText($config, $text.Replace("`r`n", "`n") + "`n", [Text.UTF8Encoding]::new($false))
 $sshd = Join-Path $env:WINDIR 'System32\OpenSSH\sshd.exe'
-# A fresh inbox installation has no host keys until the service's first run.
-# Generate missing keys before validating; -A leaves existing host keys intact.
 & (Join-Path $env:WINDIR 'System32\OpenSSH\ssh-keygen.exe') -A
 if ($LASTEXITCODE -ne 0) { throw 'Could not initialize SSH host keys.' }
-# Keys generated in an administrator's session otherwise retain that user's
-# ownership. The LocalSystem service requires SYSTEM/Administrators ownership
-# and exclusive access, even when an elevated sshd -t accepts those keys.
 Get-ChildItem (Split-Path -Parent $config) -Filter 'ssh_host_*_key' | ForEach-Object {
     $hostAcl = [Security.AccessControl.FileSecurity]::new()
     $hostAcl.SetOwner([Security.Principal.SecurityIdentifier]::new('S-1-5-18'))

@@ -1,21 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! An admitted native stream as wire items in and wire items out.
-//!
-//! The item-driven sessions in this crate and above it ([`crate::SessionDriver`],
-//! `mere_overmap::route_session::MereRouteSession`) take the items that arrive
-//! and give the items to send, and own no I/O. A browser feeds them from its
-//! data channel. This is the native side of the same bargain (transport
-//! agnosticism note, ruling T3): an admitted Tokio stream, read and written
-//! as [`chirograph::wire`]'s CBOR Sequence, and a loop that runs an
-//! [`ItemDriven`] session over it until the session settles.
-//!
-//! Behind the `pump` feature, so the default client keeps no runtime.
-
 use crate::driver::ItemDriven;
 use chirograph::wire::ItemAssembler;
 use chirograph::{
@@ -24,14 +6,10 @@ use chirograph::{
 };
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadHalf, WriteHalf};
 
-/// Why a pump stopped.
 #[derive(Debug)]
 pub enum PumpError {
-    /// The stream failed.
     Io(std::io::Error),
-    /// The stream ended while the session still waited for an item.
     Closed,
-    /// The session, or the endpoint's answer to opening it, refused to go on.
     Session(String),
 }
 
@@ -53,13 +31,6 @@ impl From<std::io::Error> for PumpError {
     }
 }
 
-/// The next item from an async stream; `Ok(None)` at a clean end. Cancel
-/// safe, as `read` is: an abandoned read leaves what was buffered in place.
-///
-/// # Errors
-///
-/// A failed read, or `InvalidData` for a malformed head or a stream that
-/// ends inside an item.
 pub async fn read_item<R: AsyncRead + Unpin>(
     reader: &mut R,
     items: &mut ItemAssembler,
@@ -78,7 +49,6 @@ pub async fn read_item<R: AsyncRead + Unpin>(
     }
 }
 
-/// An admitted stream, split into an item reader and an item writer.
 pub struct ItemPump<S> {
     reader: ReadHalf<S>,
     items: ItemAssembler,
@@ -86,7 +56,6 @@ pub struct ItemPump<S> {
 }
 
 impl<S: AsyncRead + AsyncWrite> ItemPump<S> {
-    /// Pump items over `stream`, which admission has already cleared.
     pub fn new(stream: S) -> Self {
         let (reader, writer) = tokio::io::split(stream);
         Self {
@@ -96,22 +65,16 @@ impl<S: AsyncRead + AsyncWrite> ItemPump<S> {
         }
     }
 
-    /// Send one item and flush it.
     pub async fn send(&mut self, item: &[u8]) -> Result<(), PumpError> {
         self.writer.write_all(item).await?;
         self.writer.flush().await?;
         Ok(())
     }
 
-    /// The next item; `None` when the stream ends between items. Cancel safe:
-    /// a read a timeout abandons loses nothing already buffered.
     pub async fn recv(&mut self) -> Result<Option<Vec<u8>>, PumpError> {
         Ok(read_item(&mut self.reader, &mut self.items).await?)
     }
 
-    /// Open the session the stream carries and return what the endpoint
-    /// described. The request id is 0, below any a [`crate::SessionDriver`]
-    /// numbers its own requests from.
     pub async fn open(
         &mut self,
         capabilities: CapabilityProfile,
@@ -134,7 +97,6 @@ impl<S: AsyncRead + AsyncWrite> ItemPump<S> {
                 PumpError::Session(format!("the endpoint sent an unreadable item: {error}"))
             })?;
             match output {
-                // A bell before the session is open has nothing to ring.
                 CarrierOutput::Notice(_) => continue,
                 CarrierOutput::Response(response) if response.id == 0 => {
                     return match response.body {
@@ -155,9 +117,6 @@ impl<S: AsyncRead + AsyncWrite> ItemPump<S> {
         }
     }
 
-    /// Run `session` over the stream until `settled` says it is: send what it
-    /// has, and while it is not settled, hand it the next item. Returns once
-    /// it is settled with nothing left to send.
     pub async fn drive<L, F>(&mut self, session: &mut L, settled: F) -> Result<(), PumpError>
     where
         L: ItemDriven,
@@ -177,7 +136,6 @@ impl<S: AsyncRead + AsyncWrite> ItemPump<S> {
         }
     }
 
-    /// Close the writing half, so the endpoint sees the end of the stream.
     pub async fn shutdown(mut self) -> Result<(), PumpError> {
         self.writer.shutdown().await?;
         Ok(())
@@ -189,8 +147,6 @@ mod tests {
     use super::*;
     use chirograph::{CarrierResponse, EndpointDescriptor, SessionStatus};
 
-    /// A session that sends `count` requests one at a time and settles once
-    /// each has an answer.
     struct Counting {
         sent: u64,
         answered: u64,
@@ -247,7 +203,6 @@ mod tests {
                 body: Ok(body),
             }))
             .unwrap();
-            // Written in two pieces: the reader reassembles the item.
             let (head, tail) = output.split_at(output.len() / 2);
             pump.send(head).await.unwrap();
             pump.send(tail).await.unwrap();

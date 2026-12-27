@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Open a persona's sealed reservoir catalog under exclusive ownership. A
-//! catalog still in plaintext, or one a sealing upgrade left part-way, is
-//! refused by name and left as it is (long-runs D88, C-G4); mere data with no
-//! catalog at all needs recovery.
-
 use std::fs::{self, OpenOptions};
 use std::path::Path;
 
@@ -21,18 +10,14 @@ use serde::Deserialize;
 
 use crate::reservoir_custody::{Protected, ReservoirCustody};
 
-/// The slot the sealing upgrade kept its phase in while it ran.
 const UPGRADE_STATE: &str = "mere/reservoir/sealing-upgrade/v1";
-/// A catalog stored in plaintext, before the index was sealed.
 pub const PLAINTEXT_CATALOG: &str = "a plaintext catalog, before sealing";
-/// A store a sealing upgrade began and did not finish.
 pub const UPGRADE_PART_WAY: &str = "a sealing upgrade left part-way";
 
 fn message(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-/// Whether `dir` holds any mere directory.
 fn holds_meres(dir: &Path) -> Result<bool, String> {
     match fs::read_dir(dir) {
         Ok(mut entries) => Ok(entries.next().is_some()),
@@ -41,8 +26,6 @@ fn holds_meres(dir: &Path) -> Result<bool, String> {
     }
 }
 
-/// Hold the owner lock while the index file is checked. After open, the
-/// returned backend itself holds the ordinary exclusive reservoir lock.
 pub(super) async fn open(
     root: &Path,
     keys: &ReservoirCustody,
@@ -83,7 +66,6 @@ pub(super) async fn open(
         }
         return Ok(seal.protect(raw));
     };
-    // Sealed envelopes and corrupt bytes go on to the authenticated open.
     #[derive(Deserialize)]
     struct Header {
         schema: String,

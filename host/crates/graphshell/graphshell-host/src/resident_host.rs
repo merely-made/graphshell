@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Per-graph resident settings and the union of what every open pane needs
-//! resident. The complete writer stays authoritative (resident host plan,
-//! Task 4): nothing here is truth, only what to present.
 use incipit_session::addressable_graph::{
     GraphAddress, ResidencyPolicy, ResidencyRoots, ResidentGraph,
 };
@@ -14,19 +5,15 @@ use pandect::ViewKey;
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
-/// How a host learns that a newer publication exists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "mode", rename_all = "snake_case")]
 pub enum ResidentRefreshMode {
-    /// Only an explicit refresh checks.
     Manual,
-    /// The host checks at most once per interval.
     HostDriven { minimum_check_ms: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ResidentSettingsError {
-    /// A zero interval would busy-poll.
     ZeroCheckInterval,
 }
 impl std::fmt::Display for ResidentSettingsError {
@@ -40,16 +27,11 @@ impl std::fmt::Display for ResidentSettingsError {
 }
 impl std::error::Error for ResidentSettingsError {}
 
-/// A graph's resident display settings. Full, manual refresh and no publication
-/// batching are the compatibility defaults.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ResidentSettings {
     pub policy: ResidencyPolicy,
-    /// The authored projection whose roster roots a Neighborhood walk.
     pub projection: Option<String>,
     pub refresh: ResidentRefreshMode,
-    /// Minimum time between resident publications; 0 publishes at every store
-    /// boundary.
     pub publication_batch_ms: u64,
 }
 impl Default for ResidentSettings {
@@ -63,9 +45,6 @@ impl Default for ResidentSettings {
     }
 }
 impl ResidentSettings {
-    /// Shape rules that need no host. Whether `projection` names an authored
-    /// projection of this graph is the host's check before it enables
-    /// Neighborhood.
     pub fn validate(&self) -> Result<(), ResidentSettingsError> {
         match self.refresh {
             ResidentRefreshMode::HostDriven { minimum_check_ms: 0 } => {
@@ -75,24 +54,17 @@ impl ResidentSettings {
         }
     }
 
-    /// The slot holding these settings, beside the P5 policy key under the same
-    /// root graph.
     pub fn slot_key(root_graph: Uuid) -> String {
         format!("graphs/{root_graph}/resident/v1/host-settings")
     }
 }
 
-/// What one pane needs resident beyond the host's pins.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PaneRoots {
-    /// The pane's authored projection roster. It is kept whole even for members
-    /// that are not loaded or not in the catalog.
     pub roster: BTreeSet<Uuid>,
-    /// The pane's transient focus. It never becomes a durable pin.
     pub focus: Option<GraphAddress>,
 }
 
-/// The union of every open pane's roots and the graph's explicit pins.
 #[derive(Default)]
 pub struct HostRoots {
     panes: BTreeMap<ViewKey, PaneRoots>,
@@ -107,8 +79,6 @@ impl HostRoots {
         }
     }
 
-    /// Releases only this pane's roots; what another pane or a pin still needs
-    /// stays in the union.
     pub fn close_pane(&mut self, pane: &ViewKey) {
         if self.panes.remove(pane).is_some() {
             self.bump();
@@ -126,9 +96,6 @@ impl HostRoots {
         self.panes.get(pane).map(|roots| &roots.roster)
     }
 
-    /// Roots for a Neighborhood walk. Every pane's roster is a walk root; pins
-    /// and each pane's focus are individually kept (zero hops), so neither
-    /// seeds a walk.
     pub fn union(&self) -> ResidencyRoots {
         let mut roots = ResidencyRoots {
             pinned: self.pins.clone(),
@@ -141,7 +108,6 @@ impl HostRoots {
         roots
     }
 
-    /// Moves whenever the union could have changed.
     pub fn revision(&self) -> u64 {
         self.revision
     }
@@ -151,9 +117,6 @@ impl HostRoots {
     }
 }
 
-/// What a host holds to present a partial graph: the settings, every open
-/// pane's roots and the installed reader. The complete writer stays the host's
-/// truth; nothing here is authority.
 pub(crate) struct ResidentView<B> {
     pub(crate) settings: ResidentSettings,
     pub(crate) roots: HostRoots,

@@ -1,21 +1,20 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
-/// The edits that revert `change`, given the graph just before it (`before`),
-/// just after it (`after`) and now (`live`), and the parts kept because they
-/// changed since.
 pub fn revert_change(
     change: &[CapturedDelta],
     before: &Graph,
     after: &Graph,
     live: &Graph,
 ) -> Revert {
-    let touched = Touched::of(change);
+    revert_touched(&Touched::of(change), before, after, live)
+}
+
+pub(in super::super) fn revert_touched(
+    touched: &Touched,
+    before: &Graph,
+    after: &Graph,
+    live: &Graph,
+) -> Revert {
     let mut out = Revert::default();
     let mut resource_coming = BTreeSet::new();
     let mut resource_removals = BTreeSet::new();
@@ -49,7 +48,6 @@ pub fn revert_change(
         }
     }
     let mut pairs = touched.edges.clone();
-    // A node made or removed takes its relations with it.
     for id in &touched.nodes {
         pairs.extend(incident_pairs(before, *id));
         pairs.extend(incident_pairs(after, *id));
@@ -64,7 +62,6 @@ pub fn revert_change(
             node_state(after, *id),
             node_state(live, *id),
         ) {
-            // Made by the change: it goes, unless changed or linked since.
             (None, Some(became), Some(now)) => {
                 let unlinked_since = incident_pairs(live, *id).into_iter().all(|(from, to)| {
                     edges_between(live, from, to) == edges_between(after, from, to)
@@ -81,14 +78,12 @@ pub fn revert_change(
                     out.keep(Part::Node(*id));
                 }
             },
-            // Removed by the change: it comes back, unless made again since.
             (Some(was), None, None) => {
                 coming.insert(*id);
                 out.recreate(*id, &was);
             },
             (Some(_), None, Some(_)) => out.keep(Part::Node(*id)),
             (Some(was), Some(became), Some(now)) => out.node_parts(*id, &was, &became, &now, false),
-            // Removed by someone since the change.
             (Some(was), Some(became), None) => {
                 if was != became {
                     out.keep(Part::Node(*id));

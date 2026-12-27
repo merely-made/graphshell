@@ -1,17 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Minting nodes onto the canvas — visit, ingest, open-as-new, add-at-cursor,
-//! add-field-at — plus member selection, tagging, and identity recovery.
-
 use super::*;
 
 #[test]
 fn visit_adds_a_linked_node_and_selects_it() {
-    let mut canvas = Canvas::new(); // empty session
+    let mut canvas = Canvas::new();
     let a = canvas.visit("mere://welcome");
     assert_eq!(
         canvas.graph.nodes().count(),
@@ -73,10 +64,7 @@ fn ingest_graph_merges_nodes_and_grows_the_sim() {
         before + 2,
         "the layout grew a node per ingested node"
     );
-    // The origin-minted nodes are seeded apart, so the settle runs clean (no
-    // coincident-point blow-up / NaN).
     let _ = canvas.frame(800, 600);
-    // A closure that reports no change is a no-op.
     assert!(
         !canvas.ingest_graph(|_| false),
         "no-op mutation reports no change"
@@ -92,8 +80,6 @@ fn open_as_new_node_mints_distinct_node_with_navigated_from_edge() {
     let before_edges = canvas.graph().resource_relations().count();
     let origin_resource = canvas.graph().shown_resource_id(a).unwrap();
 
-    // Opening the *same* URL as a new node mints a distinct surface (no dedup)
-    // plus a navigated-from edge from the origin.
     let new_id = canvas.open_member_as_new_node(Some(a_id), "https://example.com");
     assert_ne!(
         new_id, a_id,
@@ -114,7 +100,6 @@ fn open_as_new_node_mints_distinct_node_with_navigated_from_edge() {
         Some(new_id),
         "the new node is focused"
     );
-    // The new node opens on its URL — its own within-node history is seeded.
     let (new_key, _) = canvas.graph().get_node_by_id(new_id).unwrap();
     assert_eq!(
         canvas.graph().shown_resource_id(new_key),
@@ -148,7 +133,6 @@ fn open_as_new_node_mints_distinct_node_with_navigated_from_edge() {
         "the minted node carries its opening page as its first visit",
     );
 
-    // No origin → an unlinked node (a subgraph candidate), no extra edge.
     let edges_now = canvas.graph().resource_relations().count();
     let orphan = canvas.open_member_as_new_node(None, "https://orphan.example");
     assert_ne!(orphan, new_id);
@@ -184,8 +168,6 @@ fn add_node_at_mints_an_unlinked_node_at_the_cursor_world_point() {
         "the new node is selected"
     );
 
-    // world = ((300-100)/2, (150-50)/2) = (100, 50); the seed is set before any
-    // settle runs (settle is consumed by frame(), not called here).
     let (key, _) = canvas.graph().get_node_by_id(id).unwrap();
     let pos = canvas
         .view
@@ -217,7 +199,6 @@ fn add_field_at_places_a_region_field_at_the_cursor_world_point() {
         "a field was placed"
     );
 
-    // world = ((300-100)/2, (150-50)/2) = (100, 50); a square Region centered there.
     let field = canvas
         .graph()
         .field(FieldId::from_uuid(id))
@@ -243,9 +224,6 @@ fn add_field_at_places_a_region_field_at_the_cursor_world_point() {
         "centered at world y, got {min_y}..{max_y}"
     );
 
-    // The no-placebo default coupling: it couples the placed field and gathers nodes
-    // toward the disk peak (`RepelFromMax` = force up the gradient). Gyre's own tests
-    // verify the force *behavior*; this verifies the field places the coupling.
     assert_eq!(
         canvas.graph().couplings().count(),
         before_couplings + 1,
@@ -270,7 +248,6 @@ fn toggle_select_member_builds_a_multi_selection() {
     let b = canvas.visit("https://b.test");
     let b_id = canvas.graph().get_node(b).unwrap().id;
 
-    // Replace to a single selection, then additively toggle the second in.
     assert!(canvas.select_by_url("https://a.test"));
     assert_eq!(canvas.selected_members().len(), 1);
     assert!(
@@ -289,7 +266,6 @@ fn toggle_select_member_builds_a_multi_selection() {
         "the two-node selection can be related",
     );
 
-    // Toggling the same member again removes it; an unknown member is a no-op.
     assert!(canvas.toggle_select_member(b_id));
     assert_eq!(
         canvas.selected_members().len(),
@@ -310,14 +286,12 @@ fn toggle_select_member_builds_a_multi_selection() {
 #[test]
 fn assert_selected_relation_links_exactly_two_selected_nodes() {
     let mut canvas = Canvas::new();
-    // Two unlinked nodes (origin-less mints carry no edge).
     let a = canvas.open_member_as_new_node(None, "https://a.test");
     let b = canvas.open_member_as_new_node(None, "https://b.test");
     let edges_before = canvas.graph().relations().count();
     let ak = canvas.graph().get_node_by_id(a).unwrap().0;
     let bk = canvas.graph().get_node_by_id(b).unwrap().0;
 
-    // A single-node selection is not a clean pair → no edge.
     canvas.selected.clear();
     canvas.selected.insert(ak);
     assert!(!canvas.assert_selected_relation(mere::profile::core::iri(
@@ -325,7 +299,6 @@ fn assert_selected_relation_links_exactly_two_selected_nodes() {
     )));
     assert_eq!(canvas.graph().relations().count(), edges_before);
 
-    // Both selected → one user-grouped semantic edge.
     canvas.selected.insert(bk);
     assert!(canvas.assert_selected_relation(mere::profile::core::iri(
         mere::profile::core::ids::REL_USER_GROUPED
@@ -336,8 +309,6 @@ fn assert_selected_relation_links_exactly_two_selected_nodes() {
         "exactly one edge is created between the pair",
     );
 
-    // Idempotent: re-asserting the same sub-kind succeeds but does not multiply
-    // (the relation is already present, so the edge count is unchanged).
     assert!(canvas.assert_selected_relation(mere::profile::core::iri(
         mere::profile::core::ids::REL_USER_GROUPED
     )));
@@ -354,7 +325,6 @@ fn tag_selected_inserts_the_trimmed_tag_on_every_selected_node() {
     canvas.selected.clear();
     canvas.selected.insert(ak);
     canvas.selected.insert(bk);
-    // Both selected nodes gain the (trimmed) tag; re-tagging adds nothing new.
     assert_eq!(
         canvas.tag_selected("  reading  "),
         2,
@@ -381,7 +351,6 @@ fn tag_selected_inserts_the_trimmed_tag_on_every_selected_node() {
     );
     assert!(canvas.graph().node_tags(ak).unwrap().is_empty());
     assert!(canvas.graph().node_tags(bk).unwrap().is_empty());
-    // An all-whitespace tag is a no-op.
     assert_eq!(canvas.tag_selected("   "), 0, "blank tag is ignored");
 }
 
@@ -454,7 +423,6 @@ fn member_tagging_shares_content_between_duplicate_urls() {
 #[test]
 fn recover_node_restores_the_original_identity() {
     let mut canvas = Canvas::new();
-    // A real node lives, dies, and its bin record carries its identity.
     let original = canvas.open_member_as_new_node(None, "https://recovered.test");
     let original_key = canvas.graph().get_node_by_id(original).unwrap().0;
     let original_resource = canvas.graph().shown_resource_id(original_key).unwrap();
@@ -491,8 +459,6 @@ fn recover_node_restores_the_original_identity() {
         "both tags restored"
     );
 
-    // Idempotent: recovering an already-recovered id selects it instead of
-    // minting a twin under the same identity.
     let again = canvas.recover_node(original, "https://recovered.test", None, &[]);
     assert_eq!(again, original);
     assert_eq!(
@@ -501,8 +467,6 @@ fn recover_node_restores_the_original_identity() {
         "no twin node under one identity"
     );
 
-    // A record with no stored title still re-mints (its title is left to the
-    // mint default / a later fetch, not forced empty).
     let id2 = canvas.recover_node(uuid::Uuid::new_v4(), "https://untitled.test", None, &[]);
     assert!(
         canvas.graph().get_node_by_id(id2).is_some(),

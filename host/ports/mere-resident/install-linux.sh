@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Copyright 2026 Mark Alan Boykin
-# SPDX-License-Identifier: MPL-2.0
-# Install prebuilt binaries; compilation and passphrases stay out of this script.
 set -euo pipefail
 if [[ $# -lt 2 || $# -gt 4 ]]; then
     echo 'usage: install-linux.sh DJINN_BINARY VAULT_CLIENT_BINARY [MEMORY_MAX [CPU_QUOTA]]' >&2
@@ -28,11 +25,9 @@ if systemctl --user is-active --quiet djinn.service; then
     echo 'Djinn is active. Stop it deliberately before replacing its binaries.' >&2; exit 2
 fi
 runtime=${XDG_RUNTIME_DIR:?Run from the desktop user session}
-if [[ -e $runtime/graphshell-app.sock || -e $runtime/djinn/agent.sock ]]; then
+if [[ -e $runtime/graphshell-app.sock ]]; then
     [[ -e $unit ]] || { echo 'A resident socket already exists with no owned unit.' >&2; exit 2; }
-    # The resident currently leaves its app socket pathname after shutdown.
-    # Remove only a same-user socket from this installed unit, with no listener.
-    python3 - "$runtime/graphshell-app.sock" "$runtime/djinn/agent.sock" <<'PY'
+    python3 - "$runtime/graphshell-app.sock" <<'PY'
 import errno, os, socket, stat, sys
 for path in sys.argv[1:]:
     try:
@@ -61,12 +56,14 @@ for name in djinn personae-vault; do
         echo "Preserve the existing command owned elsewhere: $link" >&2; exit 2
     fi
 done
-# systemd ExecStart is not shell syntax. Refuse characters requiring escaping.
 [[ $install_root =~ ^/[a-zA-Z0-9_./-]+$ ]] || {
     echo 'The install root contains characters requiring systemd escaping.' >&2; exit 2;
 }
 mkdir -p "$install_root" "$unit_dir" "$HOME/.local/bin"
 install -m 755 "$source_djinn" "$install_root/djinn"
+if [[ -x ${source_djinn%/*}/mere-panel ]]; then
+    install -m 755 "${source_djinn%/*}/mere-panel" "$install_root/mere-panel"
+fi
 install -m 755 "$source_client" "$install_root/personae-vault"
 ln -sfn "$install_root/djinn" "$HOME/.local/bin/djinn"
 ln -sfn "$install_root/personae-vault" "$HOME/.local/bin/personae-vault"
@@ -78,7 +75,7 @@ After=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=$install_root/djinn --installed --agent-endpoint %t/djinn/agent.sock --browser-endpoint %t/djinn/browser.sock
+ExecStart=$install_root/djinn --installed --browser-endpoint %t/djinn/browser.sock
 RuntimeDirectory=djinn
 RuntimeDirectoryMode=0700
 Restart=on-failure
@@ -99,5 +96,4 @@ systemctl --user daemon-reload
 systemctl --user enable djinn.service
 echo "Installed $unit. Start with: systemctl --user start --no-block djinn.service"
 echo 'Djinn asks for the vault passphrase in its native dialog. It stores no passphrase here.'
-echo "Dedicated SSH agent: $runtime/djinn/agent.sock"
 echo 'Existing ssh-agent services and session environment are preserved.'

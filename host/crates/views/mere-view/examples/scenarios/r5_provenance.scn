@@ -1,0 +1,8 @@
+log requirement 5: relations keep their provenance and stay apart
+settle 2
+assert snap relation_cells == 14
+capture r5_centre
+resize 280 700
+settle 3
+assert snap relation_cells == 14
+capture r5_side

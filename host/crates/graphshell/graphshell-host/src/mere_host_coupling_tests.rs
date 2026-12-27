@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use incipit_session::IncipitSessions;
 use crate::MereSessions;
 use super::*;
@@ -19,9 +13,6 @@ use std::sync::{
 };
 use uuid::Uuid;
 
-/// The reference app's field-inspection opener, over the host alone: reopen
-/// the store's latest session, or seed the field-inspection fixture into an
-/// empty store.
 struct Opened<B> {
     host: MereHost<B>,
 }
@@ -122,11 +113,7 @@ fn exact_strength_save_and_history_reopen_preserve_siblings_and_other_edits() {
         assert_eq!(coupling(&app, 201).strength, 0.125);
         assert_eq!(coupling(&app, 202), sibling);
         assert_eq!(coupling(&app, 203), other);
-        // An unrelated source edit uses the ordinary channel and must survive
-        // the coupling's saved undo, not become a whole-graph rollback.
         let member = app.host.graph().nodes().next().unwrap().1.id;
-        // The app's `edit_node` with no tags (engine split D93): one product
-        // edit that retitles the node and clears its tags.
         let key = app.host.graph().get_node_key_by_id(member).unwrap();
         let tags = app.host.graph().node_content_tags(key).unwrap();
         app.host

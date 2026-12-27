@@ -1,0 +1,190 @@
+use cambium::{AnyView, GenetCtx, GenetElement, button, el, text};
+use cambium_genet_winit_host::{HostHooks, ScrollAlign};
+use cambium_rootstock::meristem_bounds::RootView;
+use dramatis_surface::Custody;
+
+use crate::pane::{Pane, PaneCard};
+
+pub type Child<S> = Box<dyn AnyView<S, (), GenetCtx, GenetElement>>;
+pub type Access<S, C> = fn(&mut S) -> &mut Pane<C>;
+
+fn line<S: 'static>(s: impl Into<String>) -> Child<S> {
+    Box::new(el("p", text(s.into())))
+}
+
+fn disabled<S: 'static>(label: &str) -> Child<S> {
+    Box::new(
+        el("button", text(label.to_string()))
+            .attr("disabled", "true")
+            .attr("aria-disabled", "true")
+            .attr("tabindex", "-1"),
+    )
+}
+
+fn control<S: 'static, C: Custody + 'static>(
+    card: &PaneCard,
+    intent: &str,
+    label: &str,
+    explanation: &str,
+    busy: bool,
+    access: Access<S, C>,
+) -> Child<S> {
+    if busy {
+        return disabled(label);
+    }
+    let (instance, intent) = (card.instance, intent.to_string());
+    Box::new(
+        button(label.to_string(), move |state: &mut S, _| {
+            access(state).activate(instance, &intent);
+        })
+        .attr("title", explanation.to_string())
+        .attr("data-dramatis-action", intent_attr(card, label)),
+    )
+}
+
+fn intent_attr(card: &PaneCard, label: &str) -> String {
+    card.actions
+        .iter()
+        .find(|a| a.label == label)
+        .map(|a| a.intent.0.clone())
+        .unwrap_or_default()
+}
+
+fn form<S: 'static, C: Custody + 'static>(
+    pane: &Pane<C>,
+    access: Access<S, C>,
+) -> Option<Child<S>> {
+    let draft = pane.form.draft.as_ref()?;
+    let semantics = draft.semantics();
+    let mut children: Vec<Child<S>> = Vec::new();
+    for field in semantics.fields {
+        let name = field.name;
+        let choices: Vec<Child<S>> = field
+            .choices
+            .into_iter()
+            .map(|choice| {
+                let (name, value) = (name.clone(), choice.value);
+                Box::new(
+                    button(choice.label, move |state: &mut S, _| {
+                        access(state).choose(&name, &value);
+                    })
+                    .attr("aria-pressed", choice.selected.to_string()),
+                ) as Child<S>
+            })
+            .collect();
+        children.push(Box::new(el(
+            "fieldset",
+            (el("legend", field.label), choices),
+        )));
+    }
+    children.push(Box::new(
+        button(semantics.submit_label, move |state: &mut S, _| {
+            access(state).submit();
+        })
+        .attr("data-dramatis-submit", "true"),
+    ));
+    children.push(Box::new(button("Cancel", move |state: &mut S, _| {
+        access(state).close_form();
+    })));
+    children.push(Box::new(
+        el("p", pane.form.status.clone())
+            .attr("role", "status")
+            .attr("class", "dramatis-form-status"),
+    ));
+    Some(Box::new(
+        el("div", children)
+            .attr("role", "group")
+            .attr("aria-label", semantics.label),
+    ))
+}
+
+fn card_view<S: 'static, C: Custody + 'static>(
+    pane: &Pane<C>,
+    card: &PaneCard,
+    access: Access<S, C>,
+) -> Child<S> {
+    let busy = pane.busy();
+    let status = card.card.badges.iter().any(|b| b == "status");
+    let mut contents: Vec<Child<S>> = vec![Box::new(el("h3", text(card.card.title.clone())))];
+    for value in &card.card.values {
+        if status && value.label == "Notice" {
+            contents.push(Box::new(
+                el("p", text(value.value.clone()))
+                    .attr("role", "status")
+                    .attr("class", "dramatis-status"),
+            ));
+        } else {
+            contents.push(line(format!("{}: {}", value.label, value.value)));
+        }
+    }
+    let badges: Vec<&str> = card
+        .card
+        .badges
+        .iter()
+        .map(String::as_str)
+        .filter(|b| *b != "status" && *b != "busy")
+        .collect();
+    if !badges.is_empty() {
+        contents.push(line(badges.join(" · ")));
+    }
+    for action in &card.actions {
+        contents.push(control(
+            card,
+            &action.intent.0,
+            &action.label,
+            &action.explanation,
+            busy,
+            access,
+        ));
+    }
+    if pane.form_card == Some(card.instance) {
+        if let Some(open) = form(pane, access) {
+            contents.push(open);
+        }
+    }
+    Box::new(el("section", contents).attr("class", "card"))
+}
+
+pub fn view<S: 'static, C: Custody + 'static>(pane: &Pane<C>, access: Access<S, C>) -> Child<S> {
+    let mut body: Vec<Child<S>> = vec![
+        Box::new(el("h2", text("Dramatis")).attr("class", "dramatis-heading")),
+        line("Your personae"),
+    ];
+    for card in pane.cards() {
+        body.push(card_view(pane, card, access));
+    }
+    if !pane.message.is_empty() {
+        body.push(Box::new(
+            el("p", text(pane.message.clone()))
+                .attr("role", "alert")
+                .attr("class", "dramatis-refusal"),
+        ));
+    }
+    Box::new(
+        el("section", el("div", body).attr("class", "contents"))
+            .attr("class", "dramatis-pane")
+            .attr("role", "region")
+            .attr("aria-label", "Dramatis"),
+    )
+}
+
+pub fn follow_focus_hooks<State: 'static, Logic, V>() -> HostHooks<State, Logic, V>
+where
+    Logic: FnMut(&State) -> V + 'static,
+    V: RootView<State>,
+{
+    let mut hooks: HostHooks<State, Logic, V> = HostHooks::inert();
+    let mut followed = None;
+    hooks.after_dispatch = Box::new(move |ctx| {
+        let focus = ctx.runner.focus();
+        if focus != followed {
+            followed = focus;
+            if let Some(node) = focus {
+                ctx.scroll_into_view(node, ScrollAlign::Nearest);
+            }
+        }
+    });
+    hooks
+}
+
+pub const SHEET: &str = include_str!(concat!(env!("OUT_DIR"), "/dramatis_pane.css"));

@@ -1,12 +1,18 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Fetch tests.
-
 use super::*;
+
+pub(super) fn open_gate() -> HopGate<'static> {
+    HopGate {
+        network: Network::shared(),
+        admission: None,
+    }
+}
+
+pub(super) fn unplugged() -> Arc<Network> {
+    Network::chosen(netfetcher::wire::network::NetworkChoice {
+        offline: true,
+        ..Default::default()
+    })
+}
 
 #[test]
 fn page_request_ids_are_unique_and_cancellation_is_typed() {
@@ -301,8 +307,6 @@ mod read_effects {
     fn refused_titan_read_traces_redact_credentials_and_upload_parameters() {
         const CHILD: &str = "MERE_FETCH_TRACE_CAPTURE_CHILD";
         if std::env::var_os(CHILD).as_deref() != Some(std::ffi::OsStr::new("1")) {
-            // Tracing's callsite cache is process-wide. Isolate the scoped
-            // subscriber from other tests reading with no subscriber installed.
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",
@@ -353,7 +357,6 @@ mod read_effects {
         }
     }
 
-    /// One real Spartan exchange, recording the complete request before replying.
     async fn spartan_fixture(response: Vec<u8>) -> (String, tokio::task::JoinHandle<Vec<u8>>) {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -433,7 +436,7 @@ mod read_effects {
             );
             assert_eq!(fetch_page_crawler(&url).await, Err(message.into()));
             assert_eq!(
-                fetch_bytes(&url, &stores, ClientFetchPolicy::default(), None).await,
+                fetch_bytes(&url, "", &stores, ClientFetchPolicy::default(), None).await,
                 Err(message.into())
             );
             assert_uncontacted(&listener);
@@ -491,7 +494,7 @@ mod read_effects {
                 body: body.clone(),
             },
             ClientFetchPolicy::default(),
-            None,
+            open_gate(),
         )
         .await
         .unwrap();
@@ -574,7 +577,7 @@ mod read_effects {
                     identity: Some(identity),
                 },
                 ClientFetchPolicy::default(),
-                None,
+                open_gate(),
             )
             .await
             .unwrap();

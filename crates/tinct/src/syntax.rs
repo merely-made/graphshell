@@ -1,36 +1,14 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Perceptual syntax-highlight palette: a contrast-gated colour per highlight
-//! role, derived from the same [`Seeds`] the base [`Palette`] uses.
-//!
-//! A host's lexer (the `illume` text lexer, say) emits its own token kinds; the
-//! host maps each onto a [`SyntaxRole`] here, and the colour is derived. The role
-//! set is small and canonical on purpose, so any highlighter fits and the
-//! derivation stays coherent: accents are OKLCH hue-steps fanned off the brand
-//! primary at a shared chroma, each nudged in lightness until it clears WCAG
-//! contrast against the surface; muted roles ride the base palette's dim text;
-//! emphasis carries no own hue (the host applies weight / italic). Reseed the
-//! theme and the whole syntax palette rotates with the brand.
-
 use crate::oklch::Oklch;
 use crate::{ModeProfile, Palette, Seeds, Srgb, best_on, contrast, derive_palette_with};
 
-/// A canonical highlight role. A host maps its lexer's finer token kinds onto
-/// these, and [`derive_syntax_palette`] gives each a themed colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum SyntaxRole {
-    // Prose / document structure.
     Heading,
     Emphasis,
     Strong,
     Link,
     Quote,
     Verbatim,
-    // Code tokens.
     Keyword,
     Type,
     Function,
@@ -38,14 +16,12 @@ pub enum SyntaxRole {
     Number,
     Comment,
     Punctuation,
-    // Inline entities (any prose, the omnibar included).
     Url,
     Mention,
     Tag,
 }
 
 impl SyntaxRole {
-    /// Every role, in declaration order.
     pub const ALL: [SyntaxRole; 16] = [
         Self::Heading,
         Self::Emphasis,
@@ -65,7 +41,6 @@ impl SyntaxRole {
         Self::Tag,
     ];
 
-    /// The role's lowercase key, as token and stylesheet names use it.
     pub const fn name(self) -> &'static str {
         match self {
             Self::Heading => "heading",
@@ -88,8 +63,6 @@ impl SyntaxRole {
     }
 }
 
-/// A themed colour per [`SyntaxRole`], plus the surface it was gated against (so a
-/// host can re-check or blend). Look a role up with [`SyntaxPalette::role`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SyntaxPalette {
     pub surface: Srgb,
@@ -112,7 +85,6 @@ pub struct SyntaxPalette {
 }
 
 impl SyntaxPalette {
-    /// The colour for `role`.
     pub fn role(&self, role: SyntaxRole) -> Srgb {
         match role {
             SyntaxRole::Heading => self.heading,
@@ -135,16 +107,10 @@ impl SyntaxPalette {
     }
 }
 
-/// WCAG contrast floor a syntax colour must clear against the surface.
 const MIN_CONTRAST: f64 = 4.5;
-/// High-contrast syntax roles use WCAG's enhanced text contrast floor.
 const HC_MIN_CONTRAST: f64 = 7.0;
-/// Shared chroma for the fanned accents (readable saturation, not neon).
 const ACCENT_C: f64 = 0.13;
 
-/// Nudge `col`'s lightness toward the text end until it clears `minimum`
-/// against `surface` (or it hits the lightness rail), then return sRGB. Measures
-/// contrast on the post-gamut-clamp colour, so out-of-gamut accents still gate.
 fn gate(mut col: Oklch, surface: Srgb, dark: bool, minimum: f64) -> Srgb {
     for _ in 0..40 {
         if contrast(col.to_srgb(), surface) >= minimum {
@@ -162,9 +128,6 @@ fn gate(mut col: Oklch, surface: Srgb, dark: bool, minimum: f64) -> Srgb {
     col.to_srgb()
 }
 
-/// Retain the authored/gated colour whenever it already clears the floor.
-/// Extreme seed chroma can exhaust the lightness rail after gamut clipping;
-/// use the existing contrast-picked text helper, then a pure extreme if needed.
 fn gated_text(color: Srgb, surface: Srgb, dark: bool, minimum: f64) -> Srgb {
     if contrast(color, surface) >= minimum {
         return color;
@@ -184,22 +147,10 @@ fn gated_text(color: Srgb, surface: Srgb, dark: bool, minimum: f64) -> Srgb {
     }
 }
 
-/// Derive a contrast-gated [`SyntaxPalette`] from the seeds. Accents fan off the
-/// brand primary's hue at [`ACCENT_C`] and a per-mode base lightness, each gated
-/// against the derived surface; muted roles ride the base palette's dim text;
-/// emphasis / strong carry no own hue (the host applies weight).
 pub fn derive_syntax_palette(seeds: &Seeds) -> SyntaxPalette {
     derive(seeds, ModeProfile::from_seeds(seeds), false)
 }
 
-/// Derive syntax colours for the exact explicit base-palette profile.
-///
-/// Every role is gated against [`SyntaxPalette::surface`], which equals
-/// [`derive_palette_with`] for this profile. The contrast floor is 4.5:1 at
-/// normal contrast and 7:1 at high contrast, including muted roles and authored
-/// body/header overrides. `mode`, rather than `Seeds::dark`, chooses the scheme.
-/// [`derive_syntax_palette`] retains its original normal-contrast behaviour,
-/// including using authored body/header and derived dim colours unchanged.
 pub fn derive_syntax_palette_with(seeds: &Seeds, mode: ModeProfile) -> SyntaxPalette {
     derive(seeds, mode, true)
 }
@@ -227,8 +178,6 @@ fn derive(seeds: &Seeds, mode: ModeProfile, enforce_floor: bool) -> SyntaxPalett
         text(color)
     };
 
-    // An accent `offset` degrees off the primary hue: shared chroma + base
-    // lightness, gated for contrast against the surface.
     let accent = |offset: f64| -> Srgb {
         let col = Oklch {
             l: base_l,
@@ -241,8 +190,6 @@ fn derive(seeds: &Seeds, mode: ModeProfile, enforce_floor: bool) -> SyntaxPalett
 
     SyntaxPalette {
         surface,
-        // Structure: heading is the brand primary, prominent; emphasis / strong
-        // ride the text tiers (weight + italic carry them); quote is dimmed.
         heading: accent_gate(
             Oklch::from_srgb(seeds.primary)
                 .with_c(ACCENT_C * 1.2)
@@ -253,7 +200,6 @@ fn derive(seeds: &Seeds, mode: ModeProfile, enforce_floor: bool) -> SyntaxPalett
         link: accent(-40.0),
         quote: text(base.text_dim),
         verbatim: accent(180.0),
-        // Code accents, fanned around the wheel so kinds stay distinguishable.
         keyword: accent(0.0),
         function: accent(40.0),
         type_: accent(80.0),
@@ -261,8 +207,6 @@ fn derive(seeds: &Seeds, mode: ModeProfile, enforce_floor: bool) -> SyntaxPalett
         number: accent(210.0),
         comment: text(base.text_dim),
         punctuation: text(base.text_dim),
-        // Inline entities: links / urls share the navigational hue; mention + tag
-        // take their own.
         url: accent(-40.0),
         mention: accent(115.0),
         tag: accent(245.0),
@@ -336,7 +280,6 @@ mod tests {
 
     #[test]
     fn all_covers_every_role() {
-        // ALL and `role` agree, so a host can build a full lookup table.
         let pal = derive_syntax_palette(&seeds());
         for role in SyntaxRole::ALL {
             let _ = pal.role(role);
@@ -414,8 +357,6 @@ mod tests {
                         ..seeds()
                     };
                     let surface = derive_palette_with(&adversarial, mode).surface;
-                    // Explicit authored overrides are allowed by the base
-                    // palette. Syntax text must still remain legible.
                     adversarial.text_body = Some(surface);
                     adversarial.text_header = Some(surface);
                     let syntax = derive_syntax_palette_with(&adversarial, mode);
@@ -443,8 +384,6 @@ mod tests {
             let seeds = Seeds { dark, ..seeds() };
             let legacy = derive_syntax_palette(&seeds);
             let explicit = derive_syntax_palette_with(&seeds, ModeProfile::from_seeds(&seeds));
-            // Default normal palettes already clear the stronger API's floor,
-            // so the entire existing result is unchanged for those seeds.
             assert_eq!(legacy, explicit);
             let authored = Seeds {
                 text_body: Some(legacy.surface),

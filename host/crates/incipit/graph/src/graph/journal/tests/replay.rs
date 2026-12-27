@@ -1,14 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
-/// Replay reproduces the live graph exactly, clock-read visit stamps and
-/// minted statement ids included: the journal keeps what was read or
-/// minted (reservoir plan V2).
 #[test]
 fn replay_reproduces_visit_stamps_and_statement_ids() {
     let (journal, hook) = journal_capture_hook();
@@ -26,7 +17,6 @@ fn replay_reproduces_visit_stamps_and_statement_ids() {
         other => panic!("expected NodeAdded, got {other:?}"),
     };
     let a = key(&mut live, 1);
-    // Let the clock move, so a replay's own stamp would differ.
     std::thread::sleep(std::time::Duration::from_millis(2));
     let b = key(&mut live, 2);
     apply_graph_delta(
@@ -98,9 +88,6 @@ fn replay_reproduces_visit_stamps_and_statement_ids() {
     }
 }
 
-/// Replay records nothing: a scrub or a catch-up re-applies history, it
-/// does not make new history. The same run first proves both instruments
-/// see a live edit, so the silence after is the replay's.
 #[test]
 fn replay_records_nothing() {
     let (hooked, hook) = journal_capture_hook();
@@ -119,7 +106,6 @@ fn replay_records_nothing() {
             position: Point2D::new(0.0, 0.0),
         },
     );
-    // A live add records the surface, visit, resource and shown binding.
     assert_live_add_captures(
         &hooked
             .lock()
@@ -158,7 +144,6 @@ fn replay_records_nothing() {
         "replay reached the graph's recorder"
     );
 
-    // Both instruments are back once the replay ends.
     assert!(session.is_recording());
     apply_graph_delta(
         &mut session,

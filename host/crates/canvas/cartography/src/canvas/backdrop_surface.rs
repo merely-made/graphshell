@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Independently embeddable realization of Scenomise's disclosed-data scenes.
-//! No graph, application session, persistence, private GPU, clock, or source
-//! mutation is required. Hosts lend fonts, theme roles and a viewport.
-
 use super::{BoardFit, BoardRect, BoardText};
 use paint_list_api::{
     ColorF, CommonPlacement, DashPattern, DeviceIntSize, LayoutPoint, LayoutRect, PaintCmd,
@@ -20,8 +10,6 @@ use sceno_backdrops::{
 };
 use std::collections::BTreeSet;
 
-/// Applied appearance belongs to the embedding host. Defaults are the quiet
-/// study palette, not an activation of a Tabard theme.
 #[derive(Clone, Debug)]
 pub struct SurfaceTheme {
     pub ground: [f32; 4],
@@ -46,8 +34,6 @@ impl Default for SurfaceTheme {
     }
 }
 
-/// Presentation transform. Sequence rows can use the available height without
-/// shortening musical spans or changing the source's coordinates.
 struct SurfaceFit {
     scale_x: f32,
     scale_y: f32,
@@ -71,7 +57,6 @@ pub struct BackdropSurface {
     fill_template_height: bool,
     pub show_coverage: bool,
     pub show_links: bool,
-    /// Embedding owner opts into span affordances when it supplies editing.
     pub show_span_handles: bool,
 }
 
@@ -139,7 +124,6 @@ fn path(
         stroke,
     })
 }
-// Even-odd clipping of diagonal hatch lines against a supplied polygon.
 fn hatch(out: &mut Vec<PaintCmd>, polygon: &[LayoutPoint], color: [f32; 4]) {
     let min = polygon
         .iter()

@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Deterministic disconnect and resume acceptance fixture for G2.
-
 use chirograph::{
     BoundsRelationship, CachePolicy, EndpointDescriptor, IntentInvocation, IntentResult,
     PresentationBinding, PresentationCapability, PresentationChange, PresentationCodec,
@@ -32,7 +24,6 @@ pub enum ResumeFixtureError {
     NoSuchResource,
 }
 
-/// A source with a two-diff history and an epoch-preserving current snapshot.
 pub struct ResumeFixtureEndpoint {
     session: ProjectionSession,
     initial: ProjectionSnapshot,
@@ -197,9 +188,6 @@ impl Default for ResumeFixtureEndpoint {
     }
 }
 
-/// Required by `graphshell_endpoint::dispatch_common`: a carrier reports an
-/// endpoint's failure to a peer as text and never leaks the endpoint's own
-/// error type onto the wire.
 impl std::fmt::Display for ResumeFixtureError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -210,7 +198,6 @@ impl std::fmt::Display for ResumeFixtureError {
 }
 
 impl ResumeFixtureEndpoint {
-    /// The request that selects this fixture's projection.
     pub fn request(&self) -> ProjectionRequest {
         ProjectionRequest {
             version: ProtocolVersion::V1,
@@ -219,7 +206,6 @@ impl ResumeFixtureEndpoint {
         }
     }
 
-    /// The revision a resuming client should currently be able to reach.
     pub fn current_revision(&self) -> Revision {
         self.current.scene.revision
     }
@@ -240,9 +226,6 @@ impl ProjectionCatalog for ResumeFixtureEndpoint {
 impl PresentationSource for ResumeFixtureEndpoint {
     type Error = ResumeFixtureError;
 
-    /// This fixture's scenes carry presentation *bindings* but no resource
-    /// bytes; its point is scene diff and resume, not disclosure. Saying so is
-    /// better than returning empty bytes that would read as a real resource.
     fn resource(&mut self, _request: ResourceRequest) -> Result<ResourceResponse, Self::Error> {
         Err(ResumeFixtureError::NoSuchResource)
     }
@@ -251,12 +234,6 @@ impl PresentationSource for ResumeFixtureEndpoint {
 impl IntentSink for ResumeFixtureEndpoint {
     type Error = ResumeFixtureError;
 
-    /// Real adjudication against the scene, not a stub.
-    ///
-    /// An intent naming another session is refused; one raised against a
-    /// revision the endpoint has moved past is `Stale` with the current
-    /// position, which is what lets a client resynchronize rather than guess.
-    /// Only an intent on the current revision is accepted.
     fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, Self::Error> {
         if intent.session != self.session {
             return Err(ResumeFixtureError::WrongSession);
@@ -340,8 +317,6 @@ fn offer(label: &str, bytes: &[u8]) -> PresentationOffer {
     }
 }
 
-/// Disconnect after revision 2, replay revision 3, then compare against the
-/// endpoint's complete current snapshot.
 pub fn run_resume_canary() -> Result<ClientState, ResumeApplyError> {
     let mut endpoint = ResumeFixtureEndpoint::new();
     let session = ProjectionSession(SESSION.into());

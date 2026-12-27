@@ -1,27 +1,4 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Discloses a signed block-adapter pack through a Moot collection, as `capsule-library`
-//! discloses an applet, and writes what a host needs to show the review.
-//!
-//! `block_adapter_disclosure PACK.json COMPONENT.wasm SEED-FILE OUT-DIR`
-//!
-//! The author shares the pack into a Moot; the founder selects it into a collection; the
-//! contribution travels as a plain drop into a second, retaining member, which re-verifies
-//! the pack against its contributor and its blobs and writes `OUT-DIR/moot-disclosure.json`
-//! plus `packs/<revision>.json` and `components/<revision>.wasm`. A host (the web page through
-//! `build_block_adapters.mjs --moot`, the native shell through `--moot-disclosure`) lists each
-//! entry as a disclosed capsule, and `CapsuleMount::review` then verifies it once more.
-//!
-//! The seed file holds the 32-byte author seed as 64 hex digits and must be the key that
-//! signed the pack. The real author key is the author's; this proof is for a throwaway seed.
-//! One process, no network: the transport and hosting steps of `capsule-library` are not
-//! repeated here.
-use eidetic::pack::{PACK_SCHEMA, PackManifest, PackPartRole, PackVerdict, verify_pack};
-use eidetic::schema::TrustEnvelope;
+use eidetic::pack::{SIGNED_PACK_FORMAT, SignedPack, WASM_COMPONENT};
 use gemot::moot::constitution::{CapabilityGrant, ConstitutionRules};
 use gemot::moot::records::{
     CollectionChange, CollectionId, CollectionRef, ContributionRef, collection_cap, fauna_cap,
@@ -33,7 +10,7 @@ use gemot::moot::{
 use mien::Policy;
 use personae::{IdentityProvider, InMemoryProvider};
 use proofs::BlobRef;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use servitor::cap_path;
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -47,12 +24,6 @@ type AnyError = Box<dyn Error + Send + Sync>;
 const MOOT: [u8; 32] = [0x81; 32];
 const COLLECTION: CollectionId = CollectionId([0x82; 32]);
 const BLOCK_ADAPTER: &str = "power:block-adapter";
-
-#[derive(Clone, Serialize, Deserialize)]
-struct SignedPack {
-    manifest: PackManifest,
-    trust: TrustEnvelope,
-}
 
 fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as u64
@@ -84,27 +55,23 @@ async fn open(root: &Path, founder: &InMemoryProvider) -> Result<MootFile, AnyEr
     Ok(MootFile::open(root, MootId(MOOT), founder.master_public_key().to_bytes(), retention()).await?)
 }
 
-/// A pack is a disclosable block adapter when its signature holds, it names its contributor,
-/// its one part is the component the blobs hold, and it asks for the block-adapter power alone.
-fn verify_adapter(
-    pack: &SignedPack,
+fn open_adapter(
+    bytes: &[u8],
     contributor: &str,
     blobs: &BTreeMap<[u8; 32], Vec<u8>>,
-) -> Result<(), AnyError> {
-    ensure(verify_pack(&pack.manifest, &pack.trust) == PackVerdict::Trusted, "pack signature failed")?;
-    ensure(pack.manifest.author == contributor, "contribution does not name the pack author")?;
+) -> Result<SignedPack, AnyError> {
+    let pack = SignedPack::open(bytes)?;
+    ensure(pack.signer_hex() == contributor, "contribution does not name the pack author")?;
     ensure(
-        pack.manifest.requested_scopes == [BLOCK_ADAPTER.to_string()],
+        pack.header.scopes == [BLOCK_ADAPTER],
         "a block adapter asks for power:block-adapter and nothing else",
     )?;
-    ensure(pack.manifest.parts.len() == 1, "a block adapter pack has one part")?;
-    let part = &pack.manifest.parts[0];
-    ensure(part.role == PackPartRole::WasmComponent, "the part is not a component")?;
-    let bytes = blobs.get(part.blob.0.as_bytes()).ok_or("component missing")?;
-    ensure(
-        part.bytes == bytes.len() as u64 && part.blob == eidetic::ManifestId::of_blob(bytes),
-        "component hash or size mismatch",
-    )
+    ensure(pack.header.parts.len() == 1, "a block adapter pack has one part")?;
+    let part = &pack.header.parts[0];
+    ensure(part.role == WASM_COMPONENT, "the part is not a component")?;
+    let bytes = blobs.get(part.digest.0.as_bytes()).ok_or("component missing")?;
+    ensure(part.holds(bytes), "component hash or size mismatch")?;
+    Ok(pack)
 }
 
 #[derive(Serialize)]
@@ -112,8 +79,6 @@ struct Entry {
     name: String,
     version: String,
     author: String,
-    /// The share's manifest id: the blake3 of the pack's exact bytes, which is the review's
-    /// `expected_pack_hash`.
     pack_hash: String,
     pack_file: String,
     component_file: String,
@@ -124,7 +89,7 @@ struct Entry {
 #[tokio::main]
 async fn main() -> Result<(), AnyError> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    ensure(args.len() == 4, "usage: block_adapter_disclosure PACK.json COMPONENT.wasm SEED-FILE OUT-DIR")?;
+    ensure(args.len() == 4, "usage: block_adapter_disclosure PACK.cbor COMPONENT.wasm SEED-FILE OUT-DIR")?;
     let pack_bytes = fs::read(&args[0])?;
     let component = fs::read(&args[1])?;
     let seed_hex = fs::read_to_string(&args[2])?;
@@ -136,18 +101,15 @@ async fn main() -> Result<(), AnyError> {
     }
     let out = Path::new(&args[3]);
     ensure(!out.exists(), "the output directory must be new")?;
-    let pack: SignedPack = serde_json::from_slice(&pack_bytes)?;
     let author = InMemoryProvider::from_seed(seed);
     let author_hex = hex(&author.master_public_key().to_bytes());
-    ensure(pack.manifest.author == author_hex, "the seed is not the key that signed the pack")?;
     let founder = identity(0xe5);
     let mut blobs = BTreeMap::new();
     blobs.insert(hash(&component), component.clone());
-    verify_adapter(&pack, &author_hex, &blobs)?;
+    let pack = open_adapter(&pack_bytes, &author_hex, &blobs)?;
     let pack_id = hash(&pack_bytes);
     blobs.insert(pack_id, pack_bytes.clone());
 
-    // The publisher's Moot: the author may contribute; the founder selects.
     let source = open(&out.join("publisher"), &founder).await?;
     let mut rules = ConstitutionRules::founder_only(founder.master_public_key().to_bytes());
     rules.admission = Policy::MembersOnly { rate_limit: 100, rate_window_ms: 60_000 };
@@ -188,8 +150,8 @@ async fn main() -> Result<(), AnyError> {
         .share_authorized_for_identity(
             &author,
             pack_id,
-            PACK_SCHEMA.into(),
-            pack.manifest.name.clone(),
+            SIGNED_PACK_FORMAT.into(),
+            pack.label().into(),
             now_ms(),
         )
         .await?
@@ -212,30 +174,33 @@ async fn main() -> Result<(), AnyError> {
         )
         .await?;
 
-    // Negative controls: a stranger cannot contribute, and a pack that does not verify as an
-    // adapter is not disclosed even when someone is allowed to share it.
     let before = source.object_store().ops(MOOT).await?.len();
     let stranger_refused = matches!(
         source
-            .share_authorized_for_identity(&identity(0xd4), [9; 32], PACK_SCHEMA.into(), "intruder".into(), now_ms())
+            .share_authorized_for_identity(&identity(0xd4), [9; 32], SIGNED_PACK_FORMAT.into(), "intruder".into(), now_ms())
             .await,
         Err(MootError::Unauthorized(_))
     ) && source.object_store().ops(MOOT).await?.len() == before;
     let mut changed = blobs.clone();
     changed.insert(hash(&component), b"substituted component".to_vec());
-    let substituted_refused = verify_adapter(&pack, &author_hex, &changed).is_err();
-    let mut wrong_author = pack.clone();
-    wrong_author.manifest.version = "other".into();
-    let forged_refused = verify_adapter(&wrong_author, &author_hex, &blobs).is_err();
-    let mut view_ask = pack.clone();
-    view_ask.manifest.requested_scopes.push("power:capsule-view".into());
-    let mixed_refused = verify_adapter(&view_ask, &author_hex, &blobs).is_err();
+    let substituted_refused = open_adapter(&pack_bytes, &author_hex, &changed).is_err();
+    let version = pack.header.version.as_bytes();
+    let at = pack_bytes
+        .windows(version.len())
+        .position(|window| window == version)
+        .ok_or("the pack has no version")?;
+    let mut forged = pack_bytes.clone();
+    forged[at] = if forged[at] == b'9' { b'8' } else { b'9' };
+    let forged_refused = open_adapter(&forged, &author_hex, &blobs).is_err();
+    let mut view_ask = pack.header.clone();
+    view_ask.scopes.push("power:capsule-view".into());
+    let view_ask = SignedPack::seal(&view_ask, author.master_keypair())?;
+    let mixed_refused = open_adapter(&view_ask, &author_hex, &blobs).is_err();
     ensure(
         stranger_refused && substituted_refused && forged_refused && mixed_refused,
         "negative controls failed",
     )?;
 
-    // The contribution travels as a plain drop, with its blobs, to a retaining member.
     let mut metadata = Vec::new();
     source
         .export_plain_drop(&mut metadata, DropExportProfile::default(), DropLimits::default())
@@ -263,7 +228,6 @@ async fn main() -> Result<(), AnyError> {
         }
     }
 
-    // The retaining member discloses what it verified, and only that.
     fs::create_dir_all(out.join("packs"))?;
     fs::create_dir_all(out.join("components"))?;
     let mut entries = Vec::new();
@@ -273,25 +237,24 @@ async fn main() -> Result<(), AnyError> {
             .find(|e| e.op_hash == member.share)
             .ok_or("selection has no contribution")?;
         let bytes = held.get(&contribution.manifest_id).ok_or("selected pack missing")?;
-        let signed: SignedPack = serde_json::from_slice(bytes)?;
-        verify_adapter(&signed, &hex(&contribution.shared_by), &held)?;
-        let part = &signed.manifest.parts[0];
-        let body = &held[part.blob.0.as_bytes()];
+        let signed = open_adapter(bytes, &hex(&contribution.shared_by), &held)?;
+        let part = &signed.header.parts[0];
+        let body = &held[part.digest.0.as_bytes()];
         ensure(
             received.object_store().sync_store().get_blob(&BlobRef::blake3(body)).await? == Some(body.clone()),
             "the Moot store lost the component bytes",
         )?;
         let revision = hex(&contribution.manifest_id);
-        fs::write(out.join("packs").join(format!("{revision}.json")), bytes)?;
+        fs::write(out.join("packs").join(format!("{revision}.cbor")), bytes)?;
         fs::write(out.join("components").join(format!("{revision}.wasm")), body)?;
         entries.push(Entry {
-            name: signed.manifest.name.clone(),
-            version: signed.manifest.version.clone(),
-            author: signed.manifest.author.clone(),
+            name: signed.label().into(),
+            version: signed.header.version.clone(),
+            author: signed.signer_hex(),
             pack_hash: revision.clone(),
-            pack_file: format!("packs/{revision}.json"),
+            pack_file: format!("packs/{revision}.cbor"),
             component_file: format!("components/{revision}.wasm"),
-            component_hash: hex(part.blob.0.as_bytes()),
+            component_hash: hex(part.digest.0.as_bytes()),
             component_bytes: part.bytes,
         });
     }
@@ -299,8 +262,6 @@ async fn main() -> Result<(), AnyError> {
     let disclosure = serde_json::json!({
         "moot": hex(&MOOT),
         "collection": hex(&COLLECTION.0),
-        // The blake3 of the collection version's compact JSON: the same collection state a
-        // reviewer sees named in the review.
         "revision": collection_revision,
         "entries": entries,
         "negative_controls": {

@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The binding (dynamics grammar plan, G4b1): every admitted choice to a
-//! spec and back (F148), profiles naming themselves after a reopen, the
-//! record keeping what it carries (F146), compositions running from a spec
-//! as from the API, the seed reaching Kinds (F156), the roles through the
-//! target, and what a spec cannot hold refused (F157).
-
 use crate::canvas::tests::ThroughView;
 use std::collections::BTreeMap;
 
@@ -47,12 +35,9 @@ fn graph() -> (Graph, Vec<NodeKey>) {
 }
 
 thread_local! {
-    /// One graph per test thread, so every canvas a test makes holds the
-    /// same node ids and a target's items resolve on each.
     static GRAPH: (Graph, Vec<NodeKey>) = graph();
 }
 
-/// Twenty-four nodes on four sites, a ring with chords, seeded on a spiral.
 fn canvas() -> (Canvas, Vec<NodeKey>) {
     let (graph, keys) = GRAPH.with(|(graph, keys)| (graph.clone(), keys.clone()));
     let mut canvas = Canvas::with_graph(graph);
@@ -90,7 +75,6 @@ fn all_sources() -> Vec<BoundSources> {
     out
 }
 
-/// Every overlay subset in catalog order and reversed, those the law takes.
 fn admitted_pairs() -> Vec<(PhysicsLaw, Vec<PhysicsOverlay>)> {
     let mut out = Vec::new();
     for law in PhysicsLaw::ALL {
@@ -125,9 +109,6 @@ fn choice(law: PhysicsLaw, overlays: Vec<PhysicsOverlay>, s: BoundSources) -> Ph
     }
 }
 
-/// F148: every admitted (law, overlay subset) pair, in catalog and reversed
-/// order, derives and comes back from its spec; across all 216 source
-/// combinations each pair's spec comes back to the same choice.
 #[test]
 fn every_admitted_choice_round_trips_through_a_spec() {
     let pairs = admitted_pairs();
@@ -155,7 +136,6 @@ fn every_admitted_choice_round_trips_through_a_spec() {
             assert_eq!(back, c);
         }
     }
-    // A pair the law refuses is not a choice: derive refuses it (F73).
     let refused = choice(
         PhysicsLaw::Density,
         vec![PhysicsOverlay::GridSnap],
@@ -167,8 +147,6 @@ fn every_admitted_choice_round_trips_through_a_spec() {
     ));
 }
 
-/// F148: each of the twenty profiles names itself after its spec reopens on
-/// a fresh canvas.
 #[test]
 fn every_profile_names_itself_after_a_reopen() {
     assert_eq!(CANVAS_PHYSICS_PROFILES.len(), 20);
@@ -183,8 +161,6 @@ fn every_profile_names_itself_after_a_reopen() {
     }
 }
 
-/// F149: a channel that does not parse, or that its slot cannot read, is
-/// refused by slot and id; every channel a slot reads is taken.
 #[test]
 fn a_slot_takes_only_its_own_family() {
     for s in all_sources() {
@@ -213,8 +189,6 @@ fn a_slot_takes_only_its_own_family() {
     );
 }
 
-/// The spec every root field of which the canvas runs: a schedule of a law,
-/// a mix and a grouping, weights off the f32 grid, a seed, bars, a target.
 fn recipe(member: uuid::Uuid) -> DynamicsSpec {
     let at = |law: PhysicsLaw, weight: f64| {
         let mut node = Node::preset(law.id());
@@ -285,9 +259,6 @@ fn recipe(member: uuid::Uuid) -> DynamicsSpec {
     spec
 }
 
-/// A composition weight the spec admits still has to fit the canvas's f32
-/// runtime field. Direct binding refuses overflow and nonzero underflow at
-/// their authored path.
 #[test]
 fn bind_rejects_mix_weights_outside_the_runtime_f32_range() {
     for (weight, place) in [
@@ -314,9 +285,6 @@ fn bind_rejects_mix_weights_outside_the_runtime_f32_range() {
     }
 }
 
-/// F146: a spec opened and not edited reads back byte for byte; a picker
-/// edit rewrites the root, keeping the seed, bars and target, and its
-/// weights come back on the f32 grid the canvas runs.
 #[test]
 fn the_record_keeps_an_opened_spec_and_what_an_edit_does_not_touch() {
     let (mut canvas, keys) = canvas();
@@ -339,8 +307,6 @@ fn the_record_keeps_an_opened_spec_and_what_an_edit_does_not_touch() {
     assert_eq!(canvas.anchor_stiffness(), 0.3);
     assert_eq!(canvas.view().mass, PhysicsMassSource::PageRank);
 
-    // A source edit through the view: the recipe, its authored weights and
-    // the carried parts stay.
     canvas.pick_kind(PhysicsKindSource::Degree);
     let edited = canvas.dynamics_spec().unwrap();
     assert_eq!(edited.channels["kind"], "kind.degree");
@@ -359,13 +325,11 @@ fn the_record_keeps_an_opened_spec_and_what_an_edit_does_not_touch() {
         "an item the graph lacks rides on with the record (F105)"
     );
 
-    // A law pick takes over from the recipe, keeping seed, bars, damping.
     canvas.pick_law(PhysicsLaw::Charge).unwrap();
     let picked = canvas.dynamics_spec().unwrap();
     assert!(matches!(&picked.root, Node::Preset { id, .. } if id == PhysicsLaw::Charge.id()));
     assert_eq!((picked.seed, &picked.bars), (7, &given.bars));
     assert_eq!(picked.realization, given.realization);
-    // Back from the picked spec, on a fresh canvas: the same record.
     let (mut again, _) = super::binding::canvas();
     again.set_dynamics_spec(&picked).unwrap();
     assert_eq!(again.dynamics_spec().unwrap(), picked);
@@ -388,10 +352,6 @@ fn largest_gap(a: &[(NodeKey, PortablePoint)], b: &[(NodeKey, PortablePoint)]) -
         .fold(0.0, f32::max)
 }
 
-/// Compositions run on reopen: a mix, a grouping on `groups.cluster` and a
-/// schedule, each opened from the spec its API-set canvas reads back, move
-/// the bodies as the API-set canvas does; a different weight is the
-/// control. (Hash order in the exclusion sum moves runs by about 1e-3.)
 #[test]
 fn a_composition_opened_from_its_spec_runs_as_the_api_set_one() {
     let mix =
@@ -451,7 +411,6 @@ fn a_composition_opened_from_its_spec_runs_as_the_api_set_one() {
     }
 }
 
-/// F156: the spec's seed reaches Kinds; the default seed reproduces the API.
 #[test]
 fn the_seed_reaches_kinds() {
     let (mut api, _) = canvas();
@@ -472,8 +431,6 @@ fn the_seed_reaches_kinds() {
     assert!(kept < 0.05 && moved > 1.0, "{kept} {moved}");
 }
 
-/// The target's roles and their group source come back from the spec, and
-/// a grouping on a partition the host handed in has no spec (F157).
 #[test]
 fn roles_ride_the_target_and_a_given_partition_has_no_spec() {
     let (mut from, keys) = canvas();
@@ -497,7 +454,6 @@ fn roles_ride_the_target_and_a_given_partition_has_no_spec() {
     from.set_physics_composition(Some(given)).unwrap();
     let refusal = from.dynamics_spec().unwrap_err();
     assert!(refusal.contains("handed in"), "{refusal}");
-    // A refused spec changes nothing.
     let mut bad = saved.clone();
     bad.channels.insert("kind".into(), "kind.colour".into());
     let before = to.dynamics_spec().unwrap();
@@ -506,9 +462,6 @@ fn roles_ride_the_target_and_a_given_partition_has_no_spec() {
     assert!(bind(&saved).is_ok());
 }
 
-/// F171: a picker's edit is judged against what runs now. A source edit
-/// keeps a mix, a grouping and a schedule in its first stage or a later
-/// one; a law change replaces each.
 #[test]
 fn a_source_edit_keeps_what_runs_and_a_law_change_replaces_it() {
     let mix = PhysicsComposition::Mix(vec![(PhysicsLaw::Springs, 0.5), (PhysicsLaw::Energy, 2.0)]);
@@ -530,7 +483,6 @@ fn a_source_edit_keeps_what_runs_and_a_law_change_replaces_it() {
         assert_eq!(canvas.view().law, PhysicsLaw::Stress);
     }
     let is_schedule = |c: &Canvas| matches!(c.dynamics_spec().unwrap().root, Node::Schedule { .. });
-    // A schedule in its first stage.
     let (mut canvas, _) = super::binding::canvas();
     canvas.pick_schedule(vec![
         PhysicsStage::law(PhysicsLaw::Stress, StageStop::Frames(10_000)),
@@ -542,7 +494,6 @@ fn a_source_edit_keeps_what_runs_and_a_law_change_replaces_it() {
     canvas.pick_law(PhysicsLaw::Charge).unwrap();
     assert_eq!(canvas.physics_schedule_stage(), None);
     assert!(!is_schedule(&canvas), "a law change replaced it");
-    // A schedule in a later stage, where the stage's law is not the first.
     let (mut canvas, _) = super::binding::canvas();
     canvas.pick_schedule(vec![
         PhysicsStage::law(PhysicsLaw::Stress, StageStop::Frames(5)),
@@ -553,8 +504,6 @@ fn a_source_edit_keeps_what_runs_and_a_law_change_replaces_it() {
     }
     assert_eq!(canvas.physics_schedule_stage(), Some(1));
     assert_eq!(canvas.view().law, PhysicsLaw::Springs);
-    // The control: judged against the spec's own first-stage view, as
-    // before F171, the same source edit would have replaced the recipe.
     let edit = PhysicsChoice {
         groups: PhysicsKindSource::Meaning,
         ..canvas.view()

@@ -1,13 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
-/// F22: an item's role overrides the recipe's, and the explicit pin is the
-/// item-level pinned case. Realized: the seeded item gets no spring.
 #[test]
 fn an_item_role_overrides_the_recipe_role() {
     let (mut canvas, keys, _) = spiral_canvas();
@@ -43,9 +35,6 @@ fn an_item_role_overrides_the_recipe_role() {
     );
 }
 
-/// F22: a group's role overrides the recipe's, and an item's overrides its
-/// group's. Groups are sites: three pages of one site and one of another.
-/// Realized: the group's pinned items hold exactly while the rest plays.
 #[test]
 fn an_item_role_overrides_its_group_role() {
     let mut graph = Graph::new();

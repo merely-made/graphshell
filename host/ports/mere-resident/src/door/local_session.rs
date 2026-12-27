@@ -1,21 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! What a local session is, independent of who opened it.
-//!
-//! A browser relay and a first-party application differ in how they announce
-//! themselves and in what they are then allowed to ask for. They do not differ
-//! in what a session *is*: a local grant minted against this identity, a
-//! closed network policy admitting exactly the projection service, and an
-//! endpoint composed over the resident surface. That middle is here, so the
-//! two doors cannot drift into two answers about what an admitted local client
-//! holds.
-
 use personae::delegation::Issue;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use insigne::delegation::{
     CapabilityScope, DelegationCertificate, DelegationParent, SignedDelegationCertificate,
@@ -25,7 +9,7 @@ use notochord::{
     ServiceRule, TrustedRoot,
 };
 use personae::delegation::DelegationError;
-use personae::{IdentityError, IdentityProvider, InMemoryProvider, RetainedKeys};
+use personae::{IdentityError, IdentityProvider, InMemoryProvider};
 use tokio::io::DuplexStream;
 
 use crate::door::browser_carrier::{BrowserSessionClient, admit_local_session};
@@ -41,56 +25,39 @@ const NETWORK_DOMAIN: &[u8] = b"mere.graphshell/local-browser-network/v1";
 const ROOT_DOMAIN: &[u8] = b"mere.graphshell/local-browser-root/v1";
 const PROFILE_ID: &str = "mere.base";
 
-/// An admitted local client, before any door-specific framing.
 pub(crate) struct LocalSession {
-    /// The client end of the admitted duplex.
     pub client: BrowserSessionClient,
-    /// The admitted session the endpoint is served over.
     pub admitted: AdmittedSession<DuplexStream>,
-    /// Revocations consulted for the life of the session.
     pub revocations: RevocationLedger,
+    /// The persona this session is for. The session's own keys are the door's.
+    pub persona: [u8; 32],
 }
 
-/// What a door admits its sessions with (vault lock rulings 40 and 46): a
-/// restricted provider holding only the door's two keys, which the vault lock
-/// leaves in place. They are the grant's delegation signer and the session
-/// signer bound to the door's local network, so they open nothing else.
 pub trait DoorIdentity: Send + Sync {
-    /// The door's kept keys, or why there are none.
-    fn door_keys(&self) -> Result<Arc<RetainedKeys>, IdentityError>;
+    /// The persona apps are told they are talking to. The door stays shut while this refuses.
+    fn door_persona(&self) -> Result<[u8; 32], IdentityError>;
 }
 
-/// The resident host keeps the door keys through every lock.
-/// A fixture provider never locks; it captures afresh.
 impl DoorIdentity for InMemoryProvider {
-    fn door_keys(&self) -> Result<Arc<RetainedKeys>, IdentityError> {
-        RetainedKeys::capture(self, &door_salts(self.master_public_key().to_bytes())).map(Arc::new)
+    fn door_persona(&self) -> Result<[u8; 32], IdentityError> {
+        Ok(self.master_public_key().to_bytes())
     }
 }
 
-/// The door's two salts for `subject`: the local grant's delegation signer
-/// and the session signer bound to its local network.
-pub fn door_salts(subject: [u8; 32]) -> Vec<Vec<u8>> {
-    let network = local_network(subject);
-    vec![
-        insigne::delegation::delegation_signing_salt(&local_scope(network)),
-        notochord::network_session_signing_salt(&network),
-    ]
+/// Djinn's own key for sessions whose two ends are both in this process. Made at start, never kept.
+/// It shows only that a session is one this process admitted, so it needs no word from the persona.
+fn door_key() -> &'static InMemoryProvider {
+    static KEY: OnceLock<InMemoryProvider> = OnceLock::new();
+    KEY.get_or_init(InMemoryProvider::random)
 }
 
-/// Mint a local grant for `link` and admit it.
-///
-/// The domains are named `local-browser-*` because the browser door minted the
-/// first of these. They are kept as they are on purpose: they are hashed into
-/// a network id, so renaming them would silently change every derived network
-/// rather than clarify anything.
 pub(crate) async fn admit_local_client<D: DoorIdentity + ?Sized>(
     door: &D,
     link: &LocalLink,
     session_duration_ms: u64,
 ) -> Result<LocalSession, BrowserHostError> {
-    let keys = door.door_keys().map_err(BrowserHostError::DoorKeys)?;
-    let identity = keys.as_ref();
+    let persona = door.door_persona().map_err(BrowserHostError::DoorShut)?;
+    let identity = door_key();
     let subject = identity.master_public_key().to_bytes();
     let network = local_network(subject);
     let root = local_root(subject);
@@ -137,14 +104,10 @@ pub(crate) async fn admit_local_client<D: DoorIdentity + ?Sized>(
         client,
         admitted,
         revocations,
+        persona,
     })
 }
 
-/// Compose the identity endpoint an admitted local client is served.
-///
-/// Both doors compose the same one. A card naming content the session cannot
-/// then read would be a card that lies, so the reader and the released blobs
-/// travel with the cards rather than being wired per door.
 pub(crate) fn identity_endpoint_for<A: ResidentIdentity + ?Sized>(
     personae: Arc<A>,
     authority: &SessionAuthority,
@@ -153,16 +116,9 @@ pub(crate) fn identity_endpoint_for<A: ResidentIdentity + ?Sized>(
     let mut endpoint =
         IdentityEndpoint::for_admitted_with_cards(personae, authority, surface.cards);
     endpoint.with_decisions(surface.decisions);
-    // Content a card names but no transfer staged — a receipt's captures — is
-    // read from the store on demand rather than held resident, so browsing a
-    // graph of receipts costs one blob at a time instead of all of them.
     if let Some(reader) = surface.blob_reader.clone() {
         endpoint.with_reader(Box::new(move |resource| reader(resource)));
     }
-    // A transfer whose bytes are too large to hold resident is refused here
-    // rather than part-served: the session continues without it, and the
-    // reason is logged where the operator can see it. Serving half a transfer
-    // would look to the client like a transfer that worked.
     if !surface.released_blobs.is_empty() {
         let count = surface.released_blobs.len();
         match endpoint.release_transfer(surface.released_blobs) {
@@ -222,12 +178,44 @@ fn local_grant<P: IdentityProvider>(
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use crate::door::browser_carrier::BrowserMessage;
     use ostiary::wire::BrowserChallenge;
 
-    /// The transcript binds the client label, so two clients answering the
-    /// same challenge with the same nonce still get different sessions. This
-    /// is what keeps a first-party name from being replayable as a browser.
+    /// Knows whose machine it is and holds none of that persona's keys, as a joined machine does.
+    struct Joined(Option<[u8; 32]>);
+
+    impl DoorIdentity for Joined {
+        fn door_persona(&self) -> Result<[u8; 32], IdentityError> {
+            self.0.ok_or(IdentityError::Locked)
+        }
+    }
+
+    fn link() -> LocalLink {
+        let challenge = BrowserChallenge::fresh().expect("nonce");
+        let connect = BrowserMessage::Connect {
+            schema: "mere.graphshell/browser-connect/v1".to_string(),
+            host_nonce: challenge.host_nonce.clone(),
+            client_nonce: challenge.host_nonce.clone(),
+        };
+        crate::door::browser_carrier::accept_local("turnstone".to_string(), &challenge, connect)
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_machine_without_the_personas_keys_opens_the_door() {
+        let session = admit_local_client(&Joined(Some([7; 32])), &link(), 60_000)
+            .await
+            .expect("no key of the persona's is asked for");
+        assert_eq!(session.persona, [7; 32]);
+        let own = door_key().master_public_key().to_bytes();
+        assert_eq!(session.admitted.principal.subject, own);
+        assert_ne!(own, session.persona);
+
+        let shut = admit_local_client(&Joined(None), &link(), 60_000).await;
+        assert!(matches!(shut, Err(BrowserHostError::DoorShut(IdentityError::Locked))));
+    }
+
     #[test]
     fn two_labels_on_one_challenge_do_not_share_a_link() {
         let challenge = BrowserChallenge::fresh().expect("nonce");

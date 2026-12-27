@@ -1,26 +1,16 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Native host for the proof's two action names. It uses signed Servitor
-//! delegations, independently of pack signatures and community admission.
 use super::{
     AnyError, ensure,
     model::{Catalogue, Entry},
     now_ms,
 };
-use app_host::{ActionSink, AppScript, Refusal, Watchdog, guarded_engine};
+use app_host::{ActionSink, AppScript, Budget, Refusal, guarded_engine, watchdog};
 use personae::delegation::Issue;
 use personae::{IdentityProvider, InMemoryProvider};
 use insigne::SignedDelegationCertificate;
 use serde::{Deserialize, Serialize};
-use servitor::delegation::root_certificate;
+use servitor::delegation::root_certificates;
 use servitor::{AuthorityProvider, Cap, DelegationTable, Mode, Subject};
 use std::collections::BTreeSet;
-use std::time::Duration;
-use wasmtime::StoreLimitsBuilder;
 
 pub struct Sink {
     authority: DelegationTable,
@@ -69,7 +59,6 @@ impl Sink {
             "capsule-library-view" => {
                 let entries: Vec<Entry> =
                     serde_json::from_str(payload).map_err(|e| Refusal::Malformed(e.to_string()))?;
-                // A projection cannot mint new addresses or change authorship.
                 let mut seen = BTreeSet::new();
                 if entries
                     .iter()
@@ -110,6 +99,8 @@ pub struct NativeReceipt {
     pub logs: Vec<String>,
 }
 
+const RESOURCE: &[u8] = b"capsule-library-instance";
+
 pub fn run(
     component: &[u8],
     entries: Vec<Entry>,
@@ -120,20 +111,26 @@ pub fn run(
     authority.set_now(now_ms());
     let mut grants = Vec::new();
     for (i, name) in ["capsule-view", "navigate"].into_iter().enumerate() {
-        let cert = root_certificate(
+        let certs = root_certificates(
             authority.root(),
             subject,
             &Cap::Power(name.into()),
             Mode::Write,
-            b"capsule-library-instance".to_vec(),
+            RESOURCE,
             0,
             None,
             0,
             [i as u8 + 1; 32],
         );
-        let signed = SignedDelegationCertificate::issue(&local_owner, cert)?;
-        grants.push(signed.certificate.id());
-        authority.adopt(signed);
+        let mut ids = Vec::new();
+        for cert in certs {
+            let signed = SignedDelegationCertificate::issue(&local_owner, cert)?;
+            ids.push(signed.certificate.id());
+            authority
+                .adopt(signed, RESOURCE)
+                .map_err(|err| format!("local grant refused: {err:?}"))?;
+        }
+        grants.push(ids);
     }
     let sink = Sink {
         authority,
@@ -142,16 +139,13 @@ pub fn run(
         ..Default::default()
     };
     let engine = guarded_engine()?;
-    let _watchdog = Watchdog::start(engine.clone(), Duration::from_millis(5));
+    let _watchdog = watchdog(&engine);
     let mut guest = AppScript::attach_blocking_bytes(
         &engine,
         component,
         sink,
         vec!["power:capsule-view".into(), "power:navigate".into()],
-        StoreLimitsBuilder::new()
-            .memory_size(64 * 1024 * 1024)
-            .build(),
-        Some(400),
+        Budget::interactive(),
     )?;
     guest.activate_blocking()?;
     for query in ["", "garden"] {
@@ -178,7 +172,9 @@ pub fn run(
         "negative controls did not refuse",
     )?;
     let refused_before = guest.sink().refusals.len();
-    guest.sink_mut().authority.revoke(grants[1]);
+    for id in &grants[1] {
+        guest.sink_mut().authority.revoke(*id);
+    }
     guest.on_event_blocking(
         "open",
         &serde_json::json!({"url": entries[0].url}).to_string(),
@@ -189,10 +185,7 @@ pub fn run(
         component,
         Sink::default(),
         Vec::new(),
-        StoreLimitsBuilder::new()
-            .memory_size(64 * 1024 * 1024)
-            .build(),
-        Some(400),
+        Budget::interactive(),
     )?;
     limited.activate_blocking()?;
     limited.on_event_blocking(
@@ -207,7 +200,6 @@ pub fn run(
         .iter()
         .any(|l| l.contains("missing power:capsule-view"));
     guest.deactivate_blocking()?;
-    // Another instance keeps a trapping guest from poisoning the useful session.
     let runaway_interrupted = limited.on_event_blocking("spin", "").is_err();
     ensure(
         missing_capability_reported && signed_grant_revocation_refused && runaway_interrupted,

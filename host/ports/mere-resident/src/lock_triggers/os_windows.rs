@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Windows' lock signals: `Win+L` as a WTS session notification to a
-//! message-only window, suspend through `PowerRegisterSuspendResumeNotification`
-//! (whose callback locks before it returns, so before the machine sleeps),
-//! and idle from `GetLastInputInfo`.
-
 use std::ffi::c_void;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -28,14 +17,10 @@ use windows::core::w;
 use super::LockSignal;
 use super::host::TriggerHost;
 
-/// One resident per process, so one host the OS callbacks reach.
 static HOST: OnceLock<Arc<TriggerHost>> = OnceLock::new();
 
-/// What keeps the sources registered: they live as long as the process.
 pub struct Sources;
 
-/// Register for `Win+L` and suspend. A failure is logged and that trigger
-/// stays off; the others still run.
 pub fn start(host: Arc<TriggerHost>) -> Sources {
     if HOST.set(host).is_err() {
         tracing::warn!("lock trigger sources were already started in this process");
@@ -56,8 +41,6 @@ pub fn start(host: Arc<TriggerHost>) -> Sources {
     Sources
 }
 
-/// The time since the last input in this session, or `None` when Windows
-/// cannot say (session 0, some lock-screen states).
 pub async fn idle() -> Option<Duration> {
     crate::conditions::input_idle()
 }
@@ -75,8 +58,6 @@ unsafe extern "system" fn session_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpa
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
 }
 
-/// A message-only window registered for this session's changes, pumped on
-/// its own thread for the life of the process.
 fn session_window() -> windows::core::Result<()> {
     let class = WNDCLASSW {
         lpfnWndProc: Some(session_proc),
@@ -112,15 +93,12 @@ fn session_window() -> windows::core::Result<()> {
 
 unsafe extern "system" fn suspend_callback(_context: *const c_void, kind: u32, _setting: *const c_void) -> u32 {
     if kind == PBT_APMSUSPEND {
-        // The lock finishes here, before Windows goes on to sleep (ruling 75).
         signal(LockSignal::Suspending);
     }
     0
 }
 
-/// Register the suspend callback for the life of the process.
 fn suspend() -> Result<(), String> {
-    // Leaked on purpose: Windows reads it for as long as the registration lives.
     let parameters: &'static mut DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS =
         Box::leak(Box::new(DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS {
             Callback: Some(suspend_callback),

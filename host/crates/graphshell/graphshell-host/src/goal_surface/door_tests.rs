@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::door::{bounds, from_wire, to_wire};
 use super::fixture;
 use super::*;
@@ -40,7 +34,6 @@ fn limits_apply_before_the_wire_and_every_omission_is_counted() {
     assert!(reply.links.len() <= 3);
     let rebuilt = from_wire("graphshell-mere", &reply).unwrap();
     assert_eq!(rebuilt.skipped_pages, 3, "the viewer keeps the count");
-    // A request can never exceed the ceiling.
     let greedy = pollster::block_on(wire_with(RetainedPagesLimits {
         max_pages: u32::MAX,
         max_bytes: u64::MAX,

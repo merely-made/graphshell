@@ -1,22 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Accessible projections of Platen-owned layout structure.
-
 use accesskit::{Node, Role};
 use uxtree::{UxTree, node_id_for_path};
 
 use crate::TileLayout;
 
-/// Project a [`TileLayout`] into a subtree of AccessKit nodes.
-///
-/// The root is a generic tiled-layout group. A host stitches it under its application or window
-/// root. Each slot becomes a `Group`; each member within a slot becomes a `Tab` child, with the
-/// active tab described as active. This is a structural projection only: graph-resolved titles,
-/// URLs, bounds, and actions remain host concerns.
 pub fn project_tile_layout(layout: &TileLayout) -> UxTree {
     let mut nodes = Vec::new();
     let root_path = "tile-layout".to_string();

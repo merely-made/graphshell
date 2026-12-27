@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! pandect's codicil migration tests (Mere 675fd8111,
-//! `graph_codicil_p6_migration_tests.rs`) over incipit-graph's snapshot,
-//! which they test (engine split D272).
-
-//! Focused codicil input compatibility for the assertion-record snapshot schema.
-
 use incipit_session::graph_codicil::*;
 use kernel::graph::Graph;
 use pandect::graph_placement::PlacementProfile;
@@ -26,9 +14,6 @@ use kernel::graph::fixtures::GraphFixtures;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// Stores a deliberately pre-v4 JSON value under its historical schema tag.
-/// The typed layer is JSON for graph codicils, so this tests the admitted bytes
-/// instead of manufacturing an unrelated positional binary archive.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(transparent)]
 struct HistoricalJson(Value);
@@ -110,8 +95,6 @@ fn a_v3_json_codicil_with_family_sidecars_is_refused_by_name() {
             .unwrap();
         assert_eq!(old_manifest.schema, v3_profiled_graph_snapshot_schema_ref());
 
-        // Its relation names a family and sub-kind, as engines wrote before
-        // L7: refused by name, not upgraded (long-runs D82).
         let error = match open_codicil_as_session(&mut store, old_id).await {
             Err(error) => format!("{error:?}"),
             Ok(_) => panic!("a pre-L7 codicil is refused"),

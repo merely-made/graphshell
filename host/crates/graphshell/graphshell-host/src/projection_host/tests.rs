@@ -78,8 +78,6 @@ fn policy() -> LocalNetworkPolicy {
     )
 }
 
-/// An endpoint that names which session opened it, so a test can tell two
-/// concurrently served sessions apart.
 struct LabelledEndpoint {
     label: String,
 }
@@ -134,8 +132,6 @@ fn route() -> ResidentEndpointRoute {
     ResidentEndpointRoute::new("knot", Duration::from_millis(10)).expect("route")
 }
 
-/// A catalog whose factory counts how many endpoints it has built, so a
-/// test can show each session gets its own.
 fn catalog(opened: Arc<AtomicU32>) -> ResidentEndpointCatalog {
     let mut catalog = ResidentEndpointCatalog::new();
     catalog
@@ -169,8 +165,6 @@ fn open_body() -> CarrierRequestBody {
     }))
 }
 
-/// Dial, open, report the endpoint label, then hold the session until
-/// `release` says to close it.
 fn visit(
     client: Arc<MemoryTransport>,
     server_peer: PeerID,
@@ -249,10 +243,6 @@ async fn a_peer_is_admitted_and_served_from_the_catalog() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 6)]
 async fn two_peers_are_served_at_once_rather_than_one_after_the_other() {
-    // The reason this host spawns rather than loops. Both visitors hold
-    // their sessions open at the same time, and the second one is admitted
-    // and answered while the first is still connected. A sequential accept
-    // loop would deadlock here rather than fail an assertion.
     let (server, client, server_peer, client_peer) = peers();
     let client = Arc::new(client);
     let opened = Arc::new(AtomicU32::new(0));
@@ -268,8 +258,6 @@ async fn two_peers_are_served_at_once_rather_than_one_after_the_other() {
         let client = Arc::clone(&client);
         let handle = handle.clone();
         visitors.push(tokio::task::spawn_blocking(move || {
-            // A fresh nonce per session, because that is what mints a
-            // distinct transcript and therefore a distinct session id.
             visit(
                 client,
                 server_peer,
@@ -295,7 +283,6 @@ async fn two_peers_are_served_at_once_rather_than_one_after_the_other() {
         .expect("accept")
         .expect("admitted");
 
-    // Both answered while both are still connected.
     let mut labels = vec![reporters[0].recv().unwrap(), reporters[1].recv().unwrap()];
     labels.sort();
     assert_eq!(labels, vec!["knot-0".to_string(), "knot-1".to_string()]);
@@ -323,9 +310,6 @@ async fn two_peers_are_served_at_once_rather_than_one_after_the_other() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_route_the_host_does_not_offer_serves_nobody() {
-    // A host misconfiguration, caught after admission and before any
-    // endpoint exists. The peer gets no session rather than some other
-    // product's.
     let (server, client, server_peer, client_peer) = peers();
     let mut host = ResidentProjectionHost::new(
         policy(),
@@ -371,8 +355,6 @@ async fn a_route_the_host_does_not_offer_serves_nobody() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_finished_session_releases_its_slot() {
-    // The count the policy's `max_sessions` is checked against, so a
-    // session that ends has to give its slot back.
     let (server, client, server_peer, client_peer) = peers();
     let mut host = host(Arc::new(AtomicU32::new(0)));
     let (report, reported) = mpsc::channel();
@@ -406,10 +388,6 @@ async fn a_finished_session_releases_its_slot() {
 
 #[test]
 fn a_panicking_session_gives_its_slot_back() {
-    // The leak the guard exists for. A serving task runs product code, and
-    // a panic there unwinds past any trailing decrement while tokio
-    // absorbs the panic at the join handle, so the host would survive with
-    // the slot counted forever and quietly stop admitting at max_sessions.
     let live = Arc::new(AtomicU32::new(0));
     let guard = LiveSession::enter(Arc::clone(&live));
     assert_eq!(live.load(Ordering::SeqCst), 1);
@@ -427,8 +405,6 @@ fn a_panicking_session_gives_its_slot_back() {
 
 #[test]
 fn revocation_notices_are_shared_with_every_live_session() {
-    // Shared rather than snapshotted, so an owner withdrawing a grant is
-    // answered at the next request on sessions that are already open.
     let host = host(Arc::new(AtomicU32::new(0)));
     let ledger = Arc::clone(host.revocations());
     assert!(Arc::ptr_eq(&ledger, host.revocations()));

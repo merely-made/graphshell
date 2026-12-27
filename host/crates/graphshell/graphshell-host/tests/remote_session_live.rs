@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The lifted remote session against the real live-board endpoint.
-//!
-//! `graphshell_client::RemoteSession` is what both browser pages delegate
-//! to. Here it drives the same `LiveEndpoint` the C4 host serves, through
-//! `dispatch_common` with notices written after each answer, as the serve
-//! loop writes them before its next read. The path is the headed receipts'
-//! (`c4b1_live_board`, `c4b3_reconnect`) with the WebRTC link taken out.
-
 use chirograph::{CapabilityProfile, CarrierOutput, CarrierRequest, PresentationCapability};
 use graphshell_client::RemoteSession;
 use graphshell_endpoint::{ProjectionNoticeSource, ResumableProjectionSource, dispatch_common};
@@ -27,7 +13,6 @@ fn profile() -> CapabilityProfile {
     ])
 }
 
-/// The host end: answers, then bells, and a log of the verbs asked.
 struct Host {
     endpoint: LiveEndpoint,
     verbs: Vec<String>,
@@ -111,8 +96,6 @@ fn the_live_board_receipts_hold_without_a_browser() {
         "{labels:?}"
     );
 
-    // c4b1: the forbidden intent is refused and the revision stands still,
-    // measured by a resnapshot.
     remote.invoke_action(intent(&remote, REFUSED_INTENT));
     pump(&mut remote, &mut host);
     assert!(
@@ -123,7 +106,6 @@ fn the_live_board_receipts_hold_without_a_browser() {
     assert_eq!(remote.revision(), Some(1));
     assert_eq!(host.count("Snapshot"), 2);
 
-    // The admitted one is accepted; its bell resumes by diff.
     remote.invoke_action(intent(&remote, ADMITTED_INTENT));
     pump(&mut remote, &mut host);
     assert!(
@@ -141,7 +123,6 @@ fn the_live_board_receipts_hold_without_a_browser() {
     );
     assert!(!remote.in_flight());
 
-    // c4b3: down; the host moves natively; back as the same subject.
     remote.disconnect();
     remote.channel_closed();
     assert_eq!(remote.status(), "disconnected");
@@ -195,12 +176,10 @@ fn the_coloured_intent_proves_the_draft_form() {
         "the bounded intent comes last"
     );
 
-    // Opening it asks for a value and sends nothing.
     remote.invoke_action(intent(&remote, COLOURED_INTENT));
     assert!(remote.take_outgoing().is_empty());
     assert_eq!(remote.form.status, "Choose values · Append a coloured card");
 
-    // Unset, it is refused here, before the endpoint is asked.
     remote.submit_draft();
     assert!(remote.take_outgoing().is_empty());
     assert!(
@@ -210,7 +189,6 @@ fn the_coloured_intent_proves_the_draft_form() {
     );
     assert_eq!(remote.status(), "open");
 
-    // Chosen, the endpoint accepts and the card carries the colour.
     remote.form.choose("colour", "blue");
     remote.submit_draft();
     pump(&mut remote, &mut host);

@@ -1,21 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Reverting one change: the edits that put back what a change altered,
-//! leaving alone whatever changed after it.
-//!
-//! Reservoir plan V2, §7 items 17 and 18. A change's own edits name what it
-//! touched: nodes, the relations from one node to another, the field layer and
-//! the import records. For each such part, the graph just before the change,
-//! just after it, and now are compared. A part that still reads as the change
-//! left it goes back to how it stood before; a part changed since is kept and
-//! reported. The edits are ordinary ones (a retitle, a relation set back), so a
-//! Timeline reads an undo like any other change. Previews (node images) are
-//! experience, not truth, and are left alone.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use euclid::default::Point2D;
@@ -31,13 +13,11 @@ use crate::persistence::{
     PersistedSurfaceEdge,
 };
 
-/// One part of the graph a change can alter.
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
 )]
 #[serde(rename_all = "snake_case")]
 pub enum Part {
-    /// A node as a whole: made or removed by the change.
     Node(Uuid),
     Title(Uuid),
     Url(Uuid),
@@ -48,7 +28,6 @@ pub enum Part {
     Nested(Uuid),
     Facet(Uuid, String),
     History(Uuid),
-    /// Every relation from the first node to the second.
     Edges(Uuid, Uuid),
     Field(Uuid),
     Coupling(Uuid),
@@ -59,22 +38,18 @@ pub enum Part {
     ShownResource(Uuid),
 }
 
-/// The edits that revert a change, and the parts left as they are.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Revert {
     pub edits: Vec<CapturedDelta>,
-    /// Parts changed after the change, kept rather than reverted.
     pub kept: Vec<Part>,
 }
 
-/// What a set of edits names: nodes, node pairs, and the graph-level stores.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Touched {
     pub nodes: BTreeSet<Uuid>,
     pub edges: BTreeSet<(Uuid, Uuid)>,
     pub fields: BTreeSet<Uuid>,
     pub couplings: BTreeSet<Uuid>,
-    /// Fields whose couplings were retuned as a group.
     pub coupled_fields: BTreeSet<Uuid>,
     pub import_records: bool,
     pub resources: BTreeSet<Uuid>,
@@ -86,7 +61,6 @@ fn uuid(text: &str) -> Option<Uuid> {
     Uuid::parse_str(text).ok()
 }
 
-/// Rewrites an id in place when the map names it.
 type Swap<'a> = &'a dyn Fn(&mut String);
 
 fn remap_ends<'a>(edges: impl IntoIterator<Item = &'a mut PersistedEdge>, swap: Swap) {
@@ -118,19 +92,6 @@ fn remap_hint(hint: &mut FrameLayoutHint, swap: Swap) {
     }
 }
 
-/// The value of node facet `facet` with the ids it declares rewritten, and
-/// the text unchanged for every other facet: facets are open JSON, so a facet
-/// names ids only by declaring them here. The kernel's own:
-///
-/// - `arrangement.frame-layout` holds hints whose members are node ids of the
-///   graph itself: rewritten.
-/// - `provenance.derivations` holds `source_node`, a node of the source
-///   graph, which is what a pick merge matches on: kept.
-/// - `arrangement.pin` and `arrangement.split-offer-suppressed` are flags,
-///   `visit.history` clocks, `presentation.tags` tag names and icons,
-///   `provenance.import` an import source's id and label,
-///   `semantic.classifications` and `semantic.properties` scheme values and
-///   literals: none holds a node id.
 fn remap_facet_value(facet: &str, value_json: &str, swap: Swap) -> String {
     match facet {
         ARRANGEMENT_FRAME_LAYOUT => serde_json::from_str::<Vec<FrameLayoutHint>>(value_json)
@@ -144,8 +105,7 @@ fn remap_facet_value(facet: &str, value_json: &str, swap: Swap) -> String {
     }
 }
 
-/// A node's revertible state, part by part.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct NodeState {
     pub(super) title: String,
     pub(super) url: String,
@@ -183,8 +143,6 @@ pub(super) fn node_state(graph: &Graph, id: Uuid) -> Option<NodeState> {
     })
 }
 
-/// Every relation from `from` to `to`, in persisted form: compared as a
-/// whole and written back as a whole.
 pub(super) fn edges_between(graph: &Graph, from: Uuid, to: Uuid) -> Vec<PersistedSurfaceEdge> {
     match (graph.get_node_by_id(from), graph.get_node_by_id(to)) {
         (Some((from, _)), Some((to, _))) => graph.persisted_edges_between(from, to),
@@ -192,8 +150,7 @@ pub(super) fn edges_between(graph: &Graph, from: Uuid, to: Uuid) -> Vec<Persiste
     }
 }
 
-/// The pairs of nodes `id` has relations with, either way round.
-fn incident_pairs(graph: &Graph, id: Uuid) -> Vec<(Uuid, Uuid)> {
+pub(super) fn incident_pairs(graph: &Graph, id: Uuid) -> Vec<(Uuid, Uuid)> {
     let Some((key, _)) = graph.get_node_by_id(id) else {
         return Vec::new();
     };
@@ -205,13 +162,13 @@ fn incident_pairs(graph: &Graph, id: Uuid) -> Vec<(Uuid, Uuid)> {
         .collect()
 }
 
-fn shown_resource(graph: &Graph, surface: Uuid) -> Option<Uuid> {
+pub(super) fn shown_resource(graph: &Graph, surface: Uuid) -> Option<Uuid> {
     graph
         .get_node_by_id(surface)
         .and_then(|(key, _)| graph.shown_resource_id(key))
 }
 
-fn resource_incident_pairs(graph: &Graph, id: Uuid) -> Vec<(Uuid, Uuid)> {
+pub(super) fn resource_incident_pairs(graph: &Graph, id: Uuid) -> Vec<(Uuid, Uuid)> {
     use petgraph::visit::EdgeRef;
     let Some(key) = graph.resources.key_of(&id) else {
         return Vec::new();
@@ -249,11 +206,6 @@ fn resource_facets(record: &PersistedResourceRecord) -> BTreeMap<String, Value> 
         .collect()
 }
 
-/// The part one revert or merge edit sets: what a caller picking edits by
-/// part (a merge-in applying one side of a conflict) filters on. An edit that
-/// recreates or removes a node is [`Part::Node`]; a whole resource record is
-/// [`Part::Resource`]. `None` for edits revert never writes (traversals,
-/// previews, layout hints and the like).
 pub fn part_of(edit: &CapturedDelta) -> Option<Part> {
     use CapturedDelta as D;
     let id = |text: &str| uuid(text);
@@ -290,7 +242,6 @@ pub fn part_of(edit: &CapturedDelta) -> Option<Part> {
     })
 }
 
-/// The node a node-scoped part belongs to, if it is one.
 pub fn part_node(part: &Part) -> Option<Uuid> {
     match part {
         Part::Node(id)
@@ -307,10 +258,6 @@ pub fn part_node(part: &Part) -> Option<Uuid> {
     }
 }
 
-/// What `part` holds in `graph`, as JSON, or `None` when the graph does not
-/// hold it (a missing node, an absent tag or facet, no relations between two
-/// nodes). Two graphs agree on a part exactly when these are equal: how a
-/// merge-in tells a conflict from two sides making the same change.
 pub fn part_value(graph: &Graph, part: &Part) -> Option<Value> {
     let node = |id: &Uuid| node_state(graph, *id);
     match part {
@@ -374,9 +321,6 @@ pub fn part_value(graph: &Graph, part: &Part) -> Option<Value> {
     }
 }
 
-/// The edits that make node `id` again, whole, as it stands in `graph`: what
-/// a merge-in uses to bring a node across that its target never held. `None`
-/// when `graph` has no such node. Relations are not included.
 pub fn recreate_node_edits(graph: &Graph, id: Uuid) -> Option<Vec<CapturedDelta>> {
     let state = node_state(graph, id)?;
     let mut made = Revert::default();
@@ -384,7 +328,6 @@ pub fn recreate_node_edits(graph: &Graph, id: Uuid) -> Option<Vec<CapturedDelta>
     Some(made.edits)
 }
 
-/// A node state read back from [`part_value`]'s `Part::Node` form.
 fn node_state_from(value: &Value) -> Option<NodeState> {
     let text = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_string);
     let content = match value.get("content") {
@@ -409,10 +352,6 @@ fn node_state_from(value: &Value) -> Option<NodeState> {
     })
 }
 
-/// The edits that make `part` in `graph` read as `value`, given in
-/// [`part_value`]'s form, `None` for absent: how a merge-in applies a value
-/// someone supplied by hand. An error names a value that does not fit the
-/// part.
 pub fn part_edits(
     graph: &Graph,
     part: &Part,
@@ -577,3 +516,12 @@ mod touched;
 mod replay;
 
 pub use replay::revert_change;
+pub(super) use replay::revert_touched;
+
+#[path = "revert/kept_undo.rs"]
+mod kept_undo;
+pub use kept_undo::{KeptUndo, removes};
+
+#[cfg(test)]
+#[path = "revert/kept_undo_tests.rs"]
+mod kept_undo_tests;

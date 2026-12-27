@@ -317,3 +317,197 @@ fn stack_drop_order_keeps_active_member_and_opaque_tile_ids() {
     assert_eq!(restored.geometry, workspace.geometry);
     assert_eq!(restored.region().cells[0].member, ids[1]);
 }
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+struct Readings {
+    focused: Option<Uuid>,
+    offsets: BTreeMap<Uuid, u64>,
+    appearance: BTreeMap<Uuid, String>,
+    histories: BTreeMap<Uuid, Vec<Uuid>>,
+}
+
+impl WorkspacePreferences for Readings {
+    fn focused_reading(&self) -> Option<Uuid> {
+        self.focused
+    }
+    fn set_focused_reading(&mut self, view: Option<Uuid>) {
+        self.focused = view;
+    }
+    fn duplicated_view(&mut self, source: Uuid, duplicate: Uuid) {
+        if let Some(&offset) = self.offsets.get(&source) {
+            self.offsets.insert(duplicate, offset);
+        }
+        if let Some(value) = self.appearance.get(&source).cloned() {
+            self.appearance.insert(duplicate, value);
+        }
+        if let Some(history) = self.histories.get(&source).cloned() {
+            self.histories.insert(duplicate, history);
+        }
+    }
+    fn visit_reading(&mut self, view: Uuid) {
+        self.histories.entry(view).or_default().push(view);
+    }
+    fn validate_with_limits(
+        &self,
+        _: Uuid,
+        members: &[Uuid],
+        limits: FormeLimits,
+    ) -> Result<(), String> {
+        if self.offsets.len() > limits.remembered_ids
+            || self.offsets.keys().any(|id| !members.contains(id))
+        {
+            return Err("invalid reading history".into());
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn duplicate_readings_share_source_but_keep_independent_tiles_anchors_and_focus() {
+    let (graph, [a, b]) = graph();
+    let owner = Uuid::from_u128(10);
+    let mut workspace = FormeWorkspace::<Readings>::new(owner);
+    workspace.open(a, &graph).unwrap();
+    workspace.preferences.offsets.insert(a, 12);
+    let before = serde_json::to_vec(&workspace).unwrap();
+    for invalid in [a, b, Uuid::nil()] {
+        assert!(workspace.duplicate_view_as(a, invalid, &graph).is_err());
+        assert_eq!(serde_json::to_vec(&workspace).unwrap(), before);
+    }
+    let copy = workspace.duplicate_view(a, &graph).unwrap();
+    assert_eq!(workspace.preferences.offsets[&copy], 12);
+    workspace.preferences.offsets.insert(copy, 18);
+    assert_eq!(workspace.preferences.offsets[&a], 12);
+    assert_eq!(workspace.view_for_document(a), Some(copy));
+    workspace.read(a, &graph).unwrap();
+    assert_eq!(workspace.preferences.focused, Some(copy));
+    assert_eq!(workspace.view_region().cells[0].member, copy);
+    assert_eq!(workspace.region().cells[0].member, a);
+    let original = workspace.tile_for_member(a).unwrap();
+    let duplicate = workspace.tile_for_member(copy).unwrap();
+    assert_ne!(original, duplicate);
+    assert_eq!(workspace.member_for_tile(duplicate), Some(copy));
+    assert_eq!(workspace.document_for_view(copy), a);
+    assert_eq!(workspace.document.arrangement.referenced_members(), vec![a]);
+    assert_eq!(graph.node_count(), 2);
+    assert_eq!(workspace.tile_tree(&graph).unwrap().tiles().len(), 2);
+    workspace.locked = false;
+    workspace
+        .event(
+            TileEvent::Dragged {
+                tile: duplicate,
+                to: DropTarget::Edge {
+                    tile: original,
+                    edge: workbench::Edge::Right,
+                },
+            },
+            &graph,
+        )
+        .unwrap();
+    let region = workspace.project_region(owner, &graph).unwrap().unwrap();
+    assert_eq!(region.cells.len(), 1);
+    assert_eq!(region.cells[0].bounds, [0.5, 0., 1., 1.]);
+    assert_eq!(workspace.view_region().cells.len(), 2);
+    workspace
+        .event(TileEvent::Activated(original), &graph)
+        .unwrap();
+    assert_eq!(workspace.region().cells[0].bounds, [0., 0., 0.5, 1.]);
+    workspace
+        .event(TileEvent::Closed(original), &graph)
+        .unwrap();
+    workspace.read(a, &graph).unwrap();
+    assert_eq!(workspace.members(), vec![copy]);
+    workspace
+        .event(TileEvent::Closed(duplicate), &graph)
+        .unwrap();
+    assert!(workspace.members().is_empty());
+    workspace.open_view(copy, &graph).unwrap();
+    assert_eq!(workspace.tile_for_member(copy), Some(duplicate));
+    assert_eq!(workspace.preferences.offsets[&copy], 18);
+}
+
+#[test]
+fn limit_failures_never_publish_partially_changed_ids_or_layout() {
+    let (graph, [a, b]) = graph();
+    let mut workspace = FormeWorkspace::<Readings>::new(Uuid::from_u128(10));
+    let narrow = FormeLimits {
+        members: 1,
+        remembered_ids: 2,
+        depth: 0,
+    };
+    workspace.set_limits(narrow).unwrap();
+    workspace.open(a, &graph).unwrap();
+    let before = serde_json::to_vec(&workspace).unwrap();
+    assert!(workspace.duplicate_view(a, &graph).is_err());
+    assert!(workspace.open(b, &graph).is_err());
+    assert_eq!(serde_json::to_vec(&workspace).unwrap(), before);
+    let flat = FormeLimits {
+        members: 2,
+        ..narrow
+    };
+    workspace.set_limits(flat).unwrap();
+    assert!(workspace.open(b, &graph).unwrap_err().contains("depth"));
+    workspace.read(b, &graph).unwrap();
+    assert!(workspace.set_limits(narrow).is_err());
+    assert_eq!(workspace.limits(), flat);
+    let tile = workspace.tile_for_member(b).unwrap();
+    workspace.event(TileEvent::Closed(tile), &graph).unwrap();
+    assert!(
+        workspace
+            .duplicate_view(a, &graph)
+            .unwrap_err()
+            .contains("remembered")
+    );
+    workspace.open_view(a, &graph).unwrap();
+    workspace.read(b, &graph).unwrap();
+    assert_eq!(workspace.tile_for_member(b), Some(tile));
+    assert!(
+        !String::from_utf8(serde_json::to_vec(&workspace).unwrap())
+            .unwrap()
+            .contains("remembered_ids")
+    );
+}
+
+#[test]
+fn copy_keeps_the_current_passage_appearance_and_history_without_a_synthetic_visit() {
+    let (graph, [a, b]) = graph();
+    let mut workspace = FormeWorkspace::<Readings>::new(Uuid::from_u128(10));
+    workspace.open(a, &graph).unwrap();
+    workspace.preferences.offsets.insert(a, 87);
+    workspace.preferences.appearance.insert(a, "large".into());
+    workspace.preferences.histories.insert(a, vec![b, a]);
+    let copy = workspace.duplicate_view(a, &graph).unwrap();
+    assert_eq!(workspace.preferences.offsets[&copy], 87);
+    assert_eq!(workspace.preferences.appearance[&copy], "large");
+    assert_eq!(workspace.preferences.histories[&copy], vec![b, a]);
+    workspace.preferences.offsets.insert(copy, 129);
+    workspace
+        .preferences
+        .appearance
+        .insert(copy, "small".into());
+    let arrangement = workspace.document.arrangement.clone();
+    workspace.read(a, &graph).unwrap();
+    assert_eq!(workspace.document.arrangement, arrangement);
+    assert_eq!(workspace.preferences.histories[&copy], vec![b, a, copy]);
+    assert_eq!(workspace.preferences.histories[&a], vec![b, a]);
+    assert_eq!(workspace.preferences.offsets[&a], 87);
+    assert_eq!(workspace.preferences.appearance[&a], "large");
+}
+
+#[test]
+fn open_uses_focused_showing_then_layout_order_instead_of_uuid_order() {
+    let (graph, [a, b]) = graph();
+    let mut workspace = FormeWorkspace::<Readings>::new(Uuid::from_u128(10));
+    workspace.open(a, &graph).unwrap();
+    let copy = workspace.duplicate_view(a, &graph).unwrap();
+    let mut layout = workspace.layout();
+    assert!(layout.move_to_stack_index_of(copy, a, 0));
+    workspace.keep_layout(&layout);
+    workspace.open_view(a, &graph).unwrap();
+    assert_eq!(workspace.view_for_document(a), Some(a));
+    workspace.open(b, &graph).unwrap();
+    assert_eq!(workspace.view_for_document(a), Some(copy));
+    workspace.open(a, &graph).unwrap();
+    assert_eq!(workspace.preferences.focused, Some(copy));
+    assert_eq!(workspace.members().len(), 3);
+}

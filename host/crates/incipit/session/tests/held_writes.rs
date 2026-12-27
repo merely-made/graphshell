@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A publication leaves out every write the current head already holds, on
-//! both publishing paths, and a full reader opens each one (engine split
-//! D171). The counting backend records every batch a store applies or commits.
 #![cfg(not(target_arch = "wasm32"))]
 
 use incipit_session::IncipitSessions;
@@ -28,7 +19,6 @@ struct Counting {
     batches: Arc<Mutex<Vec<Vec<WriteOp>>>>,
 }
 impl Counting {
-    /// The keys the last batch put under `prefix`.
     fn last_puts(&self, prefix: &str) -> BTreeSet<String> {
         let batches = self.batches.lock().unwrap();
         batches
@@ -82,9 +72,6 @@ fn prefix(graph_id: Uuid) -> String {
     format!("graphs/{graph_id}/resident/v1/")
 }
 
-/// The keys a publication of `after` must write over one of `before`: each
-/// record whose digest moved, each catalog chunk `before` lacks (catalog
-/// version 3, engine split D177), the new catalog and the head.
 fn expected_writes(graph_id: Uuid, before: &Graph, after: &Graph) -> BTreeSet<String> {
     let store = AddressableGraphStore::new(MemoryBackend::new(), graph_id);
     let (old, new) = (
@@ -125,14 +112,11 @@ fn expected_writes(graph_id: Uuid, before: &Graph, after: &Graph) -> BTreeSet<St
     keys
 }
 
-/// The puts of a store's first collecting publication: `writes` and the
-/// record of its one sweep (engine split D173).
 fn first_collecting(graph_id: Uuid, mut writes: BTreeSet<String>) -> BTreeSet<String> {
     writes.insert(format!("{}swept", prefix(graph_id)));
     writes
 }
 
-/// A full reader opens the head at `generation` and sees `graph`.
 async fn reads_back(backend: &Counting, graph_id: Uuid, graph: &Graph, generation: &str) {
     let view = AddressableGraphStore::new(backend.clone(), graph_id)
         .open(ResidencyRoots::default())
@@ -181,8 +165,6 @@ fn write_recorded_graph_leaves_out_what_the_head_holds() {
         let store = AddressableGraphStore::new(backend.clone(), graph_id);
         let source = graph(8);
         let first = store.write_recorded_graph(&source).await.unwrap();
-        // The first publication writes everything: 16 records, the one row
-        // chunk, catalog, head.
         let everything = expected_writes(graph_id, &Graph::new(), &source);
         assert_eq!(everything.len(), 19);
         assert_eq!(
@@ -191,7 +173,6 @@ fn write_recorded_graph_leaves_out_what_the_head_holds() {
         );
         reads_back(&backend, graph_id, &source, &first).await;
 
-        // The same graph again: only the head.
         assert_eq!(store.write_recorded_graph(&source).await.unwrap(), first);
         assert_eq!(
             backend.last_puts(&prefix(graph_id)),
@@ -199,8 +180,6 @@ fn write_recorded_graph_leaves_out_what_the_head_holds() {
         );
         reads_back(&backend, graph_id, &source, &first).await;
 
-        // One Surface changed: its record, its row chunk, the catalog and the
-        // head.
         let changed = retitled(&source, 3);
         let expected = expected_writes(graph_id, &source, &changed);
         assert_eq!(expected.len(), 4, "{expected:?}");
@@ -211,7 +190,6 @@ fn write_recorded_graph_leaves_out_what_the_head_holds() {
     });
 }
 
-/// The one graph a session published, by its keys.
 async fn published_graph(backend: &Counting) -> Uuid {
     let ids: BTreeSet<_> = backend
         .list("graphs/")
@@ -259,8 +237,6 @@ fn a_published_commit_leaves_out_what_the_head_holds() {
         );
         reads_back(&backend, graph_id, session.graph(), &first).await;
 
-        // One Surface retitled in a published commit: its record, the catalog
-        // and the head join the commit, nothing else of the publication.
         let before = session.graph().clone();
         let key = before.get_node_key_by_id(Uuid::from_u128(3)).unwrap();
         let (_, second) = session
@@ -278,7 +254,6 @@ fn a_published_commit_leaves_out_what_the_head_holds() {
         assert_eq!(expected.len(), 4, "{expected:?}");
         assert_eq!(backend.last_puts(&prefix(graph_id)), expected);
         reads_back(&backend, graph_id, session.graph(), &second).await;
-        // A cold reopen of the session reads the same publication.
         let reopened = sessions.open(session.id()).await.unwrap();
         reads_back(&backend, graph_id, reopened.graph(), &second).await;
     });

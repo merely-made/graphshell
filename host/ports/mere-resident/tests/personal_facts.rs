@@ -1,9 +1,3 @@
-// Copyright 2026 Mark AB (markik)
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Real owner replacement and two admitted apps; public synthetic facts only.
 use castellan::{
     authority::PersonaeHost,
     custody::{IdentityVault, InMemoryStorage, Profile},
@@ -20,11 +14,13 @@ use std::{process::Command, sync::Arc, time::Duration};
 #[path = "support/fixture_wallet.rs"]
 mod fixture_wallet;
 
-/// The persona whose reservoir both phases open.
-fn persona() -> PersonaId {
-    PersonaId::from_uuid(uuid::Uuid::from_u128(0x5046))
+fn owner() -> personae::carry::PersonaChainRoot {
+    personae::carry::PersonaChainRoot(Ed25519Keypair::from_seed([0x38; 32]).public_key().to_bytes())
 }
-/// The app door, named by the parent-owned root so every phase reaches the same one.
+
+fn persona() -> PersonaId {
+    owner().persona_id()
+}
 fn endpoint(root: &std::path::Path) -> String {
     let name = root.file_name().unwrap().to_string_lossy();
     #[cfg(windows)]
@@ -35,7 +31,7 @@ fn endpoint(root: &std::path::Path) -> String {
 #[test]
 fn shared_births_survive_a_fresh_owner_process() {
     let root = tempfile::tempdir().unwrap();
-    fixture_wallet::provision(&root.path().join("shared"), persona());
+    fixture_wallet::provision(&root.path().join("shared"), owner());
     for mode in ["create", "reopen"] {
         let output = Command::new(std::env::current_exe().unwrap())
             .args([
@@ -100,6 +96,9 @@ fn personal_facts_child() {
    assert_eq!(serde_json::to_value(first.catalog().await.unwrap()).unwrap(),expected);
    assert_eq!(serde_json::to_value(second.catalog().await.unwrap()).unwrap(),expected);
   }
+  let mut plain=mere_resident::domain_client::DomainClient::open(&address,AppId::new("cleromancy"),mere_resident::resident_reservoir::mere_client_declaration(),"personal-facts").await.unwrap();
+  assert_eq!(plain.heads().await.unwrap().len(),1);
+  plain.close().await.unwrap();
   second.close().await.unwrap();first.close().await.unwrap();attachment.close().await.unwrap();
  });
 }

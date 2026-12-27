@@ -1,23 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The resident's account of itself and its owner-only stop, on the
-//! application door (djinn test harness plan, rulings 7 and 9).
-//!
-//! `resident-status-v1` is read-only: how this start unlocked, what protects
-//! the vault, the lock state (Unlocked until the vault lock exists), the
-//! endpoints it serves, the ticket it listens on, whether it is ready, and
-//! the services it was configured for with which of them opened.
-//! `resident-control-v1` takes two intents: stop, and the resident leaves the
-//! way Ctrl-C makes it leave; and unlock (vault lock ruling 41), carrying the
-//! passphrase `djinn --unlock` read at the terminal. Only this route, never
-//! the status route, carries it. They are separate routes so that granting the
-//! status to an application never grants it the stop. Both are granted to
-//! the `djinn` label alone, as the device directory is.
-
 use std::future::Future;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
@@ -46,29 +26,24 @@ use scenotime::{Revision, SceneEpoch, SceneSnapshot};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 
+use crate::control_lock::LOCK_INTENT;
 use crate::resident_devices::DEVICE_DIRECTORY_APP;
 
 pub const RESIDENT_STATUS_ROUTE: &str = "resident-status-v1";
 pub const RESIDENT_CONTROL_ROUTE: &str = "resident-control-v1";
-/// The one caller both routes are granted to: djinn's own CLI.
 pub const RESIDENT_APP: &str = DEVICE_DIRECTORY_APP;
-pub const STATUS_SCHEMA: &str = "djinn.resident-status/v1";
+pub const STATUS_SCHEMA: &str = "djinn.resident-status/v2";
 pub const STOP_INTENT: &str = "djinn.resident/stop-v1";
-/// Unlock by passphrase; the payload is the passphrase's raw bytes.
 pub const UNLOCK_INTENT: &str = "djinn.resident/unlock-v1";
-/// Show the resident's own unlock prompt; the payload is empty, and no
-/// credential crosses the pipe (vault lock ruling 47).
 pub const UNLOCK_NATIVE_INTENT: &str = "djinn.resident/unlock-native-v1";
-/// Launch a granted application by the launch its owner grant pins; the
-/// payload is the application's label.
 pub const LAUNCH_INTENT: &str = "djinn.resident/launch-v1";
 
-/// Launches a granted application by label; the reason on refusal.
 pub type Launcher = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
+pub const OPEN_PANEL_INTENT: &str = "djinn.resident/open-mere-panel-v1";
+pub type PanelOpener = Arc<dyn Fn(mere_overmap::owner_window::Focus) -> Result<(), String> + Send + Sync>;
 const STATUS_SESSION: &str = "djinn.resident-status/v1";
 const CONTROL_SESSION: &str = "djinn.resident-control/v1";
 
-/// How this start opened the vault.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StartupUnlockV1 {
@@ -110,18 +85,8 @@ impl From<VaultLockView> for LockStateV1 {
     }
 }
 
-/// Which listener holds the agent endpoint.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AgentListenerV1 {
-    Standard,
-    Receipt,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResidentEndpointsV1 {
-    pub agent: String,
-    pub agent_listener: AgentListenerV1,
     pub browser: String,
     pub app: String,
 }
@@ -130,117 +95,47 @@ pub struct ResidentEndpointsV1 {
 pub struct SyncStatusV1 {
     pub node_id: String,
     pub ticket: String,
+    #[serde(default)]
+    pub keys: SyncKeysV1,
 }
 
-/// The resident, as it reports itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SyncKeysV1 {
+    #[default]
+    Attested,
+    Listed,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResidentStatusV1 {
     pub schema: String,
-    /// The binary's version and commit (long-runs L5); absent from a
-    /// resident built before it reported them.
     #[serde(default)]
     pub build: Option<crate::build_identity::BuildV1>,
     pub pid: u32,
     pub started_ms: u64,
-    /// Launched by the installer with `--installed`.
     pub installed: bool,
-    /// Every lane open and every door served.
     pub ready: bool,
     pub startup_unlock: StartupUnlockV1,
     pub protection: ProtectionV1,
     pub lock: LockStateV1,
     pub endpoints: ResidentEndpointsV1,
-    /// Absent when personal sync is off.
     pub sync: Option<SyncStatusV1>,
-    /// Each application connection the door admitted and still serves, with
-    /// what its label rests on (capability door plan, I1).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub connections: Vec<AppConnectionV1>,
-    /// What the resident was configured for and which of it opened (long-runs
-    /// D59); absent before it is ready, and from one built before it reported
-    /// them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub services: Option<crate::resident_services::ServicesV1>,
-}
-
-/// One admitted application connection, as status reports it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AppConnectionV1 {
-    pub app: String,
-    pub route: String,
-    /// What the label rests on: development mode, a macOS signature, a
-    /// Windows image (the same-user posture of a path) or a process Djinn
-    /// launched.
-    pub identity: ostiary::declaration::IdentityBasis,
-    /// The OS account of the peer, where the OS said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub peer: Option<String>,
+    pub profile_mismatch: Option<crate::status_profile::ProfileMismatchV1>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssh_certificate: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sync_stopped: Option<String>,
 }
 
-/// Keeps [`ResidentStatusV1::connections`] current: the door enters each
-/// connection it admits, and the entry leaves when the connection ends.
-#[derive(Clone)]
-pub struct ConnectionLedger {
-    status: ResidentStatusSource,
-    entries: Arc<std::sync::Mutex<(u64, std::collections::BTreeMap<u64, AppConnectionV1>)>>,
-}
+mod connections;
+pub use connections::{AppConnectionV1, ConnectionLedger, LedgerEntry};
 
-/// An entry in the ledger, removed when dropped.
-pub struct LedgerEntry {
-    ledger: ConnectionLedger,
-    id: u64,
-}
-
-impl ConnectionLedger {
-    pub fn new(status: ResidentStatusSource) -> Self {
-        Self {
-            status,
-            entries: Arc::default(),
-        }
-    }
-
-    /// Enter `connection` until the returned entry is dropped.
-    pub fn enter(&self, connection: AppConnectionV1) -> LedgerEntry {
-        let id = {
-            let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
-            entries.0 += 1;
-            let id = entries.0;
-            entries.1.insert(id, connection);
-            id
-        };
-        self.publish();
-        LedgerEntry {
-            ledger: self.clone(),
-            id,
-        }
-    }
-
-    fn publish(&self) {
-        let connections: Vec<_> = self
-            .entries
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .1
-            .values()
-            .cloned()
-            .collect();
-        self.status.update(|status| status.connections = connections);
-    }
-}
-
-impl Drop for LedgerEntry {
-    fn drop(&mut self) {
-        self.ledger
-            .entries
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .1
-            .remove(&self.id);
-        self.ledger.publish();
-    }
-}
-
-/// The status the resident keeps current and the route reads.
 #[derive(Clone)]
 pub struct ResidentStatusSource(
     Arc<RwLock<ResidentStatusV1>>,
@@ -253,15 +148,11 @@ impl ResidentStatusSource {
         Self(Arc::new(RwLock::new(status)), Default::default(), Arc::default())
     }
 
-    /// The same lifecycle owner used by the running process. Disabled logs
-    /// contribute no diagnostics resource to the status route.
     pub fn with_events(mut self, events: crate::resident_events::EventLog) -> Self {
         self.1 = events;
         self
     }
 
-    /// Report the services from now on, read from the grants at each read.
-    /// Set once, when every route is registered.
     pub fn set_services(&self, report: crate::resident_services::ServiceReport) {
         let _ = self.2.set(report);
     }
@@ -279,27 +170,21 @@ impl ResidentStatusSource {
     }
 }
 
-/// Unlocks the resident's vault by passphrase; the reason on refusal.
 pub type Unlocker = Arc<dyn Fn(&[u8]) -> Result<(), String> + Send + Sync>;
 
-/// Shows the resident's own unlock prompt and unlocks from it.
 pub type NativeUnlocker = Arc<dyn Fn() -> Result<(), String> + Send + Sync>;
 
-/// The control route's two ways in to an unlock.
 #[derive(Clone, Default)]
 pub struct ControlUnlock {
-    /// `djinn --unlock`: a passphrase read at the caller's terminal.
     pub passphrase: Option<Unlocker>,
-    /// `djinn --unlock --native`: the resident's own prompt.
     pub native: Option<NativeUnlocker>,
+    pub lock: Option<crate::control_lock::Locker>,
 }
 
-/// The stop the control route raises and the run loop waits on.
 #[derive(Clone, Default)]
 pub struct StopSignal(Arc<Notify>);
 
 impl StopSignal {
-    /// `notify_one` keeps a permit, so a stop before the loop waits is kept.
     pub fn raise(&self) {
         self.0.notify_one();
     }
@@ -309,11 +194,8 @@ impl StopSignal {
     }
 }
 
-/// The default endpoints a start would take, which only the installed
-/// resident may hold (harness plan ruling 8). Empty when `installed`.
 pub fn default_endpoints_taken(
     installed: bool,
-    standard_agent: bool,
     (browser, default_browser): (&str, &str),
     (app, default_app): (&str, &str),
 ) -> Vec<&'static str> {
@@ -328,9 +210,6 @@ pub fn default_endpoints_taken(
         }
     };
     let mut taken = Vec::new();
-    if standard_agent {
-        taken.push("the standard SSH agent endpoint");
-    }
     if same(browser, default_browser) {
         taken.push("the default browser endpoint");
     }
@@ -340,13 +219,10 @@ pub fn default_endpoints_taken(
     taken
 }
 
-/// Serve a resident route to the applications whose grant names it: the
-/// resident's own command line (`crate::applications::resident_grant`).
 pub fn grant(grants: &AppRouteGrants, route: ResidentEndpointRoute) {
     grants.update(|routes| routes.serve(route));
 }
 
-/// Open one of the resident's own routes as its command line, declaring it.
 pub async fn open_resident_route(
     endpoint: &str,
     route: ostiary::app_admission::AppRouteId,
@@ -364,7 +240,7 @@ fn route(id: &str) -> ResidentEndpointRoute {
     ResidentEndpointRoute::new(id, Duration::from_millis(50)).expect("resident route is valid")
 }
 
-fn request(session: &str) -> ProjectionRequest {
+pub(crate) fn request(session: &str) -> ProjectionRequest {
     ProjectionRequest {
         version: ProtocolVersion::V1,
         session: ProjectionSession(session.into()),
@@ -372,9 +248,7 @@ fn request(session: &str) -> ProjectionRequest {
     }
 }
 
-/// One card whose media is a typed JSON resource, as the device directory
-/// serves its own.
-fn card_snapshot(session: &str, label: &str, card_bytes: &[u8]) -> ProjectionSnapshot {
+pub(crate) fn card_snapshot(session: &str, label: &str, card_bytes: &[u8]) -> ProjectionSnapshot {
     let mut scene = Scene::new();
     let source = scene.intern_source(SourceRef::new(session, "status"));
     scene.items.push(ProjectedItem {
@@ -421,8 +295,6 @@ fn card_snapshot(session: &str, label: &str, card_bytes: &[u8]) -> ProjectionSna
     }
 }
 
-/// The status route's endpoint. A snapshot keeps its bytes, so the
-/// resources it names stay servable while the status moves.
 pub struct ResidentStatusEndpoint {
     source: ResidentStatusSource,
     current: Option<Vec<Vec<u8>>>,
@@ -486,7 +358,6 @@ impl ProjectionSource for ResidentStatusEndpoint {
                 value("ready", status.ready.to_string()),
                 value("lock", format!("{:?}", status.lock)),
                 value("unlocked by", format!("{:?}", status.startup_unlock)),
-                value("agent", status.endpoints.agent.clone()),
             ],
             badges: Vec::new(),
             media,
@@ -533,18 +404,13 @@ impl IntentSink for ResidentStatusEndpoint {
     }
 }
 
-/// How long a stop waits for the asking session to end (ruling 88).
 const STOP_FALLBACK: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// The control route's endpoint: stop, and unlock when given an unlocker.
-///
-/// One per session. A stop is raised when the session that asked for it
-/// ends, so the reply is written before the shutdown begins, or after
-/// [`STOP_FALLBACK`] if the session stays open (vault lock plan, ruling 88).
 pub struct ResidentControlEndpoint {
     stop: StopSignal,
     unlock: ControlUnlock,
     launch: Option<Launcher>,
+    panel: Option<PanelOpener>,
     stop_asked: bool,
 }
 
@@ -554,6 +420,7 @@ impl ResidentControlEndpoint {
             stop,
             unlock: ControlUnlock::default(),
             launch: None,
+            panel: None,
             stop_asked: false,
         }
     }
@@ -565,7 +432,6 @@ impl ResidentControlEndpoint {
         Self::register_with_unlock(stop, ControlUnlock::default(), catalog)
     }
 
-    /// Register the route with its unlock intents served by `unlock`.
     pub fn register_with_unlock(
         stop: StopSignal,
         unlock: ControlUnlock,
@@ -574,19 +440,25 @@ impl ResidentControlEndpoint {
         Self::register_with(stop, unlock, None, catalog)
     }
 
-    /// Register the route with its unlock intents, and the launch intent
-    /// served by `launch` when there is one.
     pub fn register_with(
         stop: StopSignal,
         unlock: ControlUnlock,
         launch: Option<Launcher>,
         catalog: &mut ResidentEndpointCatalog,
     ) -> Result<ResidentEndpointRoute, ResidentEndpointCatalogError> {
+        Self::register_with_panel(stop, unlock, launch, None, catalog)
+    }
+
+    pub fn register_with_panel(
+        stop: StopSignal, unlock: ControlUnlock, launch: Option<Launcher>,
+        panel: Option<PanelOpener>, catalog: &mut ResidentEndpointCatalog,
+    ) -> Result<ResidentEndpointRoute, ResidentEndpointCatalogError> {
         catalog.register(RESIDENT_CONTROL_ROUTE, "Resident control", move |_| {
             Ok(Self {
                 stop: stop.clone(),
                 unlock: unlock.clone(),
                 launch: launch.clone(),
+                panel: panel.clone(),
                 stop_asked: false,
             })
         })?;
@@ -595,7 +467,6 @@ impl ResidentControlEndpoint {
 }
 
 impl Drop for ResidentControlEndpoint {
-    /// The asking session has ended, its reply written: the stop goes now.
     fn drop(&mut self) {
         if self.stop_asked {
             self.stop.raise();
@@ -641,7 +512,6 @@ impl IntentSink for ResidentControlEndpoint {
         if intent.session.0 != CONTROL_SESSION {
             return Err("resident-control intent names another session".into());
         }
-        // Owned and cleared on every path out, refused or not.
         let payload = zeroize::Zeroizing::new(intent.payload);
         match intent.intent.as_str() {
             STOP_INTENT => {
@@ -666,6 +536,15 @@ impl IntentSink for ResidentControlEndpoint {
                 },
                 None => refused("a native unlock"),
             }),
+            LOCK_INTENT => Ok(match &self.unlock.lock {
+                Some(lock) if payload.is_empty() => answer(lock()),
+                Some(_) => IntentResult::Rejected { reason: "the lock carries nothing".into() },
+                None => refused("a lock"),
+            }),
+            OPEN_PANEL_INTENT => Ok(match (self.panel.as_ref(), parse_panel_focus(&payload)) {
+                (Some(open), Some(focus)) => answer(open(focus)),
+                _ => refused("a Mere window"),
+            }),
             LAUNCH_INTENT => Ok(match (&self.launch, std::str::from_utf8(&payload)) {
                 (Some(launch), Ok(app)) => answer(launch(app)),
                 (Some(_), Err(_)) => IntentResult::Rejected {
@@ -675,11 +554,22 @@ impl IntentSink for ResidentControlEndpoint {
             }),
             _ => Ok(IntentResult::Rejected {
                 reason: format!(
-                    "resident control takes {STOP_INTENT}, {UNLOCK_INTENT}, {UNLOCK_NATIVE_INTENT} or {LAUNCH_INTENT}"
+                    "resident control takes {STOP_INTENT}, {UNLOCK_INTENT}, {UNLOCK_NATIVE_INTENT}, {LOCK_INTENT}, {OPEN_PANEL_INTENT} or {LAUNCH_INTENT}"
                 ),
             }),
         }
     }
+}
+
+fn parse_panel_focus(bytes: &[u8]) -> Option<mere_overmap::owner_window::Focus> {
+    if bytes.len() > 512 { return None; }
+    let focus: mere_overmap::owner_window::Focus = serde_json::from_slice(bytes).ok()?;
+    (focus.domain.is_some() || (focus.graph.is_none() && focus.mere_id.is_none())).then_some(focus)
+}
+
+pub async fn request_panel(client: &mut AppBrokerClient, focus: &mere_overmap::owner_window::Focus) -> Result<(), AppClientError> {
+    let bytes = serde_json::to_vec(focus).expect("a focus is JSON data");
+    control_intent(client, OPEN_PANEL_INTENT, bytes, "the Mere window").await
 }
 
 fn answer(result: Result<(), String>) -> IntentResult {
@@ -695,7 +585,6 @@ fn refused(what: &str) -> IntentResult {
     }
 }
 
-/// Read the status through an open `resident-status-v1` route.
 async fn status_card(
     client: &mut AppBrokerClient,
 ) -> Result<(ProjectionSession, PortableCardV1), AppClientError> {
@@ -727,8 +616,6 @@ pub async fn read_status(client: &mut AppBrokerClient) -> Result<ResidentStatusV
     )?)
 }
 
-/// Read the optional redacted lifecycle resource on the same admitted status
-/// route. Absence is disabled coverage, never a successful empty observation.
 pub async fn read_diagnostics(
     client: &mut AppBrokerClient,
 ) -> Result<Option<serde_json::Value>, AppClientError> {
@@ -746,13 +633,10 @@ pub async fn read_diagnostics(
     Ok(Some(value))
 }
 
-/// Ask the resident to stop through an open `resident-control-v1` route.
 pub async fn request_stop(client: &mut AppBrokerClient) -> Result<(), AppClientError> {
     control_intent(client, STOP_INTENT, Vec::new(), "stop").await
 }
 
-/// Unlock the resident by passphrase through an open `resident-control-v1`
-/// route: what `djinn --unlock` sends once the terminal has the passphrase.
 pub async fn request_unlock(
     client: &mut AppBrokerClient,
     passphrase: &[u8],
@@ -760,13 +644,10 @@ pub async fn request_unlock(
     control_intent(client, UNLOCK_INTENT, passphrase.to_vec(), "unlock").await
 }
 
-/// Ask the resident to launch a granted application by the launch its owner
-/// grant pins (`djinn --launch <app>`).
 pub async fn request_launch(client: &mut AppBrokerClient, app: &str) -> Result<(), AppClientError> {
     control_intent(client, LAUNCH_INTENT, app.as_bytes().to_vec(), "the launch").await
 }
 
-/// Ask the resident to show its own unlock prompt: nothing crosses the pipe.
 pub async fn request_native_unlock(client: &mut AppBrokerClient) -> Result<(), AppClientError> {
     control_intent(
         client,
@@ -777,7 +658,7 @@ pub async fn request_native_unlock(client: &mut AppBrokerClient) -> Result<(), A
     .await
 }
 
-async fn control_intent(
+pub(crate) async fn control_intent(
     client: &mut AppBrokerClient,
     intent: &str,
     payload: Vec<u8>,
@@ -823,8 +704,6 @@ mod tests {
         }
     }
 
-    /// Ruling 88: the stop waits for the asking session to end, so its
-    /// reply is written first; a session left open still stops in time.
     #[tokio::test]
     async fn a_stop_is_raised_when_the_asking_session_ends() {
         use std::time::Duration;
@@ -850,8 +729,6 @@ mod tests {
         drop(open);
     }
 
-    /// The launch intent names a granted application; the resident's
-    /// launcher decides, and an endpoint without one refuses.
     #[test]
     fn the_launch_intent_asks_the_launcher_by_label() {
         let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -884,9 +761,29 @@ mod tests {
         assert_eq!(*asked.lock().unwrap(), ["knot-editor", "turnstone"]);
     }
 
-    /// Ruling 47: `unlock-native-v1` carries nothing. A payload, a
-    /// passphrase sent where none belongs, is refused before the resident's
-    /// prompt runs; the empty one runs it.
+    #[test]
+    fn panel_intent_only_accepts_a_focus_and_returns_an_ack() {
+        let count = Arc::new(AtomicUsize::new(0));
+        let mut control = ResidentControlEndpoint::new(StopSignal::default());
+        let hits = count.clone();
+        control.panel = Some(Arc::new(move |focus| {
+            assert_eq!(focus.domain.unwrap().as_str(), "notes");
+            hits.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }));
+        let mut invoke = |payload: &[u8]| control.invoke(IntentInvocation {
+            session: ProjectionSession(CONTROL_SESSION.into()), target: InstanceId(0),
+            observed_epoch: SceneEpoch(1), observed_revision: Revision(1),
+            intent: OPEN_PANEL_INTENT.into(), payload: payload.to_vec(),
+        }).unwrap();
+        for invalid in [br#"{"domain":"notes","roster":["me"]}"#.as_slice(),
+                        br#"{"domain":"../notes"}"#, br#"{"graph":"00000000-0000-0000-0000-000000000001"}"#] {
+            assert!(matches!(invoke(invalid), IntentResult::Rejected { .. }));
+        }
+        assert_eq!(invoke(br#"{"domain":"notes"}"#), IntentResult::Accepted);
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
     #[test]
     fn the_native_unlock_refuses_any_payload() {
         let prompts = Arc::new(AtomicUsize::new(0));
@@ -895,12 +792,14 @@ mod tests {
             stop_asked: false,
             stop: StopSignal::default(),
             launch: None,
+            panel: None,
             unlock: ControlUnlock {
                 passphrase: None,
                 native: Some(Arc::new(move || {
                     counted.fetch_add(1, Ordering::SeqCst);
                     Ok(())
                 })),
+                lock: None,
             },
         };
         let refused = control

@@ -1,36 +1,18 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The optional build adapter (mod projects MP2, D1): the host never builds; an
-//! external toolchain does, when one is present. Without it a project uses
-//! prebuilt components.
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// A component a builder produced.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BuiltComponent {
     pub path: PathBuf,
-    /// The toolchain's own output, for the run log.
     pub log: String,
 }
 
-/// Why a build produced no component.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BuildError {
-    /// The toolchain is not there to run.
     ToolchainAbsent { tool: String, why: String },
-    /// The toolchain runs but cannot build for the component target.
     TargetMissing { target: String },
-    /// The project has no usable manifest.
     BadProject(String),
-    /// The build ran and failed.
     Failed { status: String, stderr: String },
-    /// The build succeeded but left no component where one was expected.
     NoArtifact { expected: String },
 }
 
@@ -60,16 +42,10 @@ impl std::fmt::Display for BuildError {
 
 impl std::error::Error for BuildError {}
 
-/// Turns a project directory into a component. The only implementation here shells
-/// out to cargo; another toolchain is another implementation.
 pub trait ComponentBuilder {
-    /// # Errors
-    ///
-    /// The reason no component was produced.
     fn build(&self, project: &Path) -> Result<BuiltComponent, BuildError>;
 }
 
-/// `cargo build --target wasm32-wasip2 --release` in the project directory.
 #[derive(Clone, Debug)]
 pub struct CargoBuilder {
     cargo: PathBuf,
@@ -85,7 +61,6 @@ impl Default for CargoBuilder {
 }
 
 impl CargoBuilder {
-    /// The `cargo` found on `PATH`.
     pub fn new() -> Self {
         Self {
             cargo: PathBuf::from("cargo"),
@@ -93,14 +68,12 @@ impl CargoBuilder {
         }
     }
 
-    /// Use this cargo executable instead (also how a test says cargo is missing).
     #[must_use]
     pub fn with_cargo(mut self, cargo: impl Into<PathBuf>) -> Self {
         self.cargo = cargo.into();
         self
     }
 
-    /// Build into this directory instead of `<project>/target`.
     #[must_use]
     pub fn with_target_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.target_dir = Some(dir.into());
@@ -108,7 +81,6 @@ impl CargoBuilder {
     }
 }
 
-/// The artifact stem: `[lib] name`, else the package name, dashes as underscores.
 fn artifact_stem(project: &Path) -> Result<String, BuildError> {
     let manifest = project.join("Cargo.toml");
     let text = std::fs::read_to_string(&manifest)
@@ -142,8 +114,6 @@ impl ComponentBuilder for CargoBuilder {
         if let Some(dir) = &self.target_dir {
             cmd.arg("--target-dir").arg(dir);
         }
-        // The project resolves its own toolchain: an embedding cargo's variables
-        // must not leak into it (as the fixture guests' build script does).
         for (key, _) in std::env::vars() {
             if key == "CARGO_HOME" || key == "CARGO_BUILD_JOBS" {
                 continue;

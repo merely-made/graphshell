@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! The exact relation-cell input seam shared by the controller and inspector.
-//! Cell multiplicity is not assertion multiplicity or a measured force value.
 use kernel::graph::{Graph, NodeKey, RelationTerm};
 use mere::model::relation::legacy;
 use mere::model::{GraphStratum, RelationSelector};
@@ -13,11 +6,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
-/// The selector a cell keys a relation by ([`RelationTerm::selector`]).
 pub fn selector_for_relation_kind(kind: &RelationTerm) -> RelationSelector {
     kind.selector()
 }
-/// One edge slot per visible projected relation row, including parallel buckets.
 pub fn visible_edges(
     graph: &Graph,
     hidden: impl Fn(NodeKey, NodeKey, RelationSelector) -> bool,
@@ -40,10 +31,8 @@ pub struct CellOwner {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CellInput {
     pub owner: CellOwner,
-    /// Rows sharing this selector and source owner are grouped; hiding hides this group.
     pub rows: usize,
     pub hidden: bool,
-    /// Exact held handles, deduplicated across grouped parallel buckets.
     pub assertions: BTreeSet<String>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -166,8 +155,6 @@ pub fn inspect_pair_with_link_hides(
     })
 }
 
-/// A legacy member's relation: its family and sub-kind names read as the
-/// IRI they meant, or the traversal family.
 pub(crate) fn legacy_relation_kind(member: &LinkLegacyMember) -> Option<RelationTerm> {
     if legacy::family_iri(&member.family)
         == kernel::workspace::iri(kernel::workspace::ids::FAMILY_TRAVERSAL)

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::canvas::Canvas;
 use kernel::geometry::PortablePoint;
@@ -70,6 +64,18 @@ fn counter(canvas: &mut Canvas) -> Arc<AtomicUsize> {
         Ok(())
     })));
     counter
+}
+
+#[test]
+fn field_runtime_any_edit_wakes_a_map_whose_pages_a_field_pulls() {
+    let (mut canvas, node, _) = canvas(NodeSelector::All, FieldExtent::Global);
+    canvas.park_physics();
+    let title = "Edited".to_string();
+    canvas.ingest_graph(|graph| {
+        apply_graph_delta(graph, GraphDelta::SetNodeTitle { key: node, title });
+        true
+    });
+    assert!(canvas.is_settling());
 }
 
 #[test]

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::graph::apply::add_node;
 use crate::persistence::PersistedResourceFacet;
@@ -108,9 +102,6 @@ fn freezes_surface_pair_buckets_as_independent_immutable_resource_facets() {
         3,
         "parallel and antiparallel pair buckets are retained"
     );
-    // Traversal is the surface's event history, which a frozen reading of
-    // assertion records does not hold (declared-lens D22): the parallel
-    // traversal-only bucket freezes as an empty row.
     assert!(
         frozen
             .statements()

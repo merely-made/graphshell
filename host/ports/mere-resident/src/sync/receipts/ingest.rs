@@ -1,35 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Receipt ingest: a scenario-receipt directory becomes graph facts.
-//!
-//! A capture without provenance is an image nobody can place six months
-//! later. The remote-receipt lane (`genet/scripts/remote-receipt.ps1`) already
-//! binds every artifact to a commit, a machine, a session type and a scenario
-//! in a `manifest.json`; this module turns that directory into the personal
-//! graph's own vocabulary so the binding is a replicated fact rather than a
-//! JSON file in an unversioned directory.
-//!
-//! The whole of R1 (replication) falls out of one observation: the events this
-//! emits — [`PersonalGraphEvent::AddNode`], `SetFacet`, `AddTag`,
-//! `ObserveBlobAvailability` — are already what the resident host replicates.
-//! There is no second sync system, and this module deliberately does not
-//! contain one.
-//!
-//! **Ingest reads no clock.** Every timestamp comes from the manifest, because
-//! the facts are about when the *run* happened, not when it was filed. That
-//! also makes ingest deterministic: the same directory yields byte-identical
-//! events, which is what makes re-ingest a no-op rather than a duplicate.
-//!
-//! **Ingest verifies rather than trusts.** The manifest carries a SHA-256 per
-//! artifact, computed on the machine that produced it; the bytes that arrived
-//! are re-hashed here and a mismatch is a hard error. Blobs are then stored by
-//! their blake3 content hash (muniment's addressing), so identical captures
-//! from three machines dedupe to one blob with no work.
-
 use std::path::Path;
 
 use muniment::{Backend, BlobStore, Hash};
@@ -42,29 +10,14 @@ use crate::sync::receipts::manifest::{
 };
 use incipit_session::personal_sync::{BlobAvailabilityObservation, PersonalGraphEvent};
 
-/// What one ingest produced.
 #[derive(Clone, Debug)]
 pub struct IngestedReceipt {
-    /// The receipt's node id.
     pub node: Uuid,
-    /// Its stable address.
     pub address: String,
-    /// The graph events to author. Already in dependency order (the node
-    /// before anything that references it).
     pub events: Vec<PersonalGraphEvent>,
-    /// Each artifact's file name and the blake3 hash it was stored under.
     pub blobs: Vec<(String, Hash)>,
 }
 
-/// Read a receipt directory, store its artifacts, and produce the graph events
-/// that record it.
-///
-/// `device` names the machine holding the bytes — the blob-availability facts
-/// are per device, because a blob present here is not present everywhere.
-///
-/// Idempotent: the node id, every event, and every blob address derive from
-/// content and the manifest, so a second ingest of the same directory produces
-/// the same events over the same blobs and changes nothing.
 pub async fn ingest_directory<B: Backend>(
     dir: &Path,
     store: &BlobStore<B>,
@@ -78,8 +31,6 @@ pub async fn ingest_directory<B: Backend>(
     ingest_manifest(&manifest, dir, store, device).await
 }
 
-/// [`ingest_directory`] with the manifest already parsed — the seam a test or
-/// a caller holding the manifest in memory uses.
 pub async fn ingest_manifest<B: Backend>(
     manifest: &ReceiptManifest,
     dir: &Path,
@@ -96,8 +47,6 @@ pub async fn ingest_manifest<B: Backend>(
         title: manifest.title(),
     }];
 
-    // Tags are the cheap axis a list filters on: which product, which machine
-    // kind, and whether it passed.
     for tag in [
         format!("repo:{}", manifest.repo),
         format!("platform:{}", manifest.platform),
@@ -120,9 +69,6 @@ pub async fn ingest_manifest<B: Backend>(
         }
         let bytes = std::fs::read(&path)?;
 
-        // Verify before storing. The manifest is the claim; these bytes are
-        // the evidence, and a receipt whose evidence was corrupted in transit
-        // must not enter the graph looking sound.
         let found = hex_sha256(&bytes);
         if !artifact.sha256.is_empty() && !found.eq_ignore_ascii_case(&artifact.sha256) {
             return Err(ReceiptError::DigestMismatch {
@@ -140,8 +86,6 @@ pub async fn ingest_manifest<B: Backend>(
             "sha256": found,
         }));
 
-        // One availability fact per artifact per device, with a derived id so
-        // a re-ingest restates rather than appends.
         events.push(PersonalGraphEvent::ObserveBlobAvailability {
             observation: BlobAvailabilityObservation {
                 record_id: observation_id(node, &hash, device),
@@ -174,7 +118,6 @@ pub async fn ingest_manifest<B: Backend>(
     })
 }
 
-/// The provenance facet: everything needed to place this receipt later.
 fn run_facet(manifest: &ReceiptManifest) -> Value {
     json!({
         "repo": manifest.repo,
@@ -191,7 +134,6 @@ fn run_facet(manifest: &ReceiptManifest) -> Value {
     })
 }
 
-/// A blob-availability record id that is a function of what it asserts.
 fn observation_id(node: Uuid, blob: &Hash, device: &str) -> Uuid {
     let mut name = Vec::new();
     name.extend_from_slice(node.as_bytes());
@@ -248,7 +190,6 @@ mod tests {
         assert_eq!(a.node_id(), b.node_id());
         assert!(a.address().starts_with("receipt:woodshed/thinkpad/"));
 
-        // A different run is a different receipt.
         let other =
             ReceiptManifest::parse(&manifest_json("").replace("mark@thinkpad", "mark@imac"))
                 .unwrap();
@@ -289,7 +230,6 @@ mod tests {
                 Some(&b"frame bytes"[..]),
             );
 
-            // The node comes first; the facets and availability follow.
             assert!(matches!(
                 ingested.events.first(),
                 Some(PersonalGraphEvent::AddNode { .. })
@@ -314,8 +254,6 @@ mod tests {
         });
     }
 
-    /// The R0 done-condition: ingesting the same directory twice changes
-    /// nothing. This is content addressing proving itself.
     #[test]
     fn ingesting_twice_is_a_no_op() {
         pollster::block_on(async {
@@ -340,8 +278,6 @@ mod tests {
         });
     }
 
-    /// Two machines capturing the same frame store one blob. The point of
-    /// content addressing, and the reason this replaces a folder sync.
     #[test]
     fn identical_captures_from_two_machines_dedupe() {
         pollster::block_on(async {
@@ -370,13 +306,11 @@ mod tests {
         });
     }
 
-    /// A corrupted artifact must not enter the graph looking sound.
     #[test]
     fn a_digest_mismatch_is_refused() {
         pollster::block_on(async {
             let dir = tempfile::tempdir().unwrap();
             write_receipt(dir.path(), b"frame bytes");
-            // Something ate the file in transit.
             std::fs::write(dir.path().join("frame.png"), b"truncated").unwrap();
 
             let store = BlobStore::new(MemoryBackend::new());
@@ -391,10 +325,6 @@ mod tests {
         });
     }
 
-    /// R1's guard. A facet the sync selection does not list is silently not
-    /// projected, so a receipt gaining a third facet without gaining a lane
-    /// entry would replicate half-formed and nothing would say so. This makes
-    /// that a test failure instead.
     #[test]
     fn every_emitted_facet_is_in_the_sync_lane() {
         pollster::block_on(async {
@@ -416,8 +346,6 @@ mod tests {
                 }
             }
 
-            // And the node has to match the projection rule, or a device that
-            // declines the lane still materializes bare receipt nodes.
             assert!(ingested.address.starts_with(&sync_address_rule().prefix));
             assert_eq!(sync_address_rule().facet, FACET_RUN);
             assert!(lane.contains(&FACET_RUN));

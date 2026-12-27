@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -15,10 +9,11 @@ fn closing_with_active_page_subresource_and_favicon_joins_and_finishes_each_once
     let (actor, updates) = actor(bounded(3, 0, WAIT));
 
     assert!(actor.command(page(41, page_url.clone())));
-    assert!(actor.command(FetchCommand::Subresource(subresource_url.clone())));
+    assert!(actor.command(image(subresource_url.clone(), &page_url)));
     assert!(actor.command(FetchCommand::Favicon {
         request: 42,
         url: favicon_url.clone(),
+        page: page_url.clone(),
     }));
     let mut opened = vec![
         server.next_request(),
@@ -145,7 +140,7 @@ fn task_wake_panic_is_reported_after_the_terminal_update_without_hanging_join() 
         bounded(1, 0, WAIT),
     )
     .unwrap();
-    assert!(actor.command(FetchCommand::Subresource(url)));
+    assert!(actor.command(image(url.clone(), &url)));
     assert_eq!(server.next_request(), "/reservation-reused");
     match next_update(&updates) {
         FetchUpdate::Subresource(outcome) => assert!(outcome.result.is_ok()),

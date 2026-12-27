@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Serde adapters that seal a keyframe or diff wherever a carrier message
-//! carries one (D210, D219): a snapshot reply is a keyframe envelope, and a
-//! diffs reply a sequence of diff envelopes, each bound alone.
-//!
-//! A binary format carries the sealed bytes, both ways. A human-readable one
-//! carries the plain value: that is the native-messaging hop, where the host
-//! has already opened the envelope and the browser reads JSON (D220).
-//! [`crate::CarrierOutput`] is read field by field so that a keyframe inside
-//! it still knows which it is.
-
 use std::fmt;
 
 use serde::de::{self, Deserializer, SeqAccess, Visitor};
@@ -52,13 +36,9 @@ fn opened<'de, P: Enveloped, D: Deserializer<'de>>(deserializer: D) -> Result<P,
     deserializer.deserialize_bytes(Sealed(std::marker::PhantomData))
 }
 
-/// `#[serde(with)]` for a boxed keyframe.
 pub mod keyframe {
     use super::*;
 
-    /// # Errors
-    ///
-    /// When the keyframe does not seal.
     pub fn serialize<S: Serializer>(
         value: &ProjectionSnapshot,
         serializer: S,
@@ -66,9 +46,6 @@ pub mod keyframe {
         sealed(value, serializer)
     }
 
-    /// # Errors
-    ///
-    /// Every refusal [`super::super::open`] makes.
     pub fn deserialize<'de, D: Deserializer<'de>>(
         deserializer: D,
     ) -> Result<Box<ProjectionSnapshot>, D::Error> {
@@ -76,7 +53,6 @@ pub mod keyframe {
     }
 }
 
-/// `#[serde(with)]` for a run of diffs: an array of diff envelopes.
 pub mod diffs {
     use super::*;
 
@@ -114,9 +90,6 @@ pub mod diffs {
         }
     }
 
-    /// # Errors
-    ///
-    /// When a diff does not seal.
     pub fn serialize<S: Serializer>(
         value: &[ProjectionDiff],
         serializer: S,
@@ -128,9 +101,6 @@ pub mod diffs {
         seq.end()
     }
 
-    /// # Errors
-    ///
-    /// Every refusal [`super::super::open`] makes, for any diff.
     pub fn deserialize<'de, D: Deserializer<'de>>(
         deserializer: D,
     ) -> Result<Vec<ProjectionDiff>, D::Error> {
@@ -138,8 +108,6 @@ pub mod diffs {
     }
 }
 
-/// A keyframe that serializes as its envelope, for a carrier that sends one
-/// on its own (the WIT door's snapshot call).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Keyframe(pub ProjectionSnapshot);
 

@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
 use super::*;
 #[test]
 fn reading_dynamics_preserves_graph_selection_pose_and_pause() {
@@ -63,9 +58,7 @@ fn occurrence_controller_mode_is_explicit_and_inspection_uses_its_ordered_runs()
         (keys[0], keys[1]),
         (keys[1], keys[0]),
     ]);
-    canvas
-        .physics
-        .sync_edge_topology(canvas.controller_topology());
+    canvas.push_links();
 
     let report = canvas
         .inspect_dynamics(DynamicsTarget::Pair {

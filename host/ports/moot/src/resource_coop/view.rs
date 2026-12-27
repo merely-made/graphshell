@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Ordinary Cambium controls over a disclosed reading; the host routes intentions.
 use super::control::{Controller, Intent};
 use super::*;
 use cambium::{
@@ -38,8 +32,6 @@ fn action<S: 'static, A: 'static, F: Fn(&mut S, Intent) + Clone + 'static>(
     })
 }
 
-/// Each call renders one independent Controller. Inspection updates attention;
-/// operation buttons emit a typed intention through `send`, never store writes.
 pub fn view<S: 'static, A: 'static, F: Fn(&mut S, Intent) + Clone + 'static>(
     scope: &str,
     controller: &Controller,

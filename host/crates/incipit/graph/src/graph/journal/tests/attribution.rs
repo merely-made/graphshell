@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -309,8 +303,6 @@ fn exact_capture_attribution_survives_later_authors_and_absent_checkpoint_handle
     );
     let mut without_baseline = Graph::from_snapshot(&withdrawn.to_snapshot());
     journal.replay_from(Seq(3), &mut without_baseline).unwrap();
-    // Without the baseline the carry never saw the minter, so the handle
-    // keeps no asserter; no current writer captures one without.
     let conservative = without_baseline.persisted_edges_between(from, to);
     assert_eq!(
         conservative[0].retained_assertions()[2].provenance_iri,

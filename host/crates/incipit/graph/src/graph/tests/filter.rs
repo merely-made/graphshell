@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Tests for the facet filter engine (filter.rs).
-
 use super::super::filter::facet_keys;
 use super::super::filter::*;
 
@@ -24,18 +16,16 @@ fn proj(pairs: &[(&str, FacetValue)]) -> FacetProjection {
         .collect()
 }
 
-// G03 — canonical facet keys are valid, non-namespaced extensions are not
 #[test]
 fn canonical_keys_are_valid_non_namespaced_extensions_are_not() {
     assert!(facet_keys::is_valid(facet_keys::TITLE));
     assert!(facet_keys::is_valid(facet_keys::LIFECYCLE));
-    assert!(facet_keys::is_valid("myns:custom_facet")); // valid extension
-    assert!(!facet_keys::is_valid("custom_facet")); // missing namespace
-    assert!(!facet_keys::is_valid("ns:")); // empty name
-    assert!(!facet_keys::is_valid(":name")); // empty namespace
+    assert!(facet_keys::is_valid("myns:custom_facet"));
+    assert!(!facet_keys::is_valid("custom_facet"));
+    assert!(!facet_keys::is_valid("ns:"));
+    assert!(!facet_keys::is_valid(":name"));
 }
 
-// Spec §9: namespaced extension keys enforced
 #[test]
 fn invalid_extension_key_returns_error() {
     let pred = FacetPredicate {
@@ -51,10 +41,8 @@ fn invalid_extension_key_returns_error() {
     );
 }
 
-// Spec §9: operator semantics are type-safe
 #[test]
 fn type_mismatch_returns_error_not_panic() {
-    // Range on a text scalar is a type mismatch
     let pred = FacetPredicate {
         facet_key: facet_keys::TITLE.to_string(),
         operator: FacetOperator::Range,
@@ -71,7 +59,6 @@ fn type_mismatch_returns_error_not_panic() {
     );
 }
 
-// Spec §9: PMEST canonical facets are queryable
 #[test]
 fn eq_predicate_matches_scalar_facet() {
     let pred = FacetPredicate {
@@ -169,7 +156,6 @@ fn not_expr_inverts_predicate() {
     assert_eq!(expr.evaluate(&p_active).unwrap(), true);
 }
 
-// Omnibar token parser tests
 #[test]
 fn omnibar_facet_token_parses_eq() {
     let expr = parse_omnibar_facet_token("facet:lifecycle=Active").unwrap();
@@ -203,7 +189,6 @@ fn omnibar_facet_token_parses_exists() {
 
 #[test]
 fn omnibar_facet_token_rejects_invalid_key() {
-    // Non-namespaced extension key must be rejected
     assert!(parse_omnibar_facet_token("facet:custom_key=foo").is_none());
 }
 

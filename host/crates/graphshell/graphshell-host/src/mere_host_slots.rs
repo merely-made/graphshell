@@ -1,24 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The instance slot a node keeps within an epoch (engine binding D6).
-//!
-//! A build places nodes in the served layout's order, and that order moves
-//! when a node arrives. The slot does not: a node keeps its slot for the
-//! epoch, a new node appends one, and a node that leaves tombstones its slot
-//! for good. Visual order is the item order, kept where it still agrees with
-//! the layout, so an edit changes only the slots it touches.
-
 use std::collections::HashMap;
 
 use sceno::{Footprint, ProjectedItem, Representation, Scene, SourceIx, SourceRef, Transform2};
 use scenotime::{SceneSnapshot, SnapshotError};
 use uuid::Uuid;
 
-/// Room left between neighbours when the order is numbered afresh.
 const ORDER_SPACING: i32 = 1024;
 
 #[derive(Debug, Default)]
@@ -30,26 +15,19 @@ pub(super) struct InstanceSlots {
 
 #[derive(Debug)]
 struct Slot {
-    /// The node holding the slot; `None` once it left.
     node: Option<Uuid>,
-    /// Interned again for a slot whose node left, so the sources after it
-    /// keep their indices.
     source: SourceRef,
     order: Option<i32>,
 }
 
-/// One build's placement, slot by slot.
 #[derive(Debug)]
 pub(super) struct Placed {
-    /// Each slot's index in the layout's order; `None` for a node that left.
     pub rank: Vec<Option<usize>>,
     pub source: Vec<SourceRef>,
     pub order: Vec<Option<i32>>,
 }
 
 impl InstanceSlots {
-    /// Place the layout's nodes, in its order, into their slots for `epoch`.
-    /// Another epoch starts the slots afresh.
     pub fn place(&mut self, epoch: u64, layout: &[(Uuid, SourceRef)]) -> Placed {
         if self.epoch != Some(epoch) {
             *self = Self {
@@ -92,9 +70,6 @@ impl InstanceSlots {
         }
     }
 
-    /// Give every placed slot an order that rises along the layout's order,
-    /// keeping the orders already held where they still rise and fitting new
-    /// slots into the gaps; numbered afresh when they do not fit.
     fn order(&mut self, by_rank: &[usize]) {
         let held: Vec<i32> = by_rank
             .iter()
@@ -108,8 +83,6 @@ impl InstanceSlots {
         }
     }
 
-    /// Fit each run of unordered slots between its ordered neighbours.
-    /// `false` when a run does not fit.
     fn fill_gaps(&mut self, by_rank: &[usize]) -> bool {
         let mut fills = Vec::new();
         let mut index = 0;
@@ -132,7 +105,6 @@ impl InstanceSlots {
                 .and_then(|&slot| self.slots[slot].order)
                 .map(i64::from);
             let first = match (before, after) {
-                // Nothing ordered yet: number afresh, with room.
                 (None, None) => return false,
                 (Some(low), None) => low + 1,
                 (None, Some(high)) => high - run,
@@ -151,7 +123,6 @@ impl InstanceSlots {
     }
 }
 
-/// The item a slot whose node left holds until [`settle`] tombstones it.
 pub(super) fn left(source: SourceIx) -> ProjectedItem {
     ProjectedItem {
         source,
@@ -166,9 +137,6 @@ pub(super) fn left(source: SourceIx) -> ProjectedItem {
     }
 }
 
-/// Give a dense build its slots' item orders and tombstone the slots whose
-/// nodes left. Node slots start at `offset`; the session item, before them,
-/// is drawn first.
 pub(super) fn settle(
     snapshot: &mut SceneSnapshot,
     placed: &Placed,
@@ -202,7 +170,6 @@ mod tests {
             .collect()
     }
 
-    /// Each node's order, in the layout's order.
     fn orders(placed: &Placed, ids: &[u128], slots: &InstanceSlots) -> Vec<i32> {
         ids.iter()
             .map(|&n| placed.order[slots.of[&Uuid::from_u128(n)] as usize].unwrap())
@@ -214,7 +181,6 @@ mod tests {
         let mut slots = InstanceSlots::default();
         let first = slots.place(1, &layout(&[3, 2, 1]));
         assert_eq!(first.rank, [Some(0), Some(1), Some(2)]);
-        // The newest first: the layout moves, the slots do not.
         let second = slots.place(1, &layout(&[4, 3, 2, 1]));
         assert_eq!(second.rank, [Some(1), Some(2), Some(3), Some(0)]);
         let ids = [4, 3, 2, 1];

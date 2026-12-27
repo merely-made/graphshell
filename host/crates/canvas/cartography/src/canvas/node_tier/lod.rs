@@ -1,58 +1,14 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Which on-screen nodes hold a DOM gnode, and which pool element each holds.
-
 use std::collections::{HashMap, HashSet};
 
 use kernel::graph::NodeKey;
 
-/// An on-screen node the tier may give a gnode.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Candidate {
-    pub key: NodeKey,
-    /// Body side in screen pixels.
-    pub side_px: f32,
-    /// Squared distance from the viewport centre, px.
-    pub dist2: f32,
-    /// Selected, hovered, focused or pinned.
-    pub priority: bool,
-    /// Held a gnode last frame.
-    pub assigned: bool,
-}
-
-/// The nodes that get a gnode this frame, best first, at most `cap`.
-///
-/// A node qualifies by size or priority. Priority nodes go first, then those
-/// that already hold a gnode (so the set does not thrash at the cap), then the
-/// nearest to the viewport centre.
-pub(crate) fn select_dom(
-    candidates: &mut Vec<Candidate>,
-    cap: usize,
-    min_side: f32,
-) -> Vec<NodeKey> {
-    candidates.retain(|c| c.priority || c.side_px >= min_side);
-    candidates.sort_by(|a, b| {
-        b.priority
-            .cmp(&a.priority)
-            .then(b.assigned.cmp(&a.assigned))
-            .then(a.dist2.total_cmp(&b.dist2))
-    });
-    candidates.iter().take(cap).map(|c| c.key).collect()
-}
-
-/// A bounded set of pool elements and who holds each. Keeps a node on the same
-/// element while it stays chosen, so a pan does not rewrite every caption.
 #[derive(Default)]
 pub(crate) struct SlotAssigner {
     owner: Vec<Option<NodeKey>>,
+    last_owner: Vec<Option<NodeKey>>,
     slot_of: HashMap<NodeKey, usize>,
 }
 
-/// What an [`SlotAssigner::assign`] changed.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Reassigned {
     pub released: Vec<usize>,
@@ -60,11 +16,21 @@ pub(crate) struct Reassigned {
 }
 
 impl SlotAssigner {
-    /// Forget every holder and size the pool to `cap`.
-    pub fn reset(&mut self, cap: usize) {
-        self.owner.clear();
+    pub fn grow(&mut self, cap: usize) {
+        let cap = cap.max(self.owner.len());
         self.owner.resize(cap, None);
-        self.slot_of.clear();
+        self.last_owner.resize(cap, None);
+    }
+
+    pub fn release(&mut self, gone: impl Fn(NodeKey) -> bool) {
+        for owner in &mut self.owner {
+            if let Some(key) = *owner
+                && gone(key)
+            {
+                self.slot_of.remove(&key);
+                *owner = None;
+            }
+        }
     }
 
     pub fn capacity(&self) -> usize {
@@ -75,6 +41,7 @@ impl SlotAssigner {
         self.slot_of.get(&key).copied()
     }
 
+    #[cfg(test)]
     pub fn holds(&self, key: NodeKey) -> bool {
         self.slot_of.contains_key(&key)
     }
@@ -83,8 +50,6 @@ impl SlotAssigner {
         self.slot_of.len()
     }
 
-    /// Release holders not in `chosen`, then seat the rest in free elements.
-    /// `chosen` longer than the pool is cut to fit.
     pub fn assign(&mut self, chosen: &[NodeKey]) -> Reassigned {
         let keep: HashSet<NodeKey> = chosen.iter().copied().take(self.owner.len()).collect();
         let mut out = Reassigned::default();
@@ -97,27 +62,38 @@ impl SlotAssigner {
                 out.released.push(slot);
             }
         }
-        let mut free: std::vec::IntoIter<usize> = self
-            .owner
+        let mut free: Vec<usize> = (0..self.owner.len())
+            .filter(|&slot| self.owner[slot].is_none())
+            .collect();
+        free.sort_by_key(|&slot| self.last_owner[slot].is_some());
+        let left: HashMap<NodeKey, usize> = free
             .iter()
-            .enumerate()
-            .filter(|(_, owner)| owner.is_none())
-            .map(|(slot, _)| slot)
-            .collect::<Vec<_>>()
-            .into_iter();
+            .filter_map(|&slot| Some((self.last_owner[slot]?, slot)))
+            .collect();
+        let mut waiting = Vec::new();
         for &key in chosen.iter().take(self.owner.len()) {
             if self.slot_of.contains_key(&key) {
                 continue;
             }
-            let Some(slot) = free.next() else { break };
-            self.owner[slot] = Some(key);
-            self.slot_of.insert(key, slot);
-            out.taken.push((slot, key));
+            match left.get(&key) {
+                Some(&slot) => self.seat(slot, key, &mut out),
+                None => waiting.push(key),
+            }
+        }
+        free.retain(|&slot| self.owner[slot].is_none());
+        for (key, slot) in waiting.into_iter().zip(free) {
+            self.seat(slot, key, &mut out);
         }
         out
     }
 
-    /// Holders by key, for the canvas's gnode map.
+    fn seat(&mut self, slot: usize, key: NodeKey, out: &mut Reassigned) {
+        self.owner[slot] = Some(key);
+        self.last_owner[slot] = Some(key);
+        self.slot_of.insert(key, slot);
+        out.taken.push((slot, key));
+    }
+
     pub fn holders(&self) -> impl Iterator<Item = (NodeKey, usize)> + '_ {
         self.slot_of.iter().map(|(&key, &slot)| (key, slot))
     }
@@ -143,68 +119,44 @@ mod tests {
             .collect()
     }
 
-    fn cand(key: NodeKey, side: f32, dist2: f32, priority: bool, assigned: bool) -> Candidate {
-        Candidate {
-            key,
-            side_px: side,
-            dist2,
-            priority,
-            assigned,
-        }
-    }
-
-    #[test]
-    fn the_set_is_bounded_and_priority_first() {
-        let k = keys(10);
-        let mut all: Vec<Candidate> = (0..10)
-            .map(|i| cand(k[i], 20.0, i as f32, i == 9, false))
-            .collect();
-        let chosen = select_dom(&mut all, 3, 12.0);
-        assert_eq!(chosen, vec![k[9], k[0], k[1]]);
-    }
-
-    #[test]
-    fn small_nodes_qualify_only_by_priority() {
-        let k = keys(3);
-        let mut all = vec![
-            cand(k[0], 4.0, 0.0, false, false),
-            cand(k[1], 4.0, 1.0, true, false),
-            cand(k[2], 14.0, 9.0, false, false),
-        ];
-        assert_eq!(select_dom(&mut all, 8, 12.0), vec![k[1], k[2]]);
-    }
-
-    #[test]
-    fn a_holder_beats_a_nearer_newcomer_at_the_cap() {
-        let k = keys(3);
-        let mut all = vec![
-            cand(k[0], 20.0, 1.0, false, false),
-            cand(k[1], 20.0, 50.0, false, true),
-            cand(k[2], 20.0, 2.0, false, false),
-        ];
-        assert_eq!(select_dom(&mut all, 2, 12.0), vec![k[1], k[0]]);
-    }
-
     #[test]
     fn assignment_is_stable_across_frames() {
         let k = keys(6);
         let mut pool = SlotAssigner::default();
-        pool.reset(3);
+        pool.grow(3);
         let first = pool.assign(&[k[0], k[1], k[2]]);
         assert_eq!(first.taken.len(), 3);
         let slots: Vec<_> = k[..3].iter().map(|&key| pool.slot(key).unwrap()).collect();
-        // Same set, reordered: nothing moves.
         let same = pool.assign(&[k[2], k[0], k[1]]);
         assert_eq!(same, Reassigned::default());
-        // One out, one in: only that slot is rewritten, and the survivors stay.
         let swap = pool.assign(&[k[0], k[3], k[2]]);
         assert_eq!(swap.released, vec![slots[1]]);
         assert_eq!(swap.taken, vec![(slots[1], k[3])]);
         assert_eq!(pool.slot(k[0]), Some(slots[0]));
         assert_eq!(pool.slot(k[2]), Some(slots[2]));
         assert!(!pool.holds(k[1]));
-        // Never more holders than elements.
         pool.assign(&k);
         assert_eq!(pool.len(), 3);
+    }
+
+    #[test]
+    fn growing_keeps_every_holder_and_a_released_seat_is_free_again() {
+        let k = keys(5);
+        let mut pool = SlotAssigner::default();
+        pool.grow(2);
+        pool.assign(&k[..2]);
+        let held: Vec<_> = k[..2].iter().map(|&key| pool.slot(key)).collect();
+        pool.grow(4);
+        pool.grow(1);
+        assert_eq!(pool.capacity(), 4);
+        assert_eq!(pool.assign(&k[..2]), Reassigned::default());
+        assert_eq!(
+            held,
+            k[..2].iter().map(|&key| pool.slot(key)).collect::<Vec<_>>()
+        );
+        pool.release(|key| key == k[0]);
+        assert!(!pool.holds(k[0]) && pool.holds(k[1]));
+        pool.assign(&k[1..]);
+        assert_eq!(pool.len(), 4);
     }
 }

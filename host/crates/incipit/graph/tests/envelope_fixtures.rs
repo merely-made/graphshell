@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The stored journal fixture (`tests/fixtures/wire/journal.json`, written by
-//! the kernel before the engine split) read through the engine's journal
-//! envelope (engine split D242): the JSON journal, muniment's v1 and v2
-//! digests and the CBOR wire give the same bytes either way, and the two
-//! resource writes route to the engine's half.
-
 #![cfg(not(target_arch = "wasm32"))]
 
 use std::path::PathBuf;
@@ -51,7 +39,6 @@ fn journal_json_is_byte_identical_through_the_envelope() {
     let decoded: Vec<Entry> = serde_json::from_slice(&fixture).unwrap();
     assert_eq!(decoded, converted);
     assert_eq!(serde_json::to_vec(&decoded).unwrap(), fixture);
-    // Back to the kernel enum, entry for entry.
     let back: Vec<CapturedDelta> = decoded.into_iter().map(|e| e.delta.into()).collect();
     let original: Vec<CapturedDelta> = kernel.into_iter().map(|e| e.delta).collect();
     assert_eq!(back, original);
@@ -82,7 +69,6 @@ fn the_two_resource_writes_route_to_the_engine() {
             )
         )
     });
-    // The fixture holds 7 record and 4 resource-edge writes, and 3 bindings.
     assert_eq!(
         (decoded.len(), resource, shown, misrouted),
         (24, 11, 3, false)
@@ -106,7 +92,6 @@ fn v1_and_v2_digests_are_identical_at_every_prefix() {
             new_log.prefix_digest(len).unwrap()
         );
     }
-    // Control: the digest sees a change of author.
     let mut moved = converted[0].clone();
     moved.author = mere::model::author::Author::person("someone-else");
     assert_ne!(
@@ -130,15 +115,12 @@ fn cbor_wire_is_byte_identical_and_reads_back() {
 fn a_positional_journal_does_not_read_as_the_envelope() {
     let bytes = read("journal.postcard");
     assert!(postcard::from_bytes::<Vec<Entry>>(&bytes).is_err());
-    // Control: the same bytes are the kernel's own journal.
     assert_eq!(
         postcard::from_bytes::<Vec<AttributedDelta>>(&bytes).unwrap(),
         kernel_entries()
     );
 }
 
-/// The kernel's journal entry as it was defined before the engine journal
-/// (engine split D249): the control every alias encoding is checked against.
 #[derive(
     Debug,
     Clone,
@@ -174,7 +156,6 @@ fn aligned(bytes: &[u8]) -> rkyv::util::AlignedVec<16> {
 fn the_alias_entry_encodes_as_the_pre_split_entry() {
     let kernel = kernel_entries();
     let old = pre_split(&kernel);
-    // JSON and postcard: the fixtures, and the pre-split entry's own bytes.
     assert_eq!(serde_json::to_vec(&kernel).unwrap(), read("journal.json"));
     assert_eq!(
         serde_json::to_vec(&kernel).unwrap(),
@@ -183,7 +164,6 @@ fn the_alias_entry_encodes_as_the_pre_split_entry() {
     let postcard_bytes = read("journal.postcard");
     assert_eq!(postcard::to_allocvec(&kernel).unwrap(), postcard_bytes);
     assert_eq!(postcard::to_allocvec(&old).unwrap(), postcard_bytes);
-    // rkyv: the alias decodes the stored archive and writes it back exactly.
     let rkyv_bytes = read("journal.rkyv");
     let decoded = rkyv::from_bytes::<Vec<Attributed<CapturedDelta>>, rkyv::rancor::Error>(
         &aligned(&rkyv_bytes),
@@ -194,12 +174,10 @@ fn the_alias_entry_encodes_as_the_pre_split_entry() {
     assert_eq!(again.as_slice(), rkyv_bytes.as_slice());
     let control = rkyv::to_bytes::<rkyv::rancor::Error>(&old).unwrap();
     assert_eq!(control.as_slice(), rkyv_bytes.as_slice());
-    // CBOR on the wire.
     assert_eq!(
         cbor4ii::serde::to_vec(Vec::new(), &kernel).unwrap(),
         cbor4ii::serde::to_vec(Vec::new(), &old).unwrap()
     );
-    // Control: one changed delta changes every encoding.
     let mut moved = kernel.clone();
     moved[0].author = mere::model::author::Author::person("someone-else");
     assert_ne!(serde_json::to_vec(&moved).unwrap(), read("journal.json"));
@@ -235,7 +213,6 @@ fn the_alias_journal_digests_as_the_pre_split_journal_at_every_prefix() {
         );
         assert_eq!(chain.at(len), old_chain.at(len), "v2 at {len}");
     }
-    // The journal's own serde and its JSON entry writes match too.
     assert_eq!(
         serde_json::to_vec(journal.log()).unwrap(),
         serde_json::to_vec(&old).unwrap()
@@ -248,7 +225,6 @@ fn the_alias_journal_digests_as_the_pre_split_journal_at_every_prefix() {
         old.entry_writes::<muniment::JsonCodec>("j", muniment::Seq(0))
             .unwrap()
     );
-    // Control: the digest sees a tampered entry from its position on.
     let mut tampered = kernel::graph::GraphJournal::new();
     for (i, entry) in kernel.iter().enumerate() {
         let author = if i == 5 {

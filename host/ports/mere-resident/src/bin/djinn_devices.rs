@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Where is each paired device now? Reads the running resident's paired-device
-//! directory through the owner-only application door and prints it.
-
 use mere_resident::resident_devices::{
     AddrKindV1, DEVICE_DIRECTORY_ROUTE, DeviceDirectoryV1, PairedDeviceV1,
     not_connected_path_active, read_directory,
@@ -110,8 +101,6 @@ mod tests {
 
     use super::*;
 
-    /// Not connected while iroh still lists a path: on the overlay gossip
-    /// dropped the device, off it no connection is open (ruling 50).
     #[test]
     fn a_dropped_device_with_an_active_path_names_which_rule_dropped_it() {
         let mut device = PairedDeviceV1 {

@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Win32: process identity, pipe enumeration, the kill-on-close job, load.
-//! Nothing here connects to a pipe or acts on a process it did not spawn.
-
 #![allow(unsafe_code)]
 
 use std::os::windows::io::AsRawHandle;
@@ -62,8 +53,6 @@ impl Drop for Owned {
     }
 }
 
-/// Every process: id, parent, image name, and where it can be read, its full
-/// path and creation time.
 pub fn processes() -> Vec<ProcessEntry> {
     let snapshot = Owned(unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) });
     if snapshot.0 == INVALID_HANDLE_VALUE {
@@ -118,7 +107,6 @@ fn identity(pid: u32) -> Option<(Option<PathBuf>, Option<u64>)> {
     Some((path, started))
 }
 
-/// The creation time of `pid`, when it is still running.
 pub fn started(pid: u32) -> Option<u64> {
     let process = Owned(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) });
     if process.0.is_null() {
@@ -131,7 +119,6 @@ pub fn started(pid: u32) -> Option<u64> {
     identity(pid).and_then(|(_, started)| started)
 }
 
-/// The names under `\\.\pipe\`, enumerated. No pipe is opened.
 pub fn pipe_names() -> Vec<String> {
     let pattern = wide(r"\\.\pipe\*");
     let mut data: WIN32_FIND_DATAW = unsafe { std::mem::zeroed() };
@@ -147,11 +134,8 @@ pub fn pipe_names() -> Vec<String> {
     names
 }
 
-/// A job whose processes die when its last handle closes, including when the
-/// process holding it is killed.
 pub struct Job(HANDLE);
 
-// The handle is a kernel object usable from any thread.
 unsafe impl Send for Job {}
 unsafe impl Sync for Job {}
 
@@ -193,7 +177,6 @@ impl Drop for Job {
     }
 }
 
-/// `\System\Processor Queue Length`, one sample.
 pub fn cpu_queue() -> Option<f64> {
     let mut query = std::ptr::null_mut();
     if unsafe { PdhOpenQueryW(std::ptr::null(), 0, &mut query) } != 0 {
@@ -212,7 +195,6 @@ pub fn cpu_queue() -> Option<f64> {
     read.then(|| f64::from(unsafe { value.Anonymous.longValue }))
 }
 
-/// Busy share of all processors over `window`, from `GetSystemTimes`.
 pub fn cpu_busy(window: Duration) -> Option<f64> {
     let sample = || {
         let zero = FILETIME {

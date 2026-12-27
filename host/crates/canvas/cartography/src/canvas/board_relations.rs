@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A board's edges: a relation between two cards, drawn as a line between
-//! their positions on the board, over the backdrops and under the cards. Its
-//! open `kind` picks a stable paint, as a backdrop's does.
-
 use netrender::{Scene, ScenePath};
 use paint_list_api::{
     ColorF, CommonPlacement, LayoutPoint, LayoutRect, PaintCmd, PathCommand, PathData, StrokeCap,
@@ -15,10 +5,8 @@ use paint_list_api::{
 };
 
 use crate::canvas::board_scene::{BoardFit, BoardScene, backdrop_color};
-use crate::canvas::physics_board::PhysicsBoard;
+use crate::canvas::card_motion::CardMotion;
 
-/// An edge between two cards, by their ids. A relation naming a card the
-/// scene does not hold is not drawn.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BoardRelation {
     pub from: String,
@@ -26,17 +14,14 @@ pub struct BoardRelation {
     pub kind: Option<String>,
 }
 
-/// The stroke an edge is drawn with, in viewport px.
 const EDGE_WIDTH: f32 = 1.5;
 
-/// One edge in viewport px, with its paint.
 pub(crate) struct Edge {
     from: (f32, f32),
     to: (f32, f32),
     color: [f32; 4],
 }
 
-/// An edge's paint: its kind's backdrop tone, lifted so it reads on them.
 fn edge_color(kind: Option<&str>) -> [f32; 4] {
     let [r, g, b, _] = backdrop_color(kind.unwrap_or(""));
     [(r * 3.0).min(1.0), (g * 3.0).min(1.0), (b * 3.0).min(1.0), 0.85]
@@ -74,9 +59,7 @@ impl Edge {
 }
 
 impl BoardScene {
-    /// Each drawable relation as a line between its cards' centres at the
-    /// board's positions, in viewport px.
-    pub(crate) fn edges(&self, board: &PhysicsBoard, width: u32, height: u32, fit: BoardFit) -> Vec<Edge> {
+    pub(crate) fn edges(&self, board: &CardMotion, width: u32, height: u32, fit: BoardFit) -> Vec<Edge> {
         if self.relations.is_empty() {
             return Vec::new();
         }
@@ -97,7 +80,6 @@ impl BoardScene {
             .collect()
     }
 
-    /// How many relations are drawn: both their cards are on the board.
     pub fn drawn_relations(&self) -> usize {
         self.relations
             .iter()
@@ -138,7 +120,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(scene.drawn_relations(), 1);
-        let painted = scene.paint(&PhysicsBoard::new(), 800, 400, BoardFit::new(0.0, 0.0, 0.0, 0.0));
+        let painted = scene.paint(&CardMotion::new(), 800, 400, BoardFit::new(0.0, 0.0, 0.0, 0.0));
         let ops: Vec<bool> = painted
             .ops
             .iter()

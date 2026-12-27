@@ -48,7 +48,7 @@ Turnstone is the native host and builds a `Canvas` per graph runtime. The solver
 ### P5d. Resident mode
 Measure the lagged mode against a resident mode (integration on the GPU, rapier's contacts, joints and materials dropped) at 2,000, 10,000 and 50,000 nodes on both hosts.
 - Done when: the numbers are in front of Mark, for his choice between "resident above a threshold" and "resident by default where a device exists".
-- 2026-11-25 native profile: physics is under 5% of a graph-pane frame at 2k to 50k nodes on either path; the per-node DOM tier dominates (genet's quadratic damage roots fixed in `e872280851e`), so the node tier, not the solver, sets the frame time.
+- 2026-11-25 native profile: physics is under 5% of a graph-pane frame at 2k to 50k nodes on either path; the per-node DOM tier dominates (genet's quadratic damage roots fixed in `e872280851e`), so the node tier, not the solver, sets the frame time. *(2026-12-23: no longer so. Bodies are culled and restyled only when they change; see the [large maps plan](2026-12-23_large_maps_plan.md).)*
 - Needs: P5a to P5c; P5c-T for the native host
 - Rulings: the repulsion lag (2026-10-01)
 - From: `archive_docs/2026-10-28/2026-09-02_physics_catalog_plan.md:361-365, 1672-1686`.

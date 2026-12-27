@@ -1,9 +1,3 @@
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Acceptance preparation through ordinary admitted application routes.
-//! No direct store writes and no co-op invitation or edit API is used here.
 use chirograph::*;
 use graphshell_door::projection::AppBrokerClient;
 use kernel::graph::CapturedDelta;
@@ -188,9 +182,8 @@ fn view_item(snapshot: &ProjectionSnapshot) -> InstanceId {
 
 fn turnstone_coop_declaration(domain: &str) -> ostiary::declaration::AppDeclaration {
     use ostiary::declaration::{
-        AppDeclaration, CustodyOperation, CustodyUse, NamePattern, SaltPattern, SaltUse,
+        AppDeclaration, CustodyOperation, CustodyUse, NamePattern,
     };
-    let salt = std::str::from_utf8(graphshell_host::coop::TRANSPORT_SALT).unwrap();
     AppDeclaration {
         routes: vec![
             NamePattern::exact(castellan_client::custody::CUSTODY_ROUTE),
@@ -201,11 +194,12 @@ fn turnstone_coop_declaration(domain: &str) -> ostiary::declaration::AppDeclarat
             operations: [
                 CustodyOperation::Status,
                 CustodyOperation::WatchLock,
-                CustodyOperation::Release,
-                CustodyOperation::Attest,
+                CustodyOperation::DeviceCarrierKey,
+                CustodyOperation::Documents,
+                CustodyOperation::PublishDeviceEntries,
             ]
             .into(),
-            salts: vec![SaltUse::persona(SaltPattern::Exact(salt.into()))],
+            device_labels: vec![NamePattern::exact(graphshell_host::coop::LABEL)],
             ..Default::default()
         },
         ..Default::default()
@@ -226,9 +220,10 @@ fn turnstone_fixture_grants_only_this_mere_and_its_peer_transport() {
         json!([{"exact": "custody"}, {"exact": "mere/acceptance"}, {"exact": "coop/acceptance"}])
     );
     assert!(grant.custody.acts.is_empty());
+    assert!(grant.custody.secrets.is_empty(), "the carrier is a device key, no salt");
     assert_eq!(
-        serde_json::to_value(&grant.custody.salts).unwrap(),
-        json!([{"source": "persona", "name": {"exact": "graphshell/endpoint-session/coop/v1"}}])
+        serde_json::to_value(&grant.custody.device_labels).unwrap(),
+        json!([{"exact": "coop"}])
     );
 }
 
@@ -237,9 +232,6 @@ async fn main() {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     let domain = args.get(1).map(String::as_str).unwrap_or("coop-acceptance");
     if args[0] == "grant" {
-        // What an owner's yes writes for this declaration (D25), from the
-        // resident's own `grant_for`; the harness puts it in the owner
-        // settings' `applications` before Djinn starts (engine-split D130).
         let (application, declaration) = match args.get(1).map(String::as_str) {
             None => (
                 graphshell_door::declaration::APP,

@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A Notochord policy file written by pandect before the store moved to
-//! Sporran (engine split D134) is found where the resident's settings
-//! directory puts it, loads unchanged, and saves back byte for byte. The
-//! path on disk does not change.
-
 use std::fs;
 use std::path::Path;
 
@@ -19,7 +8,6 @@ use notochord::{
 use pandect::PersonaId;
 use sporran::{NOTOCHORD_POLICY_FILENAME, load_notochord_policy, save_notochord_policy};
 
-/// What `pandect::save_notochord_policy` was given when the fixture was written.
 fn written_before_the_move() -> OwnerPolicySet {
     let mut network = OwnerNetworkPolicy::closed(NetworkId([7; 32]));
     network.apply(OwnerPolicyEdit::Service {

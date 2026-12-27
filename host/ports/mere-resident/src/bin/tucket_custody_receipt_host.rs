@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Explicit synthetic Djinn custody fixture. Never opens the user's vault.
 use castellan::{
     authority::PersonaeHost,
     custody::{
@@ -19,10 +12,10 @@ use dramatis_resident::keeper::Keeper;
 use mere_resident::door::app_broker::AppEndpointCatalog;
 use mere_resident::door::app_broker::serve_app_broker;
 use ostiary::app_admission::AppId;
-use personae::{Ed25519Keypair, PersonaId, ProfileId};
+use personae::carry::PersonaChainRoot;
+use personae::{Ed25519Keypair, ProfileId};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
-/// The synthetic wallet's padlock passphrase: public, test-only, never a user's.
 const FIXTURE_WALLET_TEST_PASSPHRASE: &str = "Tucket synthetic custody receipt wallet (test only)";
 
 #[tokio::main]
@@ -50,19 +43,15 @@ async fn main() {
     storage
         .enroll_passphrase(b"Tucket synthetic custody receipt")
         .unwrap();
-    let profile = Profile::new(
-        ProfileId("default".into()),
-        "Tucket custody receipt",
-        Ed25519Keypair::from_seed([0x5c; 32]),
-    );
+    let master = Ed25519Keypair::from_seed([0x5c; 32]);
+    let owner = PersonaChainRoot(master.public_key().to_bytes());
+    let profile = Profile::new(ProfileId("default".into()), "Tucket custody receipt", master);
     storage.save_profile(&profile).unwrap();
     let wallet_root = root.join("wallet");
     let has_wallet = matches!(args[2].as_str(), "unlocked" | "locked");
     if has_wallet {
-        // The wallet lives only in this process: a passphrase padlock, held
-        // open for it, keys it on every platform (custody D5, D9).
         create_wallet_padlock_with_passphrase(&wallet_root, FIXTURE_WALLET_TEST_PASSPHRASE).unwrap();
-        bootstrap_wallet_state(&wallet_root, PersonaId::new(), "Tucket custody fixture").unwrap();
+        bootstrap_wallet_state(&wallet_root, owner, "Tucket custody fixture").unwrap();
     }
     let host = Arc::new(PersonaeHost::new(
         IdentityVault::open(storage, &profile.id).unwrap(),
@@ -72,8 +61,7 @@ async fn main() {
     if args[2] == "locked" {
         host.lock_vault().unwrap();
     }
-    let keeper =
-        Arc::new(Keeper::new(host.clone()).with_wallet_root(has_wallet.then_some(wallet_root)));
+    let keeper = Arc::new(Keeper::new(host.clone()));
     let grants = AppRouteGrants::new(AllowedAppRoutes::none());
     mere_resident::custody::grant(&grants).unwrap();
     let policy = if args[2] == "woodshed-practice" {
@@ -91,7 +79,7 @@ async fn main() {
                     Op::ChooseProfile,
                 ]
                 .into(),
-                salts: vec![SaltUse::persona(SaltPattern::Exact(
+                secrets: vec![SaltUse::persona(SaltPattern::Exact(
                     "woodshed.practice-session.seal.v1".into(),
                 ))],
                 ..CustodyUse::default()
@@ -104,9 +92,6 @@ async fn main() {
             None,
         )]
     } else {
-        // Signalman, granted what it declares (`station_custody::declaration`),
-        // and the receipt's other application, granted the whole Signalman
-        // wallet namespace, which still does not reach a station's keys.
         use ostiary::declaration::{
             AppDeclaration, CustodyOperation as Op, CustodyUse, NamePattern, SaltPattern, SaltUse,
         };
@@ -114,7 +99,7 @@ async fn main() {
             routes: vec![NamePattern::exact("custody")],
             custody: CustodyUse {
                 operations: operations.into_iter().collect(),
-                salts: namespaces
+                secrets: namespaces
                     .iter()
                     .map(|namespace| SaltUse::wallet(SaltPattern::Prefix((*namespace).into())))
                     .collect(),

@@ -1,19 +1,15 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! The product composition of Graphshell's existing admitted carrier and host.
 use super::*;
-use castellan_client::custody_identity::CustodyIdentity;
-use ostiary::route::ResidentEndpointRoute;
+
+mod parts_protocol;
 use crate::{
     carrier::{projection_alpn, projection_policy},
     endpoint_catalog::ResidentEndpointCatalog,
     network_carrier::dial_projection_session,
     projection_host::{ResidentProjectionHost, SelectedRoute},
 };
+use castellan_client::custody_identity::CustodyIdentity;
 use notochord::{NetworkId, ProfileRef, TrustedRoot};
+use ostiary::route::ResidentEndpointRoute;
 use std::{path::Path, time::Duration};
 use transport::{BindIps, IrohTransport, Transport};
 
@@ -23,32 +19,25 @@ pub fn profile() -> ProfileRef {
         revision: 1,
     }
 }
-pub fn identity() -> Result<Arc<CustodyIdentity>, String> {
+pub fn identity(device_label: Option<String>) -> Result<Arc<CustodyIdentity>, String> {
     CustodyIdentity::connect_declared_timeout(
         graphshell_door::declaration::APP,
         graphshell_door::declaration::declaration(),
         std::time::Duration::from_secs(10),
     )
-    .map(Arc::new)
-        .map_err(|e| format!("identity pending: {e}"))
+    .map(|identity| Arc::new(identity.with_device_label(device_label)))
+    .map_err(|e| format!("identity pending: {e}"))
 }
-/// Bind a real run's carrier: every interface, no relay.
-pub async fn bind(identity: &dyn IdentityProvider) -> Result<Arc<IrohTransport>, String> {
-    bind_with_relays(identity, &[], BindIps::WILDCARD).await
+pub async fn bind(party: &dyn InvitationParty) -> Result<Arc<IrohTransport>, String> {
+    bind_with_relays(party, &[], BindIps::WILDCARD).await
 }
 
-/// Bind with relays explicitly selected by the holder. Reachability never
-/// changes graph admission, and no public relay is selected implicitly.
-/// `bind` is [`BindIps::WILDCARD`] for a real run and
-/// [`BindIps::LOOPBACK`] for a single-host test (long-runs D1).
 pub async fn bind_with_relays(
-    identity: &dyn IdentityProvider,
+    party: &dyn InvitationParty,
     relays: &[transport::RelayUrl],
     bind: BindIps,
 ) -> Result<Arc<IrohTransport>, String> {
-    let key = identity
-        .derived_keypair(TRANSPORT_SALT)
-        .map_err(|e| e.to_string())?;
+    let key = party.carrier(TERMS.label)?;
     let mut builder = IrohTransport::builder_for(&key)
         .alpns(vec![projection_alpn()])
         .bind_ips(bind);
@@ -61,8 +50,6 @@ pub async fn bind_with_relays(
         .map(Arc::new)
         .map_err(|e| e.to_string())?;
     if !relays.is_empty() {
-        // The contact is kept for this activity's lifetime. Do not freeze a
-        // LAN-only ticket while its explicitly configured relay is connecting.
         let ready = tokio::time::timeout(Duration::from_secs(15), async {
             loop {
                 let address = transport.endpoint_addr().await.map_err(|e| e.to_string())?;
@@ -83,18 +70,17 @@ pub async fn bind_with_relays(
     Ok(transport)
 }
 pub async fn card(
-    identity: &dyn IdentityProvider,
+    party: &dyn InvitationParty,
     graph: SessionId,
     transport: &IrohTransport,
 ) -> Result<Card, String> {
     Ok(Card {
-        version: 1,
+        version: crate::invitation::VERSION,
         session: *graph.as_uuid(),
-        owner: Contact::create(identity, &TERMS)?,
+        owner: Contact::create(party, &TERMS)?,
         ticket: transport.ticket().await.map_err(|e| e.to_string())?,
     })
 }
-/// Small, public handoff artifacts use replacement, never partial writes.
 pub fn write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
     let bytes = serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?;
     muniment::atomic_file::write_bytes_with_backup(path, &bytes).map_err(|e| e.to_string())
@@ -110,10 +96,26 @@ pub fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, Strin
 pub fn host<B: pandect::graph_session::LegacyTransactionBackend + Clone + Send + 'static>(
     owner: SharedOwner<B>,
 ) -> Result<ResidentProjectionHost, String> {
+    let root = owner.lock().map_err(|_| "owner lock")?.owner_root();
+    host_signed_by(owner, &[root])
+}
+
+/// Serves invitations signed by any of `issuers`: the owner's main key and this machine's own.
+pub fn host_signed_by<
+    B: pandect::graph_session::LegacyTransactionBackend + Clone + Send + 'static,
+>(
+    owner: SharedOwner<B>,
+    issuers: &[[u8; 32]],
+) -> Result<ResidentProjectionHost, String> {
     let state = owner.lock().map_err(|_| "owner lock")?;
     let graph = state.graph_id();
     let root = state.owner_root();
-    let revoked = state.revocation().cloned();
+    let revoked: Vec<_> = state
+        .saved
+        .members
+        .iter()
+        .filter_map(|grant| grant.revocation.clone())
+        .collect();
     drop(state);
     let mut catalog = ResidentEndpointCatalog::new();
     let product = owner.clone();
@@ -124,15 +126,16 @@ pub fn host<B: pandect::graph_session::LegacyTransactionBackend + Clone + Send +
         .map_err(|e| e.to_string())?;
     let policy = projection_policy(
         NetworkId(network(root, graph)),
-        vec![TrustedRoot {
-            authority: root,
-            issuer: root,
-        }],
+        issuers
+            .iter()
+            .map(|issuer| TrustedRoot {
+                authority: root,
+                issuer: *issuer,
+            })
+            .collect(),
         vec![profile()],
         Some(4),
     );
-    // The base policy owns connect beneath projection; this selector narrows
-    // every admission to the exact issued certificate, subject and graph path.
     let selector = Arc::new(
         move |principal: &notochord::AdmittedPrincipal, chain: &[SignedDelegationCertificate]| {
             owner
@@ -147,7 +150,7 @@ pub fn host<B: pandect::graph_session::LegacyTransactionBackend + Clone + Send +
         },
     );
     let host = ResidentProjectionHost::selecting(policy, catalog, selector);
-    if let Some(revoked) = revoked {
+    for revoked in revoked {
         host.revocations()
             .write()
             .map_err(|_| "ledger lock")?
@@ -162,13 +165,15 @@ pub struct Guest {
     runtime: tokio::runtime::Handle,
     next_id: u64,
     dirty: bool,
+    negotiated: bool,
     request: ProjectionRequest,
     pub data: Option<Data>,
     _transport: Arc<IrohTransport>,
+    _closing: CloseEndpoint,
 }
+mod closing;
+use closing::CloseEndpoint;
 impl Guest {
-    /// Current transport observations, including which route carries traffic.
-    /// This reads the existing carrier; it never establishes another session.
     pub fn peer_paths(&self) -> Result<Vec<transport::PeerPath>, String> {
         let peer = transport::PeerID::from_bytes(&self.invitation.owner.peer())
             .map_err(|e| e.to_string())?;
@@ -177,26 +182,25 @@ impl Guest {
             .map_err(|e| e.to_string())
     }
 
-    /// The native product worker drives the shared item pump on this runtime.
-    /// Transport and host accept tasks remain asynchronous.
     pub fn connect(
         runtime: &tokio::runtime::Runtime,
-        identity: &dyn IdentityProvider,
+        party: &dyn InvitationParty,
         invitation: Invitation,
         card: Card,
     ) -> Result<Self, String> {
         card.check(&TERMS, &invitation)?;
-        if identity.master_public_key().to_bytes() != invitation.guest.root() {
+        let carrier = party.carrier(TERMS.label)?.public_key().to_bytes();
+        if carrier != invitation.guest.peer() {
             return Err("contact or invitation belongs to another graph or person".into());
         }
-        let transport = runtime.block_on(bind(identity))?;
+        let transport = runtime.block_on(bind(party))?;
         let peer = runtime
             .block_on(transport.add_peer_ticket(&card.ticket))
             .map_err(|e| e.to_string())?;
         if peer.to_bytes() != card.owner.peer() {
             return Err("contact ticket names another holder".into());
         }
-        let hello = invitation.hello(&TERMS, identity, profile(), transport.local_peer_id())?;
+        let hello = invitation.hello(&TERMS, party, profile(), transport.local_peer_id())?;
         let stream = runtime
             .block_on(async {
                 tokio::time::timeout(
@@ -224,8 +228,10 @@ impl Guest {
             runtime: runtime.handle().clone(),
             next_id: 1,
             dirty: false,
+            negotiated: false,
             request,
             data: None,
+            _closing: CloseEndpoint(transport.clone(), runtime.handle().clone()),
             _transport: transport,
         };
         guest.refresh()?;
@@ -264,7 +270,6 @@ impl Guest {
             .map_err(|_| "holder response timed out".to_string())?
         })
     }
-    /// Consume the host's pushed revision bell; an idle view sends no polls.
     pub fn poll(&mut self) -> Result<(), String> {
         let outcome = (|| {
             if !self.dirty {
@@ -294,6 +299,19 @@ impl Guest {
         outcome
     }
     pub fn refresh(&mut self) -> Result<(), String> {
+        // A concurrent Point, contribution or disconnect can retire the
+        // presentation between Snapshot and Resource, even at the same
+        // graph revision. Never replay a command or reuse the retired offer.
+        for _ in 0..2 {
+            match self.refresh_once() {
+                Err(reason) if reason == "reading changed; refresh" => continue,
+                result => return result,
+            }
+        }
+        self.refresh_once()
+    }
+
+    fn refresh_once(&mut self) -> Result<(), String> {
         self.dirty = false;
         let outcome = (|| {
             let response = self
@@ -309,6 +327,19 @@ impl Guest {
                 .next()
                 .and_then(|o| o.first())
                 .ok_or("graph has no presentation")?;
+            if !self.negotiated
+                && offer
+                    .semantics
+                    .actions
+                    .iter()
+                    .any(|a| a.intent.0 == parts::INTENT && a.payload_schema == parts::SCHEMA)
+            {
+                self.part_packet(snapshot.scene.epoch, snapshot.scene.revision, Vec::new())?;
+                self.negotiated = true;
+                return self
+                    .refresh()
+                    .and_then(|_| self.data.take().ok_or_else(|| "missing parts view".into()));
+            }
             let response = self
                 .request(CarrierRequestBody::Resource(ResourceRequest {
                     session: self.request.session.clone(),
@@ -333,6 +364,13 @@ impl Guest {
                 || data.owner != hex(&self.invitation.owner.root())
                 || data.epoch != snapshot.scene.epoch
                 || data.revision != snapshot.scene.revision
+                || data.guest.as_deref() != Some(hex(&self.invitation.guest.root()).as_str())
+                || self.negotiated
+                    && !data.parts().is_ok_and(|view| {
+                        view.actor == self.invitation.guest.root()
+                            && view.owner == self.invitation.owner.root()
+                            && view.permissions.check(self.invitation.write).is_ok()
+                    })
             {
                 return Err("holder returned a different graph or revision".into());
             }
@@ -380,8 +418,6 @@ mod tests {
         let identity = personae::InMemoryProvider::from_seed([0x71; 32]);
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
-        // A bound, non-serving listener keeps the test's port from being
-        // reused by an actual relay while exercising readiness failure.
         let relay = format!("http://{address}/").parse().unwrap();
         let result = bind_with_relays(&identity, &[relay], BindIps::LOOPBACK).await;
         assert!(matches!(result, Err(error) if error.contains("configured co-op relay")));
@@ -393,7 +429,12 @@ mod tests {
         let (mut owner, a, b, _) =
             runtime.block_on(crate::coop::tests::fixture(muniment::MemoryBackend::new()));
         let invitation = runtime
-            .block_on(owner.invite(&a, Contact::create(&b, &TERMS).unwrap(), true, now_ms() + 120000))
+            .block_on(owner.invite(
+                &a,
+                Contact::create(&b, &TERMS).unwrap(),
+                true,
+                now_ms() + 120000,
+            ))
             .unwrap();
         let shared = Arc::new(Mutex::new(owner));
         let transport = runtime
@@ -404,12 +445,15 @@ mod tests {
             .unwrap();
         let mut host = host(shared.clone()).unwrap();
         let ledger = host.revocations().clone();
+        let (ended, close) = std::sync::mpsc::channel();
         let served = runtime.spawn(async move {
             loop {
                 match host.accept_one(&*transport, now_ms).await {
                     Ok(Ok(session)) => {
+                        let ended = ended.clone();
                         tokio::spawn(async move {
                             let _ = session.finished().await;
+                            let _ = ended.send(());
                         });
                     },
                     Ok(Err(_)) => {},
@@ -417,6 +461,8 @@ mod tests {
                 }
             }
         });
+        drop(Guest::connect(&runtime, &b, invitation.clone(), contact.clone()).unwrap());
+        close.recv_timeout(Duration::from_secs(6)).expect("guest did not close its projection");
         let mut guest = Guest::connect(&runtime, &b, invitation.clone(), contact.clone()).unwrap();
         assert_eq!(guest.data.as_ref().unwrap().nodes.len(), 0);
         let edit = guest.data.as_ref().unwrap().edit(Operation::Add {
@@ -464,8 +510,6 @@ mod tests {
                 .request(CarrierRequestBody::Snapshot(foreign))
                 .is_err()
         );
-        // A malicious peer bypassing Guest::connect's helpful prechecks still
-        // cannot use the invited guest's certificate on its own carrier key.
         let wrong = personae::InMemoryProvider::from_seed([91; 32]);
         let wrong_transport = runtime
             .block_on(bind_with_relays(&wrong, &[], BindIps::LOOPBACK))
@@ -473,11 +517,14 @@ mod tests {
         let peer = runtime
             .block_on(wrong_transport.add_peer_ticket(&contact.ticket))
             .unwrap();
-        let key = wrong.derive_keypair(TRANSPORT_SALT).unwrap();
+        let key = wrong.carrier(TERMS.label).unwrap();
         let signing = personae::InMemoryProvider::from_seed(key.to_seed());
         let hello = open_session_for(
             &signing,
-            NetworkId(network(invitation.owner.root(), SessionId(invitation.session))),
+            NetworkId(network(
+                invitation.owner.root(),
+                SessionId(invitation.session),
+            )),
             profile(),
             RequestedAction {
                 domain: DOMAIN.into(),
@@ -501,11 +548,14 @@ mod tests {
                 .unwrap()
                 .is_err()
         );
-        let key = b.derive_keypair(TRANSPORT_SALT).unwrap();
+        let key = b.carrier(TERMS.label).unwrap();
         let signing = personae::InMemoryProvider::from_seed(key.to_seed());
         let hello = open_session_for(
             &signing,
-            NetworkId(network(invitation.owner.root(), SessionId(invitation.session))),
+            NetworkId(network(
+                invitation.owner.root(),
+                SessionId(invitation.session),
+            )),
             profile(),
             RequestedAction {
                 domain: DOMAIN.into(),

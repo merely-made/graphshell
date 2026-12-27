@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Vault lock rulings 46 and 47, in process: the app door admits sessions
-//! while the vault is locked, through kept keys that open nothing else; the
-//! control route unlocks by passphrase (`djinn --unlock`) and by the
-//! resident's own prompt (`--native`); and the native unlock asks the OS
-//! first and the passphrase box second. The OS prompt and the dialog are
-//! Mark's attended steps: here the `NativeIdentityUi` trait is the seam.
-
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -21,10 +8,10 @@ use castellan::custody::{
 };
 use mere_resident::door::app_broker::{AppEndpointCatalog, serve_app_broker};
 use dramatis_resident::native::{NativeIdentityAction, NativeIdentityFailure, NativeIdentityResult};
-use mere_resident::door::local_session::{DoorIdentity, door_salts};
+use mere_resident::door::local_session::DoorIdentity;
 use dramatis_resident::identity_ui::{NativeIdentityUi, apply_native_identity_action};
 use mere_resident::resident_status::{
-    self, AgentListenerV1, ControlUnlock, LockStateV1, NativeUnlocker,
+    self, ControlUnlock, LockStateV1, NativeUnlocker,
     RESIDENT_CONTROL_ROUTE, RESIDENT_STATUS_ROUTE, ResidentControlEndpoint, ResidentEndpointsV1,
     ResidentStatusEndpoint, ResidentStatusSource, ResidentStatusV1, STATUS_SCHEMA, StartupUnlockV1,
     StopSignal, Unlocker,
@@ -36,7 +23,6 @@ use graphshell_door::projection::AppBrokerClient;
 use dramatis::view::{VaultLockView, VaultProtectionView};
 use ostiary::route::ResidentEndpointRoute;
 use graphshell_host::endpoint_catalog::ResidentEndpointCatalog;
-use notochord::{NetworkId, ProfileRef, ProofBinding, SessionHello, TrafficClass};
 use personae::{Ed25519Keypair, IdentityError, IdentityProvider, ProfileId};
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -45,8 +31,7 @@ const PASSPHRASE: &[u8] = b"djinn door lock";
 
 type Host = PersonaeHost<SealedProfileStorage>;
 
-/// A host over a lockable temp vault (a sealed storage, passphrase enrolled).
-fn lockable(dir: &Path) -> Arc<Host> {
+pub(crate) fn lockable(dir: &Path) -> Arc<Host> {
     let storage = SealedProfileStorage::open_with_key(dir.join("vault"), [0x3d; 32]);
     storage.enroll_passphrase(PASSPHRASE).unwrap();
     let profile = Profile::new(
@@ -62,7 +47,7 @@ fn lockable(dir: &Path) -> Arc<Host> {
     ))
 }
 
-fn status_fixture() -> ResidentStatusV1 {
+pub(crate) fn status_fixture() -> ResidentStatusV1 {
     ResidentStatusV1 {
         schema: STATUS_SCHEMA.into(),
         build: None,
@@ -74,14 +59,15 @@ fn status_fixture() -> ResidentStatusV1 {
         protection: VaultProtectionView::OsProtected.into(),
         lock: LockStateV1::Unlocked,
         endpoints: ResidentEndpointsV1 {
-            agent: "agent".into(),
-            agent_listener: AgentListenerV1::Receipt,
             browser: "browser".into(),
             app: "app".into(),
         },
         sync: None,
         connections: Vec::new(),
         services: None,
+        profile_mismatch: None,
+        ssh_certificate: None,
+        sync_stopped: None,
     }
 }
 
@@ -99,8 +85,6 @@ async fn open(endpoint: &str, route: &str) -> Result<AppBrokerClient, AppClientE
     mere_resident::resident_status::open_resident_route(endpoint, AppRouteId::new(route).unwrap()).await
 }
 
-/// Serve the app door over `host` with the status and control routes, the
-/// control route unlocking through `unlock`.
 async fn serve(host: Arc<Host>, unlock: ControlUnlock) -> (String, ResidentStatusSource) {
     let catalog = AppEndpointCatalog::new(ResidentEndpointCatalog::new());
     let grants = AppRouteGrants::new(AllowedAppRoutes::new([(
@@ -157,71 +141,33 @@ fn passphrase_unlocker(host: &Arc<Host>) -> Unlocker {
     })
 }
 
-// ─── Ruling 46: the door keeps two keys, and they open nothing else ──────
-
 #[test]
-fn the_door_keeps_two_keys_and_every_other_salt_is_locked() {
+fn a_lock_leaves_the_door_open_and_every_persona_key_locked() {
     let dir = tempfile::tempdir().unwrap();
     let host = lockable(dir.path());
-    let subject = host.master_public_key().to_bytes();
-    let kept = dramatis_resident::keeper::Keeper::new(host.clone())
-        .door_keys()
-        .unwrap();
+    let keeper = dramatis_resident::keeper::Keeper::new(host.clone());
+    let persona = keeper.door_persona().unwrap();
+    assert_eq!(persona, host.master_public_key().to_bytes());
     host.lock_vault().unwrap();
-    let again = dramatis_resident::keeper::Keeper::new(host.clone())
-        .door_keys()
-        .expect("the lock leaves the door keys in place");
-    assert!(Arc::ptr_eq(&kept, &again));
-    assert_eq!(again.salts(), door_salts(subject));
-    for salt in door_salts(subject) {
-        assert!(again.derive_keypair(&salt).is_ok());
-    }
+    assert_eq!(keeper.door_persona().unwrap(), persona);
     for salt in [
         &b"mere/network-policy/session-signer/v1"[..],
         b"mere.djinn/castellan/records/v1",
         b"knot",
         b"",
     ] {
-        assert!(matches!(
-            again.derive_keypair(salt),
-            Err(IdentityError::Locked)
-        ));
-        assert!(matches!(
-            again.attest_derived_key(salt),
-            Err(IdentityError::Locked)
-        ));
+        assert!(matches!(host.derive_keypair(salt), Err(IdentityError::Locked)));
+        assert!(matches!(host.attest_derived_key(salt), Err(IdentityError::Locked)));
     }
-    // A remote-style hello (the global salt) cannot be made with them.
-    let hello = SessionHello::issue(
-        again.as_ref(),
-        NetworkId([5; 32]),
-        ProfileRef {
-            id: "mere.base".into(),
-            revision: 1,
-        },
-        graphshell_host::admission::connect_action(),
-        TrafficClass::Interactive,
-        [1; 32],
-        &ProofBinding::initiator(b"mere/graphshell/v1", None, None),
-        Vec::new(),
-    );
-    assert!(hello.is_err());
-    // And the vault itself is still locked behind them.
-    assert!(matches!(
-        host.derive_keypair(b"knot"),
-        Err(IdentityError::Locked)
-    ));
 }
 
-/// A resident that locked before its door was ever used has no door keys:
-/// they are captured while unlocked.
 #[test]
 fn a_door_never_used_before_the_lock_stays_closed() {
     let dir = tempfile::tempdir().unwrap();
     let host = lockable(dir.path());
     host.lock_vault().unwrap();
     assert!(matches!(
-        dramatis_resident::keeper::Keeper::new(host.clone()).door_keys(),
+        dramatis_resident::keeper::Keeper::new(host.clone()).door_persona(),
         Err(IdentityError::Locked)
     ));
 }
@@ -235,6 +181,7 @@ async fn while_locked_the_status_route_reads_and_the_control_route_unlocks() {
         ControlUnlock {
             passphrase: Some(passphrase_unlocker(&host)),
             native: None,
+            lock: None,
         },
     )
     .await;
@@ -248,7 +195,6 @@ async fn while_locked_the_status_route_reads_and_the_control_route_unlocks() {
         LockStateV1::Locked,
         "the door admits while locked"
     );
-    // The status route never takes the unlock.
     assert!(
         resident_status::request_unlock(&mut client, PASSPHRASE)
             .await
@@ -271,6 +217,41 @@ async fn while_locked_the_status_route_reads_and_the_control_route_unlocks() {
         .unwrap();
     let _ = control.close().await;
     assert!(!host.is_locked());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_lock_intent_locks_the_vault_and_the_doors_refuse_afterwards() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = lockable(dir.path());
+    let locker: mere_resident::control_lock::Locker = {
+        let host = Arc::clone(&host);
+        Arc::new(move || host.lock_vault().map_err(|e| e.to_string()))
+    };
+    let (endpoint, _) = serve(
+        Arc::clone(&host),
+        ControlUnlock {
+            passphrase: Some(passphrase_unlocker(&host)),
+            native: None,
+            lock: Some(locker),
+        },
+    )
+    .await;
+    assert!(!host.is_locked());
+    host.derive_keypair(b"knot").expect("open before the lock");
+
+    let mut status = open(&endpoint, RESIDENT_STATUS_ROUTE).await.unwrap();
+    assert!(mere_resident::control_lock::request_lock(&mut status).await.is_err());
+    let _ = status.close().await;
+    assert!(!host.is_locked());
+
+    let mut control = open(&endpoint, RESIDENT_CONTROL_ROUTE).await.unwrap();
+    mere_resident::control_lock::request_lock(&mut control).await.unwrap();
+    let _ = control.close().await;
+    assert!(host.is_locked());
+    assert!(matches!(host.derive_keypair(b"knot"), Err(IdentityError::Locked)));
+    let mut status = open(&endpoint, RESIDENT_STATUS_ROUTE).await.expect("the door admits while locked");
+    resident_status::read_status(&mut status).await.unwrap();
+    let _ = status.close().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -297,12 +278,12 @@ async fn the_native_unlock_command_carries_nothing_and_runs_the_residents_prompt
         ControlUnlock {
             passphrase: None,
             native: Some(native),
+            lock: None,
         },
     )
     .await;
     host.lock_vault().unwrap();
     let mut control = open(&endpoint, RESIDENT_CONTROL_ROUTE).await.unwrap();
-    // This resident takes no passphrase on its control route.
     assert!(
         resident_status::request_unlock(&mut control, PASSPHRASE)
             .await
@@ -319,10 +300,6 @@ async fn the_native_unlock_command_carries_nothing_and_runs_the_residents_prompt
     assert!(!host.is_locked());
 }
 
-// ─── Ruling 47: the resident's own prompt ─────────────────────────────────
-
-/// The seam for the attended prompts: scripted answers to the OS presence
-/// check and the passphrase box.
 struct Scripted {
     passphrase: Option<Vec<u8>>,
     asked: Mutex<Vec<&'static str>>,
@@ -345,17 +322,6 @@ impl Scripted {
 }
 
 impl NativeIdentityUi for Scripted {
-    fn pick_ssh_private_key(&self) -> Result<Option<std::path::PathBuf>, NativeIdentityFailure> {
-        Err(NativeIdentityFailure::UiUnavailable)
-    }
-
-    fn prompt_ssh_private_key_passphrase(
-        &self,
-    ) -> Result<Option<Zeroizing<String>>, NativeIdentityFailure> {
-        Err(NativeIdentityFailure::UiUnavailable)
-    }
-
-    /// No Hello here: the passphrase box follows, as on a device without one.
     fn verify_presence(&self) -> Result<Option<OsPresence>, NativeIdentityFailure> {
         self.asked.lock().unwrap().push("presence");
         Ok(None)
@@ -399,7 +365,6 @@ fn the_native_unlock_asks_the_os_first_then_the_passphrase() {
         NativeIdentityResult::UnlockedVault
     );
     assert!(!host.is_locked());
-    // Unlocked already: nothing is asked.
     let idle = Scripted::passphrase(PASSPHRASE);
     assert_eq!(
         apply_native_identity_action(host.as_ref(), &idle, NativeIdentityAction::UnlockVault),

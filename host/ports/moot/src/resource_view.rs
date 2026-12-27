@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Host-neutral Cambium resource summaries, inspector and coop controls.
-//! The host takes prepared requests, dispatches them through actual owners,
-//! delivers feedback to this reading and refreshes its owner snapshot.
-//! Building, hiding or restyling the view never dispatches a domain command.
-
 use cambium::{
     AnyView, DetailRow, DetailSection, GenetCtx, GenetElement, button, detail_panel, el,
 };
@@ -20,7 +9,6 @@ use crate::resource_coop::{
 
 pub type View = Box<dyn AnyView<Reading, (), GenetCtx, GenetElement>>;
 
-/// One host-owned reading. The host chooses a unique DOM scope for each mount.
 #[derive(Debug)]
 pub struct Reading {
     id: String,
@@ -56,8 +44,6 @@ impl Reading {
     pub fn take_request(&mut self) -> Option<Request> {
         self.outbox.take()
     }
-    /// Prepare a fresh resource intention from the current selection and owner
-    /// offers. The embedding host must still dispatch and recheck authority.
     pub fn request_resource(&mut self, action: ResourceAction) -> Result<(), Refusal> {
         let request = self.pane.prepare_resource(action)?;
         self.prepared(Ok(request));
@@ -87,8 +73,6 @@ impl Reading {
     fn id(&self, suffix: &str) -> String {
         format!("moot-{}-{suffix}", self.id)
     }
-    /// Restore or change local attention against the current owner snapshot.
-    /// This prepares no command and carries no permission to open the content.
     pub fn select_resource(&mut self, reference: ResourceRef) {
         let before = self.pane.selected_resource();
         match self.pane.select_resource(reference) {
@@ -124,8 +108,6 @@ impl Reading {
     }
 }
 
-/// Composes into a host through ordinary Cambium lens/state composition. The
-/// small sheet supplies geometry only; the host supplies theme and typography.
 pub const CSS: &str = ".moot-resource-coop{display:flex;flex-wrap:wrap;gap:12px}.moot-resource-main{flex:1;min-width:220px}.moot-resource-inspector{flex:1;min-width:220px}.moot-resource-coop p{overflow-wrap:anywhere}.moot-resource-coop button{margin:3px}.moot-resource-coop ul{padding-left:20px}";
 
 pub fn view(reading: &Reading) -> View {

@@ -1,17 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
-/// A title's line height, px; it is centred in its card.
 const TITLE_LINE: f32 = 16.0;
-// The title's family names Tabard's interface role. A host publishes the
-// role through `BoardText::set_font_roles`; until it does, the fallback is
-// the face that renders: Plex Sans where the host lends it (Graphshell),
-// else whatever the generic sans-serif resolves to among the lent faces.
 pub(super) const TITLE_SHEET: &str = "\
     .board-title { position: absolute; margin: 0; padding: 0 6px; box-sizing: border-box; \
       font-family: var(--tabard-font-interface, IBM Plex Sans), sans-serif; font-size: 13px; line-height: 16px; \
@@ -26,16 +15,10 @@ impl BoardText {
         }
     }
 
-    /// Declarations for the document's root custom properties, such as
-    /// `--tabard-font-interface: "IBM Plex Sans";`, so the titles' `var()`
-    /// resolves. Empty (the default) leaves the sheets as authored; a changed
-    /// value applies on the next paint.
     pub fn set_font_roles(&mut self, declarations: &str) {
         self.font_roles = declarations.to_owned();
     }
 
-    /// `sheet` under the host's root declarations. Each label is its own
-    /// document root (no parent element), so `:root` reaches them.
     pub(crate) fn rooted(&self, sheet: &str) -> String {
         if self.font_roles.is_empty() {
             sheet.to_owned()
@@ -44,12 +27,10 @@ impl BoardText {
         }
     }
 
-    /// Register one face, by its bytes.
     pub fn register_font(&mut self, bytes: Vec<u8>) {
         self.text.register_font_bytes(bytes);
     }
 
-    /// Lay the titles out over their card rectangles and paint them.
     pub(super) fn titles<'a>(
         &mut self,
         cards: impl Iterator<Item = (&'a BoardCard, BoardRect)>,
@@ -63,7 +44,6 @@ impl BoardText {
         self.labels(&visible, width, height, TITLE_SHEET)
     }
 
-    /// Shared label shaping for independent surfaces; appearance belongs to the host.
     pub(crate) fn labels(
         &mut self,
         cards: &[(String, String, BoardRect)],
@@ -129,12 +109,8 @@ fn title_top(card: BoardRect) -> f32 {
 
 pub(super) fn title_intersects_viewport(card: BoardRect, width: u32, height: u32) -> bool {
     let top = title_top(card);
-    // The title is clipped to its own line box, which can extend beyond a
-    // short card. Its border-box width is at least its two 6 px paddings.
     let right = card.x + card.width.max(12.0);
     let bottom = top + TITLE_LINE;
-    // Keep edge cases where the authored CSS rounds a position or width to
-    // one decimal. Let Livery decide the paint for nonfinite input as before.
     let rounding = 0.1;
     ![card.x, top, right, bottom, card.width]
         .iter()

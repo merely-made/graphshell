@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The goal surface's page snapshot across the resident door.
-//!
-//! The resident reads its reservoir-owned page-text store with
-//! [`RetainedPages::load_bounded`] and answers a `RetainedPages` request with
-//! [`to_wire`]; the viewer rebuilds the same snapshot with [`from_wire`] and
-//! hands it to the unchanged goal surface. Identity is the resource UUID the
-//! wire carries, so a citation names the same source on both sides; the owner
-//! label is the viewer's own, because a source minted for one owner never
-//! resolves under another (see the provider's identity mapping).
-
 use super::provider::{LoadBounds, Origin, RetainedPage, RetainedPages};
 use chirograph::{
     ProjectionSession, RetainedKeeping, RetainedLinkWire, RetainedPageWire, RetainedPagesLimits,
@@ -22,7 +6,6 @@ use chirograph::{
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
-/// The load bounds a request's effective limits imply.
 pub fn bounds(limits: RetainedPagesLimits) -> LoadBounds {
     LoadBounds {
         max_pages: limits.max_pages as usize,
@@ -31,8 +14,6 @@ pub fn bounds(limits: RetainedPagesLimits) -> LoadBounds {
     }
 }
 
-/// Answer a request from a bounded snapshot. `applied` must be the request's
-/// [`RetainedPagesLimits::effective`] limits, the ones `pages` was loaded with.
 pub fn to_wire(
     pages: &RetainedPages,
     session: ProjectionSession,
@@ -44,7 +25,6 @@ pub fn to_wire(
         let Some(id) = super::provider::resource_of(pages.owner(), &source) else {
             continue;
         };
-        // Current first, then the others in version order for a stable reply.
         let mut versions = vec![RetainedVersionWire {
             version: page.current.clone(),
             text: page.versions[&page.current].clone(),
@@ -103,9 +83,6 @@ pub fn to_wire(
     }
 }
 
-/// Rebuild the snapshot a reply describes, under the viewer's `owner` label.
-/// Refuses a reply whose pages do not hold their own current text, or whose
-/// version names are not the BLAKE3 of the text they carry.
 pub fn from_wire(owner: &str, reply: &RetainedPagesResponse) -> Result<RetainedPages, String> {
     let uuid = |id: &str| Uuid::parse_str(id).map_err(|_| format!("malformed page id {id:?}"));
     let mut pages = BTreeMap::new();

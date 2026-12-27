@@ -1,21 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The co-op harness's custodian (Turnstone `support/graphshell-coop`,
-//! engine-split D130): `djinn_custodian::fixture` served from this process
-//! over a new synthetic passphrase vault, with the packaged Djinn grants at
-//! consent `none`. A production `passphrase-fd` Djinn reaches it through the
-//! client file printed here, handed to it as `--custodian`. Never an installed
-//! custodian: no service manager, no confinement, no root-owned client file.
-//!
-//! Usage: coop_fixture_custodian <new-directory> <profile>
-//! The first line of stdin is the vault passphrase (the same one Djinn reads
-//! on `--passphrase-fd 0`). One JSON readiness line goes to stdout; the
-//! custodian serves until stdin reaches EOF or reads `quit`.
-
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
@@ -31,7 +13,6 @@ fn main() -> Result<(), String> {
     if args.next().is_some() || !root.is_absolute() {
         return Err(usage.into());
     }
-    // A new directory only: a fixture must never open an existing vault.
     std::fs::create_dir(&root).map_err(|e| format!("fixture requires a new directory: {e}"))?;
     #[cfg(unix)]
     {
@@ -49,12 +30,7 @@ fn main() -> Result<(), String> {
     if passphrase.is_empty() {
         return Err("the first line of stdin must be the vault passphrase".into());
     }
-    let grants: serde_json::Value = serde_json::from_str(
-        &djinn_custodian::fixture::DJINN_GRANTS_TEMPLATE
-            .replace("@CONSENT@", "none")
-            .replace("@SIGN_CONSENT@", "none"),
-    )
-    .map_err(|e| e.to_string())?;
+    let grants = djinn_custodian::policy::djinn_grants("none", "none");
     let mut seed = [0u8; 32];
     seed[..16].copy_from_slice(uuid::Uuid::new_v4().as_bytes());
     seed[16..].copy_from_slice(uuid::Uuid::new_v4().as_bytes());
@@ -66,15 +42,13 @@ fn main() -> Result<(), String> {
             grants,
             consent: "deny",
             mechanism: None,
-            agent: false,
         },
     )?;
-    // A fresh synthetic wallet belongs to this fixture's custodian. The
-    // resident releases it through the normal passphrase-backed custody path.
-    let persona = personae::PersonaId::new();
-    castellan::custody::wallet::create_wallet_padlock_with_passphrase(&fixture.data_root, passphrase)
+    let owner = personae::carry::PersonaChainRoot(personae::Ed25519Keypair::from_seed(seed).public_key().to_bytes());
+    let persona = owner.persona_id();
+    castellan::custody::wallet::create_wallet_padlock_with_passphrase(&fixture.wallet, passphrase)
         .map_err(|error| error.to_string())?;
-    castellan::custody::wallet::ensure_wallet_state(&fixture.data_root, persona, "Co-op fixture")
+    castellan::custody::wallet::ensure_wallet_state(&fixture.wallet, owner, "Co-op fixture")
         .map_err(|error| error.to_string())?;
     let ready = serde_json::json!({
         "ready": true, "pid": std::process::id(), "profile": profile,

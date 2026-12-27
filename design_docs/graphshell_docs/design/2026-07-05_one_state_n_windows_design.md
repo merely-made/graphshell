@@ -107,7 +107,7 @@ a page reparenting a live iframe become the same engine code path. Genet keeps
 the full WPT suite on disk (`tests/wpt/tests/dom/nodes/moveBefore/`) wired into
 `genet/ports/genet-wpt` with expectations currently `"fail"`, so done conditions are
 expectation flips. Plan and slices:
-`repos/genet/docs/2026-07-05_movebefore_dom_standard_plan.md`.
+`repos/genet/design_docs/archive_docs/2026-12-07/2026-07-05_movebefore_dom_standard_plan.md`.
 
 The mechanism therefore splits in two:
 

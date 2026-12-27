@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! V5 qualification uses actual child processes and isolated identities.
-//! The standalone application and competing owners run this test binary in
-//! separate address spaces; the client path is given an unusable storage root
-//! and an identity factory that panics if called. Receipts name the checkout
-//! revision; a dirty checkout is explicitly diagnostic evidence only.
-
 #[path = "support/fixture_wallet.rs"]
 mod fixture_wallet;
 use mere_resident::reservoir_custody::ReservoirCustody;
@@ -52,8 +40,12 @@ const ROLE: &str = "DJINN_V5_TEST_ROLE";
 const NODES: &str = "DJINN_V5_TEST_NODES";
 const PATIENCE: Duration = Duration::from_secs(30);
 
+fn owner() -> personae::carry::PersonaChainRoot {
+    personae::carry::PersonaChainRoot(Ed25519Keypair::from_seed([0x56; 32]).public_key().to_bytes())
+}
+
 fn persona() -> PersonaId {
-    PersonaId::from_uuid(Uuid::from_u128(0x5635_7265))
+    owner().persona_id()
 }
 
 fn endpoint() -> String {
@@ -214,7 +206,7 @@ async fn edit(client: &mut AppBrokerClient, id: u128) {
 #[tokio::test(flavor = "multi_thread")]
 async fn standalone_and_client_processes_share_one_owner_and_reopen() {
     let root = tempfile::tempdir().unwrap();
-    fixture_wallet::provision(root.path(), persona());
+    fixture_wallet::provision(root.path(), owner());
     let address = endpoint();
     let mut standalone = Process::spawn(root.path(), &address, "owner", 1);
     let owned = standalone.receive("RECEIPT OWNED");
@@ -223,12 +215,9 @@ async fn standalone_and_client_processes_share_one_owner_and_reopen() {
     standalone.signal();
     standalone.receive("RECEIPT RELEASED");
     standalone.finish();
-    // A separate process composes Djinn's ordinary resident source/route/door
-    // directly, bypassing the application's ownership selector.
     let mut daemon = Process::spawn(root.path(), &address, "daemon", 1);
     daemon.receive("RECEIPT DAEMON");
 
-    // A client could not open either reservoir or mere files under this root.
     let forbidden = root.path().join("not-a-directory");
     std::fs::write(&forbidden, b"storage cannot open beneath a regular file").unwrap();
     let mut client_options = options(&forbidden, &address);
@@ -298,7 +287,7 @@ async fn standalone_and_client_processes_share_one_owner_and_reopen() {
 #[tokio::test(flavor = "multi_thread")]
 async fn two_starting_processes_cannot_both_own_the_reservoir() {
     let root = tempfile::tempdir().unwrap();
-    fixture_wallet::provision(root.path(), persona());
+    fixture_wallet::provision(root.path(), owner());
     let mut first = Process::spawn(root.path(), &endpoint(), "race", 0);
     let mut second = Process::spawn(root.path(), &endpoint(), "race", 0);
     first.receive("READY");
@@ -366,12 +355,11 @@ async fn locked_identity_never_opens_a_reservoir_and_lock_stops_an_embedded_owne
         b"isolated v5 fixture",
     ))
     .unwrap();
-    fixture_wallet::provision(&config.shared_root, persona());
+    fixture_wallet::provision(&config.shared_root, owner());
     let attached = ReservoirAttachment::open(config.clone(), || async { Ok(host.clone() as Arc<dyn dramatis_resident::custody_host::ResidentCustody>) })
         .await
         .unwrap();
     host.lock_vault().unwrap();
-    // Awaiting close also awaits cancellation and release after the lock bell.
     let _ = attached.close().await;
     host.unlock_vault(castellan::custody::UnlockMethod::Passphrase(b"isolated v5 fixture")).unwrap();
     ResidentReservoir::open(&config.shared_root, ReservoirCustody::new(host, config.shared_root.clone(), persona()))
@@ -473,9 +461,6 @@ async fn child_runs_the_standalone_application() {
     }
 }
 
-/// The exact reusable source/route/broker composition in Djinn's startup.
-/// This is a library daemon fixture, not the full installed Djinn binary or
-/// its network/credential lanes. It owns real disk stores in this process.
 async fn daemon_fixture(config: ReservoirAttachmentOptions) {
     let reservoir = ResidentReservoir::open(&config.shared_root, ReservoirCustody::new(identity(), config.shared_root.to_path_buf(), config.persona))
         .await

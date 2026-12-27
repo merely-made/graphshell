@@ -1,84 +1,38 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Narrow contract for signals from intelligence layers.
-//!
-//! Cartography does not depend on `embed`. Producers
-//! of these signals construct an [`IntelligenceSignals`] value and
-//! hand it to cartography; the signal-producer crate's internal shapes
-//! never leak through this type.
-//!
-//! Signals are keyed by channel id, `family.option` (dynamics grammar plan,
-//! F32 and F55), each a variant of one [`Signal`] type (F86, "Keyed
-//! signals"). The host's channel registry computes them; cartography
-//! computes none. An adapter names the ids it reads and reports one that is
-//! missing or of the wrong kind ([`SignalFault`]). View configuration (a
-//! host's axes, the extents) stays on [`crate::ViewIntent`].
-
 use std::collections::BTreeMap;
 
 use kernel::graph::NodeKey;
 use serde::{Deserialize, Serialize};
 
-// The producers that fill this contract from the kernel graph. They were
-// `pictograph::signals` until engine split D38 folded them here.
 #[cfg(feature = "signals")]
 mod produce;
 #[cfg(feature = "signals")]
 pub use produce::*;
 
-/// The enumeration order every score's ordinal follows (F84): the order is
-/// computed once, by the host's registry, and travels in the request.
 pub const ORDER_TIMELINE: &str = "order.timeline";
-/// Most recently visited first, the Spiral's order when recency leads.
 pub const ORDER_RECENCY: &str = "order.recency";
-/// Each node's recency in `0..=1`, which picks its Spiral rung (F132).
 pub const WEIGHT_RECENCY: &str = "weight.recency";
-/// The graph Laplacian's coordinates, which Spectral places by.
 pub const COORDS_SPECTRAL: &str = "coords.spectral";
-/// Coordinates a host's own projection produced (UMAP, t-SNE, PCA), which
-/// the semantic-embedding strategy places by (*Reading, not ruled*: the id,
-/// G2b's question 4 (a), ruled as F55's pattern).
 pub const COORDS_HOST: &str = "coords.host";
-/// Degree plus one, which Radial's weighted policy spreads its rings by.
 pub const WEIGHT_DEGREE: &str = "weight.degree";
-/// Breadth-first rings from the view's focus, Radial's.
 pub const RINGS_FOCUS: &str = "rings.focus";
 
-/// Signals from intelligence layers that strategies can consume, keyed by
-/// channel id.
-///
-/// A strategy reads the ids it needs and ignores the rest; a host supplies
-/// the ids its strategies read. Serialized as a map from id to signal.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct IntelligenceSignals {
     signals: BTreeMap<String, Signal>,
 }
 
-/// One channel's values.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Signal {
-    /// A partition into named clusters (`groups.cluster`).
     Groups(ClusterSet),
-    /// Weighted node pairs (`pairs.*`).
     Pairs(AffinityScores),
-    /// A set of nodes (`groups.bridges`).
     Nodes(BridgeNodes),
-    /// A weight per node (`weight.degree`, `importance.*`).
     Weights(ImportanceWeights),
-    /// A coordinate pair per node (`coords.spectral`, `coords.host`).
     Coords(NodeEmbeddings),
-    /// A ring index per node (`rings.focus`).
     Rings(NodeRings),
-    /// Every node, in order (`order.timeline`).
     Order(NodeOrder),
 }
 
-/// Which variant a [`Signal`] is, for a fault's report.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SignalKind {
     Groups,
@@ -104,8 +58,6 @@ impl Signal {
     }
 }
 
-/// Why a strategy could not read a channel: absent, or present as another
-/// kind. Reported on the projection's metadata.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SignalFault {
     Missing {
@@ -153,12 +105,10 @@ impl IntelligenceSignals {
         Self::default()
     }
 
-    /// `signal` under `id`, replacing any signal there.
     pub fn insert(&mut self, id: impl Into<String>, signal: Signal) {
         self.signals.insert(id.into(), signal);
     }
 
-    /// With `signal` under `id`.
     pub fn with(mut self, id: impl Into<String>, signal: Signal) -> Self {
         self.insert(id, signal);
         self
@@ -168,7 +118,6 @@ impl IntelligenceSignals {
         self.signals.get(id)
     }
 
-    /// Every id held, in order.
     pub fn ids(&self) -> impl Iterator<Item = &str> {
         self.signals.keys().map(String::as_str)
     }
@@ -178,48 +127,38 @@ impl IntelligenceSignals {
     }
 
     typed_read!(
-        /// The partition under `id`.
         groups, Groups, ClusterSet
     );
     typed_read!(
-        /// The pairs under `id`.
         pairs, Pairs, AffinityScores
     );
     typed_read!(
-        /// The node set under `id`.
         nodes, Nodes, BridgeNodes
     );
     typed_read!(
-        /// The weights under `id`.
         weights, Weights, ImportanceWeights
     );
     typed_read!(
-        /// The coordinates under `id`.
         coords, Coords, NodeEmbeddings
     );
     typed_read!(
-        /// The rings under `id`.
         rings, Rings, NodeRings
     );
     typed_read!(
-        /// The order under `id`.
         order, Order, NodeOrder
     );
 }
 
-/// A ring index per node, from a focus.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct NodeRings {
     pub rings: Vec<(NodeKey, u32)>,
 }
 
-/// Every node, in an order.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct NodeOrder {
     pub order: Vec<NodeKey>,
 }
 
-/// A partition of nodes into named clusters with confidence scores.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ClusterSet {
     pub clusters: Vec<Cluster>,
@@ -233,20 +172,12 @@ pub struct Cluster {
     pub confidence: f32,
 }
 
-/// Pairwise affinity scores (e.g. embedding cosine similarity).
-///
-/// `pairs[(a, b)]` is the affinity from node `a` to node `b`; not
-/// necessarily symmetric in general (an embedding model may produce
-/// non-symmetric scores when query/document roles differ). Use
-/// [`Self::lookup`] to canonicalize when symmetry is expected.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct AffinityScores {
     pub pairs: Vec<((NodeKey, NodeKey), f32)>,
 }
 
 impl AffinityScores {
-    /// Look up the score for an ordered pair, falling back to the
-    /// reverse pair if the forward pair isn't recorded.
     pub fn lookup(&self, from: NodeKey, to: NodeKey) -> Option<f32> {
         self.pairs
             .iter()
@@ -255,14 +186,11 @@ impl AffinityScores {
     }
 }
 
-/// Nodes that bridge communities. Detected by embed
-/// or by graph-structural betweenness.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct BridgeNodes {
     pub bridges: Vec<NodeKey>,
 }
 
-/// Per-node importance weight (normalized 0..=1).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ImportanceWeights {
     pub weights: Vec<(NodeKey, f32)>,
@@ -277,17 +205,6 @@ impl ImportanceWeights {
     }
 }
 
-/// Per-node 2D embedding coordinates from an external projection
-/// (UMAP / t-SNE / PCA / similar). Hosts that have a projection
-/// pipeline populate this; the
-/// [`crate::adapters::SemanticEmbeddingAdapter`]
-/// strategy reads it to place nodes at embedded positions directly.
-///
-/// Coordinates are typically in a host-chosen range (`[-1, 1]` or
-/// `[0, 1]`); strategies apply their own `scale` and `origin` config
-/// to map them to world-space layout positions. Stored as `(f32, f32)`
-/// tuples rather than a geometry type so this contract stays
-/// dependency-light.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct NodeEmbeddings {
     pub coords: Vec<(NodeKey, (f32, f32))>,
@@ -326,8 +243,6 @@ mod tests {
         );
     }
 
-    /// F86: a channel is read by id and kind; an absent id and a present id
-    /// of another kind are each reported, and the right kind reads back.
     #[test]
     fn a_keyed_signal_reads_by_id_and_reports_a_missing_or_mistyped_channel() {
         let a = NodeKey::new(0);
@@ -361,8 +276,6 @@ mod tests {
         );
     }
 
-    /// The keyed shape on the wire: a map from id to signal, which reads
-    /// back whole.
     #[test]
     fn keyed_signals_round_trip_as_a_map_by_id() {
         let a = NodeKey::new(3);

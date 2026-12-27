@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Mere's graph-to-Scenograph Spiral adapter.
-//!
-//! The solver is portable (`scenomise::solve`). This module is deliberately
-//! not: it places the graph in the order it is handed, chooses the browser's
-//! LOD rungs from the recency it is handed, and maps `NodeKey`s back into the
-//! local canvas projection. That is the boundary P3 exists to prove. The order
-//! and the recency are the host's channel registry's, read from keyed signals
-//! like every other arrangement's facts (`order.recency` or `order.timeline`,
-//! and `weight.recency`; dynamics grammar plan, G2b and F132).
-
 use std::collections::HashMap;
 
 use kernel::geometry::{PortablePoint, PortableRect, PortableSize};
@@ -29,22 +13,12 @@ use crate::{PositionedEdge, PositionedNode, Projection, ProjectionMetadata};
 
 const SPIRAL_ID: &str = "phyllotaxis.default";
 
-/// The persisted score plus the ordinary Mere canvas projection it realizes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MereSpiralProjection {
     pub score: Score,
     pub projection: Projection,
 }
 
-/// Build and realize Mere's P3 pane-spiral score.
-///
-/// `signals` carry what the host's channel registry computed: the order the
-/// spiral places the nodes in, under `order` (`order.recency`, most recent
-/// first, or `order.timeline`, the graph's own), and each node's recency in
-/// `0..=1` under `weight.recency`, which picks its rung (F132). `extents` are
-/// the host's measured node faces. The portable score retains only the
-/// ordinal, never a Mere timestamp. A channel missing or of another kind is
-/// reported on the projection's faults, with nothing placed.
 pub fn project_spiral_score(
     graph: &Graph,
     signals: &IntelligenceSignals,
@@ -55,11 +29,6 @@ pub fn project_spiral_score(
     project_spiral_score_for_view(graph, signals, order, extents, focus, 1.0, None)
 }
 
-/// Build and realize Mere's P3 pane-spiral score for one declared view.
-///
-/// Representation conditions stay in Cartography's host registry. The score
-/// records only the selected rung. `previous` supplies prior selections for
-/// hysteresis; it never changes source identity, order, placement, or geometry.
 pub fn project_spiral_score_for_view(
     graph: &Graph,
     signals: &IntelligenceSignals,
@@ -132,9 +101,6 @@ pub fn project_spiral_score_for_view(
             placement: Placement::Ordinal,
             layer: 0,
             visible: true,
-            // A spiral places by ordinal alone. The disclosure fields exist for
-            // the arrangements that read them; this adapter has nothing to
-            // disclose, and `None` says so rather than guessing a zero.
             axis: None,
             embedding: None,
             weight: None,
@@ -217,7 +183,6 @@ mod tests {
     use kernel::graph::apply::add_node;
     use uuid::Uuid;
 
-    /// Document nodes, so the ladder can reach its Card rung (D30).
     fn fixture(ids: std::ops::RangeInclusive<u128>) -> (Graph, Vec<NodeKey>) {
         let mut graph = Graph::new();
         let keys = ids
@@ -239,8 +204,6 @@ mod tests {
         ImportanceWeights, NodeOrder, ORDER_RECENCY, ORDER_TIMELINE, Signal, SignalKind,
     };
 
-    /// The registry's recency (`order.recency`, `weight.recency`) is computed
-    /// host-side; these tests hand the spiral the signals it would produce.
     fn keyed(ordered: &[NodeKey], recency: &HashMap<NodeKey, f32>) -> IntelligenceSignals {
         IntelligenceSignals::new()
             .with(
@@ -261,8 +224,6 @@ mod tests {
         keyed(keys, &keys.iter().map(|key| (*key, 1.0)).collect())
     }
 
-    /// F132: the Spiral reports a missing order or recency, or one of another
-    /// kind, and places nothing; with both it places every node (the control).
     #[test]
     fn the_spiral_reports_a_missing_or_mistyped_channel_and_places_nothing() {
         let (graph, keys) = fixture(1..=3);

@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::{ClientFetchPolicy, Fetched};
 use genet_document_resources::{ResourceLimits, ResourceResponse, StagedResourceResolution};
 use genet_static_dom::StaticDocument;
@@ -12,7 +9,6 @@ pub fn is_address(address: &str) -> bool {
     matches!(super::scheme_of(address), Some("ipfs" | "ipns"))
 }
 
-/// A bounded, script-free page and the same-edition responses discovered by Genet.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PeerAssets {
     pub document_url: String,
@@ -27,6 +23,9 @@ impl mere_ipfs_reader::Gateway for RawGateway {
         let request = netfetcher::Request::get(url);
         let cx = netfetcher::FetchContext::permissive().with_redirect_limit(0);
         let response = netfetcher::fetch(request, &cx).await;
+        if let Some(why) = response.unreached {
+            return Err(format!("IPFS gateway: {why}"));
+        }
         if response.is_network_error() || response.status != 200 {
             return Err(format!("IPFS gateway response {}", response.status));
         }
@@ -97,7 +96,6 @@ pub(super) async fn load(
     ))
 }
 
-// A static DOM is thread-local. Finish each discovery pass before awaiting block I/O.
 fn pending_resources(body: &str, assets: &PeerAssets) -> Result<Vec<String>, String> {
     let mut staged = StagedResourceResolution::new(
         StaticDocument::parse(body),

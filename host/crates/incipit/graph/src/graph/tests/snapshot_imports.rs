@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Snapshot round-trips for import provenance, classifications,
-//! imported / provenance edge sub-kinds, import-records replacement
-//! + suppression state.
-
 use super::super::*;
 
 #[test]
@@ -247,7 +237,6 @@ fn node_id(graph: &Graph, key: NodeKey) -> String {
     graph.get_node(key).expect("node").id.to_string()
 }
 
-/// `Some(suppressed)` when the record holds the node.
 fn suppression(graph: &Graph, record_id: &str, node_id: &str) -> Option<bool> {
     let record = graph
         .import_records()

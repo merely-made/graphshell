@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The resident inference lane through Djinn's application door (resident
-//! inference and recall plan, I1): a resident with the lane on answers an ask
-//! over `inference.ask` to Turnstone's label alone, and shuts the lane down;
-//! settings naming the lane without a Distillery lane are refused before
-//! anything opens.
-
 #![cfg(feature = "inference")]
 
 #[path = "../common/mod.rs"]
@@ -249,8 +237,6 @@ async fn exercise_route(library_model: bool) {
     assert_eq!(runs.runs[0].state, RunStateV1::Finished);
     assert_eq!(runs.runs[0].text, expected_text);
 
-    // A cancel of an ended run is accepted and changes nothing; an unknown
-    // run and a repeated name are refused.
     let cancel = |run: &str| chirograph::wire::encode(&CancelRequestV1 { run: run.into() }).unwrap();
     assert_eq!(
         intent(&mut client, &request, CANCEL_INTENT, cancel("first")).await,
@@ -280,8 +266,6 @@ async fn exercise_route(library_model: bool) {
             "a previously admitted session cannot snapshot private runs while locked"
         );
         holder.unlock(&identity).unwrap();
-        // Some carriers close after a refused request. Reopen through the
-        // same app door and confirm the retained answer, not an empty lane.
         let _ = client.close().await;
         client = open(&endpoint, "turnstone").await.unwrap();
         let opened = client.open_session().await.unwrap();
@@ -292,7 +276,6 @@ async fn exercise_route(library_model: bool) {
     }
     client.close().await.unwrap();
 
-    // Granted to Turnstone alone (ruling 8).
     for app in ["knot-editor", "djinn", "someone-elses-app"] {
         let refused = open(&endpoint, app).await;
         assert!(
@@ -340,14 +323,12 @@ async fn the_lane_without_a_distillery_lane_is_refused_before_anything_opens() {
     assert!(refusal.contains("needs the distillery lane"), "{refusal}");
 }
 
-/// Two production resident compositions, with independent vaults, one graph
-/// key agreement and the actual personal-sync endpoints. The tiny decoder is
-/// only the model fixture; no identity seed or data key is copied between them.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     use distillery::inference::{InferenceDevice, RunJournal, load_library_session};
     use incipit_session::personal_sync::{SyncRoster, SyncSelection};
     use mere_resident::sync::personal_sync_host::{PersonalSyncHost, PersonalSyncHostConfig};
+    use mere_resident::sync::listed_device::ListedDevice;
     use p2panda_core::{Body, Header, Operation, SigningKey};
     use personae::IdentityProvider;
 
@@ -356,8 +337,8 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     let root_b = temp.path().join("b");
     std::fs::create_dir_all(&root_a).unwrap();
     std::fs::create_dir_all(&root_b).unwrap();
-    let (_, identity_a) = open_vault(&root_a);
-    let (_, identity_b) = open_vault(&root_b);
+    let (identity_a, wallet_a) = common::open_custody(&root_a);
+    let (identity_b, wallet_b) = common::open_custody(&root_b);
     assert_ne!(
         identity_a.master_public_key(),
         identity_b.master_public_key()
@@ -382,7 +363,7 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
         ..owner(Some(lane()))
     };
     let local = DjinnResident::open(
-        &identity_a,
+        identity_a.as_ref(),
         &data_a,
         &profile(),
         settings.clone(),
@@ -410,7 +391,7 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     assert_eq!(local_finished.state, RunStateV1::Finished);
     local.shutdown().await.unwrap();
     let mut a = DjinnResident::open_deferred_inference(
-        &identity_a,
+        identity_a.as_ref(),
         &data_a,
         &profile(),
         settings.clone(),
@@ -420,7 +401,7 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     .await
     .unwrap();
     let mut b = DjinnResident::open_deferred_inference(
-        &identity_b,
+        identity_b.as_ref(),
         &data_b,
         &profile(),
         settings.clone(),
@@ -460,9 +441,12 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
         .bind_scope(transport::BlobScope::new(graph))
         .await
         .unwrap();
+    let device_a = ListedDevice::open(identity_a.clone(), wallet_a, graph).unwrap();
+    let device_b = ListedDevice::open(identity_b.clone(), wallet_b, graph).unwrap();
     let host_a = Arc::new(
-        PersonalSyncHost::open_with_blob_custody(
-            &identity_a,
+        PersonalSyncHost::open_listed_with_blob_custody(
+            identity_a.as_ref(),
+            &device_a,
             config(&root_a, vec![]),
             custody_a.blobs(),
             custody_a.authorizer(),
@@ -471,8 +455,9 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
         .unwrap(),
     );
     let host_b = Arc::new(
-        PersonalSyncHost::open_with_blob_custody(
-            &identity_b,
+        PersonalSyncHost::open_listed_with_blob_custody(
+            identity_b.as_ref(),
+            &device_b,
             config(&root_b, vec![host_a.ticket().await.unwrap()]),
             custody_b.blobs(),
             custody_b.authorizer(),
@@ -483,12 +468,10 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     drop(custody_a);
     drop(custody_b);
     assert_ne!(host_a.node_id(), host_b.node_id());
-    // Register the private topic before pairing A's peer, exercising the live
-    // append path as well as B's already-known ticket path.
-    a.start_inference(&identity_a, Some(host_a.clone()))
+    a.start_inference(identity_a.as_ref(), None, Some(host_a.clone()))
         .await
         .unwrap();
-    b.start_inference(&identity_b, Some(host_b.clone()))
+    b.start_inference(identity_b.as_ref(), None, Some(host_b.clone()))
         .await
         .unwrap();
     host_a.pair_node(host_b.node_id()).await.unwrap();
@@ -529,8 +512,6 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
         );
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    // Existing local history is re-sealed into the keyed graph without
-    // overwriting an existing shared head or handing B the local data key.
     lane_a.refresh_retained_runs().unwrap();
     let imported = wait_run(
         &lane_b,
@@ -540,7 +521,6 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     )
     .await;
     assert_eq!(imported.text, local_finished.text);
-    // The resident owns that redb, so use its existing handle for the reference.
     let library = a.distillery().unwrap().model_library().unwrap();
     let reference = load_library_session(
         &mut *library.lock().await,
@@ -587,9 +567,6 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     )
     .await;
     assert!((3..8).contains(&paused.tokens));
-    // A remote materialization is locally paused even while its source still
-    // reports Running. Wait for the signed pause record, not that projection,
-    // so this is a sequential handoff rather than a concurrent continuation.
     let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
     loop {
         match journal_b.retained_record("across") {
@@ -645,30 +622,20 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
         None
     );
 
-    // The selected boundary is the key group, independently of permission to
-    // write the browser graph itself. Removing B from that write roster alone
-    // must not revoke its still-current inference seat.
     host_a
         .set_roster(SyncRoster::new([identity_a.master_public_key().to_bytes()]))
         .await;
-    let sibling_key = SigningKey::from_bytes(
-        &identity_b
-            .derive_keypair(&{
-                let mut salt = b"mere.djinn/personal-inference/writer/v1/".to_vec();
-                salt.extend_from_slice(&graph);
-                salt
-            })
-            .unwrap()
-            .to_seed(),
-    );
-    // The journal rejects an operation whose checkpoint parent it has not
-    // seen, so carry the sibling's whole chain in order, not only its tip.
+    let owner = host_a.listed_writer().unwrap().clone();
+    let sibling = host_b.listed_writer().unwrap().clone();
+    let signed_by = |op: &Operation<_>, writer: &stickleback::Writer| {
+        *op.header.verifying_key.as_bytes() == writer.public_key()
+    };
     let sibling_operations: Vec<_> = journal_b
         .operations()
         .await
         .unwrap()
         .into_iter()
-        .filter(|op| op.header.verifying_key == sibling_key.verifying_key())
+        .filter(|op| signed_by(op, &sibling))
         .collect();
     assert!(!sibling_operations.is_empty(), "the sibling wrote nothing");
     for operation in &sibling_operations {
@@ -685,7 +652,6 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     .await;
     let mut salt = b"mere.djinn/personal-inference/writer/v1/".to_vec();
     salt.extend_from_slice(&graph);
-    let owner_key = SigningKey::from_bytes(&identity_a.derive_keypair(&salt).unwrap().to_seed());
     let run_hash = *p2panda_core::Hash::digest(b"across").as_bytes();
     let operation = journal_a
         .operations()
@@ -694,14 +660,14 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
         .into_iter()
         .filter(|op| {
             op.header.extensions.run == run_hash
-                && op.header.verifying_key == owner_key.verifying_key()
+                && signed_by(op, &owner)
         })
         .last()
         .unwrap();
     let mut ext = operation.header.extensions.clone();
     ext.space = [0x68; 32];
     let body = operation.body.as_ref().unwrap().as_bytes();
-    let header = Header::builder().body(body).build(&owner_key, ext);
+    let header = stickleback::header_by(&owner, Header::builder().body(body), ext).unwrap();
     let wrong_graph = Operation {
         hash: header.hash(),
         header,
@@ -714,8 +680,6 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
             .unwrap_err()
             .contains("wrong-space")
     );
-    // Possession of the endpoint or even the sealing handle cannot replace
-    // this graph's admitted root and domain-bound writer attestation.
     let outsider = personae::InMemoryProvider::from_seed([0x69; 32]);
     let mut ext = operation.header.extensions.clone();
     ext.authority = mere_resident::resident_inference::personal::writer_authority(
@@ -724,8 +688,6 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     .unwrap();
     let key = SigningKey::from_bytes(&outsider.derive_keypair(&salt).unwrap().to_seed());
     let body = operation.body.as_ref().unwrap().as_bytes();
-    // Re-seal the matching address, so the membership test cannot accidentally
-    // pass merely because an unrelated envelope failed address binding.
     let sealed = serde_json::from_slice(body).unwrap();
     let mut protected: serde_json::Value =
         serde_json::from_slice(&host_a.seals().open(&sealed).unwrap()).unwrap();
@@ -750,10 +712,9 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
             .unwrap_err()
             .contains("key group")
     );
-    // A valid signer also cannot transplant an envelope to another ask.
     let mut ext = operation.header.extensions.clone();
     ext.run = [0x6a; 32];
-    let header = Header::builder().body(body).build(&owner_key, ext);
+    let header = stickleback::header_by(&owner, Header::builder().body(body), ext).unwrap();
     let transplanted = Operation {
         hash: header.hash(),
         header,
@@ -771,9 +732,12 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
         .seals()
         .open(&serde_json::from_slice(body).unwrap())
         .unwrap();
-    let header = Header::builder()
-        .body(&plaintext)
-        .build(&owner_key, operation.header.extensions.clone());
+    let header = stickleback::header_by(
+        &owner,
+        Header::builder().body(&plaintext),
+        operation.header.extensions.clone(),
+    )
+    .unwrap();
     let unsealed = Operation {
         hash: header.hash(),
         header,
@@ -790,7 +754,7 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
             .unwrap(),
     )
     .unwrap();
-    let header = Header::builder().body(body).build(&owner_key, ext);
+    let header = stickleback::header_by(&owner, Header::builder().body(body), ext).unwrap();
     let wrong_domain = Operation {
         hash: header.hash(),
         header,
@@ -817,9 +781,12 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
             .unwrap(),
     )
     .unwrap();
-    let header = Header::builder()
-        .body(&cross_body)
-        .build(&owner_key, operation.header.extensions.clone());
+    let header = stickleback::header_by(
+        &owner,
+        Header::builder().body(&cross_body),
+        operation.header.extensions.clone(),
+    )
+    .unwrap();
     let cross_run = Operation {
         hash: header.hash(),
         header,
@@ -850,7 +817,7 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     }) {
         assert!(journal_b.accept(op).await.unwrap_err().contains("locked"));
     }
-    holder.unlock(&identity_b).unwrap();
+    holder.unlock(identity_b.as_ref()).unwrap();
     wait_run(
         &lane_b,
         "during-lock",
@@ -862,8 +829,6 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
         journal_b.retained_record("across").unwrap().status,
         eidetic::models::inference::InferenceRunStatus::Finished
     );
-    // Removal retains old readable history, while the graph's actual epoch
-    // rotation excludes this device from the next private ask.
     host_a
         .retire_reader(identity_b.master_public_key().to_bytes())
         .await
@@ -896,19 +861,18 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
         journal_a.retained_record("across").is_ok(),
         "an admitted historical continuation survives removal of its writer"
     );
-    // A fresh journal with the current graph keys can still admit the old
-    // reader's historical epoch after that reader has left the current group.
     let late_root = temp.path().join("late-view");
     std::fs::create_dir_all(&late_root).unwrap();
     let local = Arc::new(distillery::inference::durable::PersonaRunJournal::new(
         muniment::RedbBackend::open(late_root.join("local.redb")).unwrap(),
         [0x70; 32],
-        &identity_a.derive_keypair(&salt).unwrap(),
+        owner_author(&owner),
+        identity_a.master_public_key().to_bytes(),
+        mesh::Writers::default(),
         "late-view".into(),
         [0x71; 32],
     ));
     let late = mere_resident::resident_inference::personal::open(
-        &identity_a,
         &late_root,
         &host_a,
         local,
@@ -918,7 +882,7 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     let history = journal_b.operations().await.unwrap();
     let orphan = history
         .iter()
-        .find(|op| op.header.verifying_key != owner_key.verifying_key() && op.header.seq_num == 0)
+        .find(|op| !signed_by(op, &owner) && op.header.seq_num == 0)
         .unwrap();
     assert!(
         late.accept(orphan)
@@ -948,15 +912,17 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     );
     let former = history
         .iter()
-        .find(|op| op.header.verifying_key != owner_key.verifying_key())
+        .find(|op| !signed_by(op, &owner))
         .unwrap();
     let frame = serde_json::from_slice(former.body.as_ref().unwrap().as_bytes()).unwrap();
     let clear = host_a.seals().open(&frame).unwrap();
     let current_body = serde_json::to_vec(&host_a.seals().seal(&clear).unwrap()).unwrap();
-    let former_key = SigningKey::from_bytes(&identity_b.derive_keypair(&salt).unwrap().to_seed());
-    let header = Header::builder()
-        .body(&current_body)
-        .build(&former_key, former.header.extensions.clone());
+    let header = stickleback::header_by(
+        &sibling,
+        Header::builder().body(&current_body),
+        former.header.extensions.clone(),
+    )
+    .unwrap();
     let forbidden_current = Operation {
         hash: header.hash(),
         header,
@@ -970,12 +936,12 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     );
     late.shutdown().await.unwrap();
     drop(late);
-    // An independently named local ask must not disappear behind an existing
-    // shared run with the same name. Keep its source and report the collision.
     let collision_source = Arc::new(distillery::inference::durable::PersonaRunJournal::new(
         muniment::RedbBackend::open(late_root.join("collision-local.redb")).unwrap(),
         [0x70; 32],
-        &identity_a.derive_keypair(&salt).unwrap(),
+        owner_author(&owner),
+        identity_a.master_public_key().to_bytes(),
+        mesh::Writers::default(),
         "another-device".into(),
         [0x71; 32],
     ));
@@ -1001,7 +967,6 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     let conflicting = serde_json::from_value(conflicting).unwrap();
     collision_source.append(&conflicting).unwrap();
     let collision = mere_resident::resident_inference::personal::open(
-        &identity_a,
         &late_root,
         &host_a,
         collision_source.clone(),
@@ -1064,6 +1029,15 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     }
 }
 
+fn owner_author(writer: &stickleback::Writer) -> mesh::MeshAuthor {
+    let signer = writer.clone();
+    mesh::MeshAuthor::elsewhere(
+        writer.public_key(),
+        writer.persona().expect("a listed writer names its persona"),
+        move |bytes: &[u8]| signer.sign(bytes).map_err(|error| error.to_string()),
+    )
+}
+
 async fn wait_run(
     lane: &distillery::inference::InferenceLane,
     id: &str,
@@ -1091,8 +1065,6 @@ async fn wait_run(
     }
 }
 
-/// I4 qualification: the pinned trained model, retained versioned material,
-/// actual Turnstone app connection, and a sealed run reopened after restart.
 #[cfg(feature = "inference-gpu")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "requires pinned ESP_SMOLLM2_DIR and a discrete GPU"]
@@ -1381,7 +1353,6 @@ async fn a_real_model_cites_exact_retained_versions_and_reopens_its_run() {
     }
 }
 
-/// Save the byte-pinned public checkpoint and its declared prompt template.
 #[cfg(feature = "inference-gpu")]
 async fn save_pinned_answer_model(data_root: &std::path::Path) -> eidetic::ManifestId {
     use distillery::inference::{InferenceModelRow, PromptTemplate};
@@ -1458,8 +1429,6 @@ async fn save_pinned_answer_model(data_root: &std::path::Path) -> eidetic::Manif
     row
 }
 
-/// Explicit alternate checkpoint for the bounded claim-support gate. The
-/// ordinary SmolLM2 fixtures retain their original artifact and template pins.
 #[cfg(feature = "inference-gpu")]
 async fn save_cross_source_answer_model(data_root: &std::path::Path) -> eidetic::ManifestId {
     let Some(directory) = std::env::var_os("DJINN_CROSS_SOURCE_QWEN_DIR") else {
@@ -1500,8 +1469,6 @@ async fn save_cross_source_answer_model(data_root: &std::path::Path) -> eidetic:
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let mut library = muniment::RedbBackend::open(path).unwrap();
     let model = if qwen15 {
-        // The established layer-streaming loader bounds tensor residence;
-        // this keeps the original f32 execution semantics and source bytes.
         use std::io::Read;
         for (name, hash) in reference["artifacts"].as_object().unwrap() {
             let mut file = std::fs::File::open(directory.join(name)).unwrap();
@@ -1585,8 +1552,6 @@ async fn save_cross_source_answer_model(data_root: &std::path::Path) -> eidetic:
     .unwrap()
 }
 
-/// Test-owned native resident for the separate, real headed Turnstone process.
-/// Control files contain public fixture state only; vault material stays temporary.
 #[cfg(feature = "inference-gpu")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "requires ESP_SMOLLM2_DIR, DJINN_HEADED_DIR and headed Turnstone"]
@@ -1598,9 +1563,6 @@ async fn serve_trained_model_for_headed_turnstone() {
     let output =
         std::path::PathBuf::from(std::env::var_os("DJINN_HEADED_DIR").expect("DJINN_HEADED_DIR"));
     std::fs::create_dir_all(&output).unwrap();
-    // The default remains the original in-process two-phase receipt. An
-    // explicit phase and private root let a consumer terminate this process,
-    // read offline, and reopen the same custody/library/journal in a new one.
     let phase = std::env::var("DJINN_HEADED_PHASE").ok().map(|value| {
         let phase: usize = value.parse().expect("phase is 0 or 1");
         assert!(phase <= 1);
@@ -1624,8 +1586,6 @@ async fn serve_trained_model_for_headed_turnstone() {
         std::fs::write(&row_file, serde_json::to_vec(&row).unwrap()).unwrap();
         row
     };
-    // Explicit mixed-source qualification. The ordinary single-source fixture
-    // remains unchanged; this file supplies questions, never source bodies.
     let mixed: Option<serde_json::Value> = std::env::var_os("DJINN_HEADED_MIXED_QUERIES")
         .map(|path| serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap());
     if let Some(mixed) = &mixed {
@@ -1644,8 +1604,6 @@ async fn serve_trained_model_for_headed_turnstone() {
             assert!(!case["question"].as_str().unwrap().is_empty());
         }
     }
-    // Optional embedding qualification uses the same ordinary headed fixture,
-    // source publication and private journal as trained lexical recall.
     let embedding = std::env::var_os("DJINN_HEADED_EMBEDDING_DIR").map(|directory| {
         assert!(cfg!(feature = "inference-embedding"));
         assert!(
@@ -1723,7 +1681,6 @@ async fn serve_trained_model_for_headed_turnstone() {
         }),
         ..owner(Some(lane()))
     };
-    // Four independently bounded asks plus native inspection and shutdown.
     let headed_seconds = if std::env::var_os("DJINN_CROSS_SOURCE_QWEN15").is_some() {
         4200
     } else {
@@ -1767,9 +1724,6 @@ async fn serve_trained_model_for_headed_turnstone() {
             .unwrap()
             .unwrap();
         grants.grant(AppId::new("turnstone"), route);
-        // Opt-in receiving fixture: the same broker supplies the normal
-        // wallet-backed clip custody route alongside inference. Both cold
-        // processes use this marked wallet; no host-side fallback key exists.
         let keeper = Arc::new(dramatis_resident::keeper::Keeper::new(keeper_host()));
         if let Some(root) = std::env::var_os("DJINN_HEADED_CLIP_CUSTODY") {
             let root = std::path::PathBuf::from(root);
@@ -1777,9 +1731,10 @@ async fn serve_trained_model_for_headed_turnstone() {
                 std::fs::read_to_string(root.join("fixture-marker")).unwrap(),
                 "retained-embedding-20261020\n"
             );
-            let persona = pandect::PersonaId::from_uuid(uuid::Uuid::from_u128(0xe1de_2026_1020));
-            // Each cold process opens the wallet again, so its root sits under
-            // a passphrase padlock, not an in-memory store (custody D5, D9).
+            let owner = personae::carry::PersonaChainRoot(
+                personae::Ed25519Keypair::from_seed([0x5e; 32]).public_key().to_bytes(),
+            );
+            let persona = owner.persona_id();
             const PADLOCK: &str = "public synthetic retained recall wallet padlock (test only)";
             if !castellan::custody::wallet::unlock_wallet_with_passphrase(&root, PADLOCK).unwrap() {
                 castellan::custody::wallet::create_wallet_padlock_with_passphrase(&root, PADLOCK)
@@ -1787,7 +1742,7 @@ async fn serve_trained_model_for_headed_turnstone() {
             }
             castellan::custody::wallet::ensure_wallet_state(
                 &root,
-                persona,
+                owner,
                 "Retained recall fixture",
             )
             .unwrap();
@@ -1812,7 +1767,6 @@ async fn serve_trained_model_for_headed_turnstone() {
                 .await
             })
         };
-        // Prove the application endpoint is accepting before announcing readiness.
         let _ = open_served(&endpoint, "turnstone", &mut server, Duration::from_secs(2))
             .await
             .close()
@@ -1868,8 +1822,6 @@ async fn serve_trained_model_for_headed_turnstone() {
                                 if !output.join(&name).exists()
                                     && (!historical
                                         || if mixed["claim_support"] == true {
-                                            // Wait for retained source publication before
-                                            // freezing the historical live observation.
                                             recall.stale.is_empty()
                                                 && recall.unknown_citations.is_empty()
                                         } else {
@@ -1991,8 +1943,6 @@ async fn serve_trained_model_for_headed_turnstone() {
                     }
                     evidence.push(serde_json::json!({"record":record,"passages":passages,"checkpoint":checkpoint,"answer_support":support,"requested_facts":requested_facts}));
                 }
-                // Store enumeration order may change across OS processes.
-                // Compare every sealed field under the stable run identity.
                 evidence.sort_by(|a, b| {
                     a["record"]["run"]
                         .as_str()
@@ -2053,9 +2003,6 @@ async fn serve_trained_model_for_headed_turnstone() {
     .unwrap();
     if let Some(mixed) = &mixed {
         if mixed["claim_support"] == true {
-            // This scenario reopens every historical answer and generates one
-            // fresh cross-source answer. Insufficient answers correctly have
-            // no citations; the independent frozen rubric checks semantics.
             assert_eq!(snapshots.len(), 2);
             let load = |name: String| -> serde_json::Value {
                 serde_json::from_slice(&std::fs::read(output.join(name)).unwrap()).unwrap()
@@ -2182,9 +2129,6 @@ async fn serve_trained_model_for_headed_turnstone() {
             );
         }
         assert_eq!(new["recall"]["passages"], warm["recall"]["passages"]);
-        // The app has exited before these snapshots: its publisher withdraws
-        // live heads. Validate citation admission from the live observations,
-        // while comparing the immutable historical evidence below separately.
         let live_warm: serde_json::Value =
             serde_json::from_slice(&std::fs::read(output.join("finished.json")).unwrap()).unwrap();
         let live_cold: serde_json::Value =
@@ -2297,8 +2241,6 @@ async fn serve_trained_model_for_headed_turnstone() {
     );
 }
 
-/// Provider capability probe only. The headed gate separately admits real
-/// captures and producer packages through their ordinary custody owners.
 #[cfg(feature = "inference-gpu")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "requires pinned ESP_SMOLLM2_DIR and CROSS_SOURCE_CASES/OUTPUT"]

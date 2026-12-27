@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Read-only access / Resource inspection of the owner's currently held graph.
-//! Addresses are labels, never a substitute for the recorded association.
 use kernel::graph::{Graph, Node, NodeKey};
 use mere::model::coverage::CoverageNote;
 use serde::{Deserialize, Serialize};
@@ -29,8 +21,6 @@ impl AccessSummary {
     }
 }
 
-/// Look up the held access without computing Resource facts or coverage.
-/// The key lets inspectors continue from the same lookup when they need it.
 pub(crate) fn access_summary(
     graph: &Graph,
     member: Uuid,
@@ -52,20 +42,15 @@ pub struct ResourceInspection {
     pub id: Uuid,
     pub address: String,
     pub tags: Vec<String>,
-    /// Held Resource values, including unknown keys, without schema invention.
     pub facts: Vec<ResourceFact>,
-    /// Other held accesses with the same recorded Resource association.
     pub other_accesses: Vec<AccessSummary>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccessInspection {
     pub access: AccessSummary,
-    /// Retain the association even when the Resource record is unavailable.
     pub resource_id: Option<Uuid>,
     pub resource: Option<ResourceInspection>,
-    /// Known limits relevant to this access, its Resource or their held accesses.
-    /// Empty never means the listed accesses are globally complete.
     pub coverage: CoverageNote,
 }
 
@@ -152,8 +137,6 @@ mod tests {
     #[test]
     fn shared_source_keeps_distinct_accesses_and_inspection_is_read_only() {
         let (graph, a, b) = graph();
-        // A read-only comparison fixes the serialization time rather than
-        // comparing two independent wall-clock stamps.
         let before = serde_json::to_value(graph.to_snapshot_at(0)).unwrap();
         let first = inspect_access(&graph, a).unwrap();
         let second = inspect_access(&graph, b).unwrap();

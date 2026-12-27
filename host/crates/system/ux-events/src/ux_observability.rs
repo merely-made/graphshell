@@ -1,55 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Host-neutral UX observability layer.
-//!
-//! Defines a portable `UxEvent` taxonomy and an `UxObserver` trait so
-//! every Graphshell host (iced today, future Stage-G/Stage-H hosts
-//! later) emits the same observable events when chrome surfaces open,
-//! dismiss, and dispatch intents. Two built-in observers ship in this
-//! module:
-//!
-//! - [`CountingObserver`] — atomic counters indexed by surface +
-//!   event type. Cheap; safe to keep around for the lifetime of the
-//!   runtime; readable from diagnostics panes / status bar /
-//!   provenance traces without locking.
-//! - [`RecordingObserver`] — appends every observed event to a
-//!   bounded ring. Used by tests, by the diagnostics-pane "recent
-//!   events" view, and by `UxProbe` adapters that want a replayable
-//!   stream.
-//!
-//! The split between *observers* (this module — passive listeners)
-//! and *probes* (assertion-shaped consumers, future module) maps onto
-//! the [§4.10 graph coherence guarantee verification](
-//! ../../../../../graphshell/design_docs/graphshell_docs/implementation_strategy/shell/2026-04-28_iced_jump_ship_plan.md):
-//! observers record what happened; probes assert that what happened
-//! satisfies a named invariant.
-//!
-//! ## Idiomatic iced wiring
-//!
-//! The iced host registers observers on `GraphshellRuntime::ux_observers`
-//! at startup and emits events from `update()` arms whenever a chrome
-//! surface transitions. Other hosts (egui today, future hosts later)
-//! follow the same pattern — the trait and event taxonomy are the
-//! portable seam. The iced host can additionally bridge events into
-//! a `Subscription` to stream them into the StatusBar slot, but
-//! that's host-local sugar, not part of the portable contract.
-//!
-//! ## Extensibility
-//!
-//! - **New surface**: add a variant to [`SurfaceId`].
-//! - **New event shape**: add a variant to [`UxEvent`].
-//! - **New observer behavior**: implement [`UxObserver`] in any
-//!   crate; register it on the runtime's [`UxObservers`] collection.
-//!
-//! Observers are intentionally stateful and `Send + Sync` so future
-//! parallel hosts can register thread-safe observers (e.g.,
-//! background-task tracers). The interior mutability is each
-//! observer's responsibility — the trait method is `&self`.
-
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -63,56 +11,37 @@ use kernel::graph::NodeKey;
 mod address;
 pub use address::EventAddress;
 
-/// Why a surface dismissed. Lets observers distinguish "user
-/// confirmed" from "user cancelled" from "system superseded" without
-/// reaching into surface-specific state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum DismissReason {
-    /// User clicked the surface's primary affirmative action
-    /// (Confirm in a dialog, Enter / row-click in a list).
     Confirmed,
-    /// User clicked Cancel / clicked outside / pressed Escape.
     Cancelled,
-    /// Another surface preempted this one (mutual exclusion).
     Superseded,
-    /// Surface dismissed itself programmatically (e.g., on a
-    /// non-acting selection).
     Programmatic,
 }
 
-/// One observable UX event emitted by a host. The taxonomy stays
-/// host-neutral — host-specific details (widget ids, frame timings)
-/// belong on host-side decorators, not here.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum UxEvent {
-    /// A chrome surface opened, optionally with its published pane root.
     SurfaceOpened {
         surface: SurfaceId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         address: Option<EventAddress>,
     },
-    /// A chrome surface dismissed for the given reason.
     SurfaceDismissed {
         surface: SurfaceId,
         reason: DismissReason,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         address: Option<EventAddress>,
     },
-    /// A host dispatched an action, optionally on a node. The
-    /// optional `target` is the resolved NodeKey when the dispatch
-    /// pre-positioned focus.
     ActionDispatched {
         action_id: ActionId,
         target: Option<NodeKey>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         address: Option<EventAddress>,
     },
-    /// A host dispatched a request to open a node.
     OpenNodeDispatched { node_key: NodeKey },
 }
 
 impl UxEvent {
-    /// The observed pane root or action target supplied by the host.
     pub fn address(&self) -> Option<EventAddress> {
         match self {
             Self::SurfaceOpened { address, .. }
@@ -123,19 +52,10 @@ impl UxEvent {
     }
 }
 
-/// Trait every UX observer implements. Observers are `Send + Sync`
-/// so future parallel hosts can register thread-safe consumers; the
-/// `observe` method is `&self` and observers manage their own
-/// interior mutability.
 pub trait UxObserver: Send + Sync {
     fn observe(&self, event: &UxEvent);
 }
 
-/// Collection of observers attached to a runtime. Hosts emit events
-/// by calling [`Self::emit`] — every registered observer sees the
-/// event in registration order. Cloning an `UxObservers` clones the
-/// observer list (each observer is `Arc`-shared internally where
-/// shared state matters).
 #[derive(Default)]
 pub struct UxObservers {
     observers: Vec<Box<dyn UxObserver>>,
@@ -171,17 +91,6 @@ impl std::fmt::Debug for UxObservers {
     }
 }
 
-// ---------------------------------------------------------------------------
-// CountingObserver — atomic counters indexed by event kind
-// ---------------------------------------------------------------------------
-
-/// Lock-free counter observer. Increments per-event-kind atomic
-/// counters; readers can sample the counters at any time without
-/// locking (each read is a relaxed atomic load).
-///
-/// Use this for diagnostics-pane summary rows, status-bar indicators,
-/// and provenance hashes that need a stable "how many of X have
-/// fired since runtime start" number.
 #[derive(Debug, Default)]
 pub struct CountingObserver {
     pub surfaces_opened: AtomicU64,
@@ -231,17 +140,6 @@ impl UxObserver for CountingObserver {
     }
 }
 
-// ---------------------------------------------------------------------------
-// RecordingObserver — bounded ring of events
-// ---------------------------------------------------------------------------
-
-/// Append-only event recorder. Stores up to `capacity` events; older
-/// events are dropped from the front when the buffer fills.
-/// A zero capacity disables retention.
-///
-/// Use this for tests (assert event order / shape after a sequence
-/// of host messages), for the diagnostics pane's "recent events"
-/// view, and for `UxProbe` adapters that need replay.
 pub struct RecordingObserver {
     capacity: usize,
     events: Mutex<std::collections::VecDeque<UxEvent>>,
@@ -255,8 +153,6 @@ impl RecordingObserver {
         }
     }
 
-    /// Snapshot the recorded events. Allocates a fresh `Vec`; the
-    /// internal buffer is unchanged. Useful for assertions in tests.
     pub fn snapshot(&self) -> Vec<UxEvent> {
         self.events.lock().unwrap().iter().cloned().collect()
     }
@@ -286,10 +182,6 @@ impl UxObserver for RecordingObserver {
         buf.push_back(event.clone());
     }
 }
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {
@@ -365,7 +257,6 @@ mod tests {
             surface: SurfaceId::ContextMenu,
         });
 
-        // Capacity 2: oldest (CommandPalette) was evicted.
         let snap = recorder.snapshot();
         assert_eq!(snap.len(), 2);
         assert!(matches!(
@@ -401,9 +292,6 @@ mod tests {
         assert_eq!(b.surfaces_opened(), 1);
     }
 
-    // Proxy newtypes so `Arc<CountingObserver>` can implement
-    // `UxObserver` via deref while keeping the shared handle for
-    // post-emission inspection in tests.
     struct CountingObserverProxy(Arc<CountingObserver>);
     impl UxObserver for CountingObserverProxy {
         fn observe(&self, event: &UxEvent) {

@@ -1,27 +1,10 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Collecting the requests of one script run into a batch.
-//!
-//! A script asks for commands one at a time; a [`Batch`] admits each against
-//! the offered set and its [`CommandLimits`]. The first request it refuses
-//! voids the whole batch, even if the script caught the refusal and carried
-//! on. A batch is data: collecting is neither permission nor execution.
-
 use crate::Invocation;
 use crate::menu::CommandSet;
 
-/// The default cap on invocations in one batch.
 const DEFAULT_MAX_INVOCATIONS: usize = 256;
 
-/// The default cap on the argument bytes of one batch.
 const DEFAULT_MAX_ARGUMENT_BYTES: usize = 64 * 1024;
 
-/// Retention limits for one batch, including repeated calls to the same id.
-/// These limit collected data, not what the script's engine may use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CommandLimits {
     pub max_invocations: usize,
@@ -37,7 +20,6 @@ impl Default for CommandLimits {
     }
 }
 
-/// The requests one script run has made so far, in call order.
 #[derive(Clone, Debug)]
 pub struct Batch {
     offered: CommandSet,
@@ -49,8 +31,6 @@ pub struct Batch {
 }
 
 impl Batch {
-    /// An empty batch over the commands `offered`, whose arguments follow the
-    /// host's `schema`.
     pub fn new(offered: CommandSet, schema: impl Into<String>, limits: CommandLimits) -> Self {
         Self {
             offered,
@@ -62,13 +42,6 @@ impl Batch {
         }
     }
 
-    /// Admit a request for command `id` with `arguments`.
-    ///
-    /// # Errors
-    ///
-    /// The reason, when the command is not offered or is disabled, a limit
-    /// would be passed, or the batch is already void. The first refusal voids
-    /// the batch and is the reason every later call repeats.
     pub fn collect(&mut self, id: &str, arguments: &[u8]) -> Result<(), String> {
         if let Some(reason) = &self.refusal {
             return Err(reason.clone());
@@ -104,22 +77,14 @@ impl Batch {
         Ok(declaration.invocation(self.schema.as_str(), arguments.to_vec()))
     }
 
-    /// Void the batch for a reason of the caller's, such as a request that
-    /// was not well formed. The first reason stands; it is returned.
     pub fn refuse(&mut self, reason: String) -> String {
         self.refusal.get_or_insert(reason).clone()
     }
 
-    /// Whether a request has been refused.
     pub fn is_void(&self) -> bool {
         self.refusal.is_some()
     }
 
-    /// The collected requests, once the script has finished.
-    ///
-    /// # Errors
-    ///
-    /// The first refusal, if there was one: a void batch yields nothing.
     pub fn finish(self) -> Result<Vec<Invocation>, String> {
         match self.refusal {
             Some(reason) => Err(reason),
@@ -169,7 +134,6 @@ mod tests {
             batch.collect("view:fit", b"").unwrap();
             let reason = batch.collect(id, b"").unwrap_err();
             assert!(reason.contains(id), "{reason}");
-            // A valid request after the refusal repeats the first reason.
             assert_eq!(batch.collect("view:fit", b"").unwrap_err(), reason);
             assert!(batch.is_void());
             assert_eq!(batch.finish().unwrap_err(), reason);
@@ -182,7 +146,6 @@ mod tests {
             max_invocations: 2,
             max_argument_bytes: 4,
         };
-        // At the limits: two requests, four bytes.
         let mut at = batch(limits);
         at.collect("view:fit", b"ab").unwrap();
         at.collect("view:fit", b"cd").unwrap();

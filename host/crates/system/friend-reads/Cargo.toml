@@ -1,0 +1,21 @@
+[package]
+rust-version = "1.97.1"
+name = "friend-reads"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "What a browser and a friend's Djinn say to each other so the friend's computer can read Gemini pages for it."
+
+[lib]
+name = "friend_reads"
+
+[dependencies]
+blake3 = { workspace = true }
+insigne = { workspace = true, features = ["verify"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

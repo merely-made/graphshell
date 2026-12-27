@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The remote reader honours the fold fact (site canvas plan, S5): a mounted
-//! scene's folded members leave the reader's items, the stand-in carries its
-//! "+N", and unfolding arrives as an endpoint diff, the way every remote edit
-//! does, and round-trips back to the unfolded tree.
-
 use chirograph::{
     BoundsRelationship, CachePolicy, CacheRetention, CapabilityProfile, ContentHash,
     PresentationBinding, PresentationCapability, PresentationCodec, PresentationKey,
@@ -89,7 +78,6 @@ fn mounted(session: &ProjectionSession, fold: Option<Fold>) -> ProjectionSnapsho
     }
 }
 
-/// Everything crosses the wire as JSON, as it would from an endpoint.
 fn over_the_wire<T: serde::Serialize + serde::de::DeserializeOwned>(value: &T) -> T {
     serde_json::from_str(&serde_json::to_string(value).unwrap()).unwrap()
 }

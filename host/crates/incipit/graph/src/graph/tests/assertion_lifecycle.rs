@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::super::*;
 
 fn same_reason(at_ms: Option<u64>) -> SemanticStatementSpec {
@@ -189,8 +183,6 @@ fn exact_reconfirm_withdraw_and_stale_import_preserve_lifecycle_history() {
     );
     assert!(!graph.reconfirm_semantic_assertion(&first.statement_id, None, Some(30)));
 
-    // An older carried assertion with the withdrawn ID is stale, even though
-    // its claim is otherwise valid.
     assert!(
         graph
             .try_assert_persisted_semantic_statement(from, to, original)
@@ -469,13 +461,10 @@ fn imported_withdrawal_checks_resource_bucket_pair_ownership() {
         .unwrap();
     assert!(matches!(owner, RelationKey::Resource(_)));
 
-    // Compatibility exact-ID withdrawal follows the recorded owner even when
-    // the caller's current surface pair no longer projects to that resource.
     let statement_id = assertion.statement_id;
     assert!(graph.retract_semantic_statement(other_from, other_to, &statement_id));
     assert!(graph.find_held_semantic_statement(&statement_id).is_none());
 
-    // The explicit current-pair import API still rejects wrong-pair delivery.
     let (_, next) = graph.try_assert_semantic_reason(from, to, spec).unwrap();
     assert!(!graph.apply_imported_semantic_withdrawal_for_pair(
         other_from,

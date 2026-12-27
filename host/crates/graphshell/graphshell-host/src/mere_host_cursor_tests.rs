@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A view is rebuilt from the dataset revision it cites (engine split P4,
-//! D133): the journal cursor a view was set at names the graph and the view
-//! state to rebuild from, after later edits and a reopen, with no format change.
-//!
-//! The test compares state: the graph at N and the decoded `ViewIntent` at N.
-//! It does not compare the projected scene, because today's projection does
-//! not read `ViewIntent`; the scene-level check is P8's probe (engine split
-//! D4, D133).
-
 use super::*;
 use crate::mere_host::{
     FIXTURE_PERSONA_ADDRESS, MereHost, SelectedPersonaRef, SessionViewIntent, fixture_handlers,
@@ -62,7 +47,6 @@ fn a_view_is_rebuilt_from_its_cursor_after_later_edits_and_a_reopen() {
         let mut host = MereHost::empty(backend.clone(), persona(), fixture_handlers(), context.clone());
         let key = ViewKey::new("turnstone", "main").unwrap();
 
-        // The view as set at cursor N, with the graph it was set over.
         host.through("turnstone".into(), |host| host.apply_edits(vec![node(1), node(2)]))
             .unwrap();
         let at_n = intent("phyllotaxis.default", &["assertion-a"]);
@@ -71,7 +55,6 @@ fn a_view_is_rebuilt_from_its_cursor_after_later_edits_and_a_reopen() {
         let graph_at_n = snapshot_json(host.graph());
         host.persist(1_800_000_000).await.unwrap();
 
-        // Edit past N: more graph, then a different view of it.
         host.through("turnstone".into(), |host| host.apply_edits(vec![node(3), node(4)]))
             .unwrap();
         let later = intent("spectral", &["assertion-a", "assertion-b"]);
@@ -81,7 +64,6 @@ fn a_view_is_rebuilt_from_its_cursor_after_later_edits_and_a_reopen() {
         assert!(host.graph_session().journal().live_cursor() > cursor);
         drop(host);
 
-        // Reopen, then rebuild from the cursor.
         let reopened =
             MereHost::open_session(backend, id, persona(), fixture_handlers(), context)
                 .await
@@ -99,5 +81,40 @@ fn a_view_is_rebuilt_from_its_cursor_after_later_edits_and_a_reopen() {
         assert_eq!(snapshot_json(&rebuilt_graph), graph_at_n);
         assert_eq!(rebuilt_view, at_n);
         assert_ne!(rebuilt_view, later);
+    });
+}
+
+#[test]
+fn an_early_checkpoint_rests_between_its_pieces_and_a_reopen_starts_from_it() {
+    pollster::block_on(async {
+        let backend = MemoryBackend::new();
+        let context = AccessContext {
+            persona: FIXTURE_PERSONA_ADDRESS.to_string(),
+            device: FIXTURE_DEVICE_TWO_ADDRESS.to_string(),
+            at_ms: 3_000,
+        };
+        let mut host =
+            MereHost::empty(backend.clone(), persona(), fixture_handlers(), context.clone());
+        let edits = (1..=400).map(node).collect();
+        host.through("turnstone".into(), |host| host.apply_edits(edits))
+            .unwrap();
+        let unstored = host.checkpoint_ahead(async || {}).await.unwrap();
+        assert!(!unstored, "the edits are not stored yet");
+        host.persist(1_800_000_000).await.unwrap();
+
+        let entries = host.graph_session().journal().len() as u64;
+        assert!((500..pandect::DEFAULT_CHECKPOINT_INTERVAL).contains(&entries));
+
+        let rests = std::cell::Cell::new(0);
+        let rest = async || rests.set(rests.get() + 1);
+        assert!(host.checkpoint_ahead(rest).await.unwrap());
+        assert!(rests.get() > 5, "{} rests", rests.get());
+        assert!(!host.checkpoint_ahead(async || {}).await.unwrap());
+
+        let id = host.graph_session().id();
+        let reopened = MereHost::open_session(backend, id, persona(), fixture_handlers(), context)
+            .await
+            .unwrap();
+        assert_eq!(snapshot_json(reopened.graph()), snapshot_json(host.graph()));
     });
 }

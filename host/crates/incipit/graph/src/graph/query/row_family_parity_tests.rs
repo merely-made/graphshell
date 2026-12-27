@@ -1,16 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::graph::{NavigationTrigger, RelationRef};
 use euclid::default::Point2D;
 use mere::profile::intern::TermId;
 use std::collections::BTreeSet;
 
-/// The rows of one bucket in either stratum.
 fn rows(from: NodeKey, to: NodeKey, relation: RelationRef<'_>) -> Vec<RelationView> {
     relation_rows(
         from,
@@ -58,7 +51,6 @@ fn families_equal_row_families_for_every_edge_shape() {
     let mixed = node(&mut g, 8);
     let sem = || crate::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK);
 
-    // Open predicate only: Semantic to `has_family`, formerly no rows.
     let open_key = g
         .assert_semantic_predicate(hub, open, "https://schema.org/citation".to_string())
         .expect("open-predicate edge");
@@ -86,7 +78,6 @@ fn families_equal_row_families_for_every_edge_shape() {
         prov,
         crate::graph::RelationClaim::of(mere::profile::core::ids::REL_PROVENANCE_CLIPPED_FROM),
     );
-    // Historical mixed Surface payload remains readable beside live Resource claims.
     g.assert_surface_relation_as(hub, mixed, sem(), g.write_author().asserter_iri(), None);
     g.assert_surface_semantic_statement(
         hub,
@@ -98,7 +89,6 @@ fn families_equal_row_families_for_every_edge_shape() {
     );
     assert!(g.append_traversal(hub, mixed, NavigationTrigger::Back, Some(2)));
 
-    // The open-predicate edge yields exactly one OpenPredicate row.
     let open_rows = rows(hub, open, g.get_relation(open_key).unwrap());
     assert_eq!(
         open_rows
@@ -108,16 +98,10 @@ fn families_equal_row_families_for_every_edge_shape() {
         vec![true]
     );
 
-    // Live graph: every edge agrees.
     for (_, from, to, families, from_rows) in row_families(&g) {
         assert_eq!(families, from_rows, "live edge {from:?}->{to:?}");
     }
 
-    // Event-free Traversal sidecar: unreachable from the writers
-    // (`push_traversal` always records metrics), so reach it through
-    // a snapshot whose traversal record has no events and zero
-    // metrics. `has_family(Traversal)` is sidecar presence, and the
-    // row must follow it.
     let mut snapshot = g.to_snapshot();
     let mut stripped = 0;
     for edge in &mut snapshot.edges {
@@ -129,11 +113,6 @@ fn families_equal_row_families_for_every_edge_shape() {
     }
     assert_eq!(stripped, 2, "the traversal-only edge and the mixed edge");
     let restored = Graph::from_snapshot(&snapshot);
-    // Note: the restored graph is not asserted edge-for-edge equal to
-    // the live one. `snapshot/from.rs` only restores `UrlPath` /
-    // `Domain` containment sub-kinds, so the CollectionMember edge
-    // does not come back; that gap predates this test and is not
-    // what it pins. Parity is checked on every edge that survives.
     let mut saw_event_free_traversal = 0;
     let mut saw_open_predicate = 0;
     for (key, from, to, families, from_rows) in row_families(&restored) {

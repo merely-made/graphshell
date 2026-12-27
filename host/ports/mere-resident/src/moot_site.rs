@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Explicit local Moot publication endpoint. Retention and authority owners are
-//! supplied by the host; requests never open editor files or acquire peer data.
-
 use crate::resident_site::{
     GeminiListenerPolicyV1, RunningGemini, identity_fingerprint, load_json,
     persistent_gemini_identity, save_json_atomic, start_gemini_handler, start_tls_handler,
@@ -39,8 +30,6 @@ pub use micron_site::NomadNetListenerPolicyV1;
 const DESCRIPTOR: &str = "moot-site.json";
 const MAX_BINDING_BYTES: usize = 16 * 1024;
 
-/// The wire endpoint is chosen explicitly, independently of a retained profile.
-/// Missing transport fields in existing V1 descriptors and commands mean Gemini.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MootSiteTransport {
@@ -75,8 +64,6 @@ impl MootSiteTransport {
     }
 }
 
-/// Explicit local owner locations and the governed retention settings supplied
-/// by the embedding host. The founder is recovered from signed Moot genesis.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MootSiteOwnersV1 {
@@ -295,8 +282,6 @@ where
         }
         let site = self.open().await?;
         let uri = url::Url::parse(&request.uri).map_err(|error| error.to_string())?;
-        // Snapshot V1 declares one language per path. As in Knot's native
-        // publisher, preferences do not select a variant or rewrite its tag.
         Ok(match site.page(uri.path()) {
             Some(page) => {
                 let mut mime = "text/scroll;charset=utf-8".to_string();
@@ -357,7 +342,6 @@ where
     }
 
     fn scroll_reply(&self, request: &scroll_protocol::Request) -> scroll_protocol::Reply {
-        // Same inline local-owner read boundary as the Gemini Source below.
         let result = pollster::block_on(self.read_scroll(request));
         let mut refusal = self.refusal.lock().expect("site refusal mutex poisoned");
         match result {
@@ -406,10 +390,6 @@ where
         &self,
         request: &SourceRequest,
     ) -> impl std::future::Future<Output = Option<Item>> + Send {
-        // Retained native backends perform synchronous local I/O. Drive this
-        // non-Send owner read to completion before returning a Send ready future;
-        // no detached blocking work can outlive the resident task scope. Network
-        // deadlines cannot preempt local disk I/O or bounded JSON decoding.
         let result = pollster::block_on(self.read(request));
         let mut refusal = self.refusal.lock().expect("site refusal mutex poisoned");
         let item = match result {
@@ -438,8 +418,6 @@ pub struct MootSiteStatus {
     pub last_refusal: Option<String>,
 }
 
-/// One endpoint per supplied root. The host owns exclusive configuration;
-/// clones of the retained owners remain live for per-request revalidation.
 pub struct MootSiteService<M, C> {
     root: PathBuf,
     moot: Arc<Moot<M>>,
@@ -501,8 +479,6 @@ where
         Ok(service)
     }
 
-    /// Install only while stopped. This explicit operation conveys the host's
-    /// intent to expose the chosen public selection; it is not a hosting promise.
     pub async fn configure(
         &mut self,
         binding: SiteBindingV1,
@@ -661,8 +637,6 @@ where
                                             &scroll_protocol::server::ServerConfig {
                                                 max_request_bytes: 4096,
                                                 response_limits: scroll_protocol::ResponseLimits {
-                                                    // Existing validated snapshot bounds include even
-                                                    // long valid fractional timestamp metadata.
                                                     max_header_line_bytes:
                                                         MAX_ENCODED_SNAPSHOT_BYTES,
                                                     max_body_bytes: MAX_PAGE_BYTES,
@@ -725,9 +699,6 @@ where
         }
     }
 
-    /// Explicit local handoff. Gemot admits signed native-drop records first;
-    /// only an effective public site contribution may authorize retaining the
-    /// supplied snapshot bytes. Reads never invoke this acquisition operation.
     pub async fn import_public<R: std::io::Read>(
         &mut self,
         records: R,
@@ -798,7 +769,6 @@ where
         Ok(())
     }
 
-    /// Join listener/connection work while preserving explicit restart intent.
     pub fn shutdown(&mut self) -> Result<armillary::tasks::TaskReport, String> {
         let joined = match self.running.take() {
             Some(mut running) => running.close_and_join(),
@@ -1033,7 +1003,6 @@ mod tests {
         };
         let moot = Arc::new(Moot::in_memory(MootId([83; 32]), root, retention));
         let mut rules = ConstitutionRules::founder_only(root);
-        // The closed, admitted-member fixture does not depend on Standing.
         rules.admission = serde_json::from_value(serde_json::json!({
             "MembersOnly": { "rate_limit": 100, "rate_window_ms": 1000 },
         }))
@@ -1041,7 +1010,6 @@ mod tests {
         rules.grant(CapabilityGrant {
             id: [84; 32],
             subject: root,
-            // Native servitor encoding of Cap::scope("moot").
             path_prefix: "scope/moot".into(),
             not_before_ms: 0,
             expires_at_ms: None,

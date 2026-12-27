@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -14,8 +8,9 @@ use super::super::free_fns::{
 };
 use super::super::lua_pack::{self, AdmissionLevel, AdmittedPack, PackRefusal};
 use super::super::types::*;
-use super::ModRegistry;
 use super::parse_disabled_mod_ids_from_env;
+use super::{LoaderDiagnostics, ModRegistry};
+use ::registry::diagnostics::{DiagnosticSender, EmissionLoss};
 
 impl ModRegistry {
     fn rollback_extension_records<F>(
@@ -66,28 +61,29 @@ impl ModRegistry {
             native_runtime: None,
             lua_runtime: None,
             lua_packs: HashMap::new(),
+            diagnostics: LoaderDiagnostics::default(),
         }
     }
 
-    /// Builder-style setter for the host's WASM runtime. Without
-    /// it, `load_all` errors out activation for `ModType::Wasm` mods
-    /// (the manifests are still parsed and tracked). Slice 68a.
+    pub fn with_diagnostics(mut self, sender: DiagnosticSender) -> Self {
+        self.diagnostics.sender = Some(sender);
+        self
+    }
+
+    pub fn diagnostic_loss(&self) -> EmissionLoss {
+        self.diagnostics.loss
+    }
+
     pub fn with_wasm_runtime(mut self, runtime: std::sync::Arc<dyn WasmModRuntime>) -> Self {
         self.wasm_runtime = Some(runtime);
         self
     }
 
-    /// Builder-style setter for the host's native runtime. Without
-    /// it, `load_all` errors out activation for `ModType::Native`
-    /// mods (the manifests are still parsed and tracked).
-    /// Slice 68b.
     pub fn with_native_runtime(mut self, runtime: std::sync::Arc<dyn NativeModRuntime>) -> Self {
         self.native_runtime = Some(runtime);
         self
     }
 
-    /// Builder-style setter for the host's Lua command-pack runner. Without
-    /// it, `load_all` fails an admitted Lua pack with a reason (command packs D6).
     pub fn with_lua_runtime(mut self, runtime: std::sync::Arc<dyn LuaPackRuntime>) -> Self {
         self.lua_runtime = Some(runtime);
         self
@@ -102,18 +98,13 @@ impl ModRegistry {
         Self::from_manifests_with_disabled(discover_mod_manifests([]), disabled_mod_ids)
     }
 
-    /// Create a new ModRegistry and discover all native mods.
-    /// Does not perform dependency resolution or loading yet.
     pub fn new() -> Self {
         let disabled_mod_ids = parse_disabled_mod_ids_from_env();
         Self::new_with_disabled(&disabled_mod_ids)
     }
 
-    /// Resolve dependencies and compute load order.
-    /// Returns error if dependencies are missing or cyclic.
     pub fn resolve_dependencies(&mut self) -> Result<(), ModDependencyError> {
         use ::registry::diagnostics::channels::CHANNEL_MOD_DEPENDENCY_MISSING;
-        use ::registry::diagnostics::{DiagnosticEvent, emit_event};
 
         let manifests_vec: Vec<_> = self
             .manifests
@@ -127,16 +118,15 @@ impl ModRegistry {
                 Ok(())
             },
             Err(err) => {
-                // Emit diagnostics for missing dependencies
                 if let ModDependencyError::MissingRequirement {
                     mod_id,
                     requirement,
                 } = &err
                 {
-                    emit_event(DiagnosticEvent::MessageSent {
-                        channel_id: CHANNEL_MOD_DEPENDENCY_MISSING,
-                        byte_len: mod_id.len() + requirement.len(),
-                    });
+                    self.diagnostics.message(
+                        CHANNEL_MOD_DEPENDENCY_MISSING,
+                        mod_id.len() + requirement.len(),
+                    );
                 }
                 Err(err)
             },
@@ -164,20 +154,21 @@ impl ModRegistry {
         Ok(mod_id)
     }
 
-    /// Admit the Lua pack at `root` at `level` and register it, status
-    /// Discovered. Conformant is all or nothing; dev mode registers what loads
-    /// and keeps what conformant would refuse on the record (graph-behaviors
-    /// D3 to D5). Never grants anything beyond the manifest's `[grants]`.
-    ///
-    /// # Errors
-    ///
-    /// The first refusal, or `DuplicateModId` when another mod holds the id.
     pub fn admit_lua_pack(
         &mut self,
         root: impl AsRef<Path>,
         level: AdmissionLevel,
     ) -> Result<String, PackRefusal> {
-        let pack = lua_pack::admit(root.as_ref(), level)?;
+        self.admit_lua_pack_pinned(root, level, None)
+    }
+
+    pub fn admit_lua_pack_pinned(
+        &mut self,
+        root: impl AsRef<Path>,
+        level: AdmissionLevel,
+        pin: Option<&proofs::Hash>,
+    ) -> Result<String, PackRefusal> {
+        let pack = lua_pack::admit_pinned(root.as_ref(), level, pin)?;
         let mod_id = pack.manifest.mod_id.clone();
         if self.manifests.contains_key(&mod_id) {
             return Err(PackRefusal::DuplicateModId { mod_id });
@@ -194,23 +185,14 @@ impl ModRegistry {
         Ok(mod_id)
     }
 
-    /// The admitted pack for `mod_id`: its root, level and diagnostics.
     pub fn lua_pack(&self, mod_id: &str) -> Option<&AdmittedPack> {
         self.lua_packs.get(mod_id)
     }
 
-    /// The level `mod_id` was admitted at, if it is a Lua pack.
     pub fn admission_level(&self, mod_id: &str) -> Option<AdmissionLevel> {
         self.lua_packs.get(mod_id).map(|pack| pack.level)
     }
 
-    /// Load all mods in dependency order.
-    /// Emits lifecycle diagnostics for each mod.
-    ///
-    /// Slice 68: WASM activation routes through the registry's
-    /// host-injected [`WasmModRuntime`]. Builds without a runtime
-    /// (`with_wasm_runtime` never called) skip wasm activation and
-    /// log a warning per affected mod.
     pub fn load_all(&mut self) -> Vec<String> {
         let wasm_runtime = self.wasm_runtime.clone();
         let native_runtime = self.native_runtime.clone();
@@ -264,7 +246,6 @@ impl ModRegistry {
                 },
             },
             |record| match record {
-                // A pack's commands are the only Actions a registry rolls back.
                 ModExtensionRecord::Action { action_id } => match lua_runtime.as_ref() {
                     Some(runtime) => runtime.unregister(&action_id),
                     None => Ok(()),
@@ -303,7 +284,6 @@ impl ModRegistry {
             CHANNEL_MOD_LOAD_FAILED, CHANNEL_MOD_LOAD_STARTED, CHANNEL_MOD_LOAD_SUCCEEDED,
             CHANNEL_MOD_QUARANTINED, CHANNEL_MOD_ROLLBACK_FAILED, CHANNEL_MOD_ROLLBACK_SUCCEEDED,
         };
-        use ::registry::diagnostics::{DiagnosticEvent, emit_event};
 
         let mut loaded = Vec::new();
 
@@ -316,11 +296,10 @@ impl ModRegistry {
                 None => continue,
             };
 
-            // Emit load started
-            emit_event(DiagnosticEvent::MessageSent {
-                channel_id: CHANNEL_MOD_LOAD_STARTED,
-                byte_len: mod_id.len() + manifest.display_name.len(),
-            });
+            self.diagnostics.message(
+                CHANNEL_MOD_LOAD_STARTED,
+                mod_id.len() + manifest.display_name.len(),
+            );
 
             self.status.insert(mod_id.clone(), ModStatus::Loading);
 
@@ -332,11 +311,10 @@ impl ModRegistry {
                     self.status.insert(mod_id.clone(), ModStatus::Active);
                     self.extension_records
                         .insert(mod_id.clone(), extension_records);
-                    emit_event(DiagnosticEvent::MessageSent {
-                        channel_id: CHANNEL_MOD_LOAD_SUCCEEDED,
-                        byte_len: mod_id.len()
-                            + manifest.provides.iter().map(|s| s.len()).sum::<usize>(),
-                    });
+                    self.diagnostics.message(
+                        CHANNEL_MOD_LOAD_SUCCEEDED,
+                        mod_id.len() + manifest.provides.iter().map(|s| s.len()).sum::<usize>(),
+                    );
                     loaded.push(mod_id.clone());
                 },
                 Err(error) => {
@@ -349,32 +327,30 @@ impl ModRegistry {
                         {
                             Ok(()) => {
                                 self.status.insert(mod_id.clone(), ModStatus::Failed);
-                                emit_event(DiagnosticEvent::MessageSent {
-                                    channel_id: CHANNEL_MOD_ROLLBACK_SUCCEEDED,
-                                    byte_len: mod_id.len() + reason.len(),
-                                });
+                                self.diagnostics.message(
+                                    CHANNEL_MOD_ROLLBACK_SUCCEEDED,
+                                    mod_id.len() + reason.len(),
+                                );
                                 reason
                             },
                             Err(rollback_reason) => {
                                 self.status.insert(mod_id.clone(), ModStatus::Quarantined);
                                 self.extension_records
                                     .insert(mod_id.clone(), applied_records);
-                                emit_event(DiagnosticEvent::MessageSent {
-                                    channel_id: CHANNEL_MOD_ROLLBACK_FAILED,
-                                    byte_len: mod_id.len() + rollback_reason.len(),
-                                });
-                                emit_event(DiagnosticEvent::MessageSent {
-                                    channel_id: CHANNEL_MOD_QUARANTINED,
-                                    byte_len: mod_id.len() + rollback_reason.len(),
-                                });
+                                self.diagnostics.message(
+                                    CHANNEL_MOD_ROLLBACK_FAILED,
+                                    mod_id.len() + rollback_reason.len(),
+                                );
+                                self.diagnostics.message(
+                                    CHANNEL_MOD_QUARANTINED,
+                                    mod_id.len() + rollback_reason.len(),
+                                );
                                 format!("{reason}; rollback failed: {rollback_reason}")
                             },
                         }
                     };
-                    emit_event(DiagnosticEvent::MessageSent {
-                        channel_id: CHANNEL_MOD_LOAD_FAILED,
-                        byte_len: mod_id.len() + failure_reason.len(),
-                    });
+                    self.diagnostics
+                        .message(CHANNEL_MOD_LOAD_FAILED, mod_id.len() + failure_reason.len());
                 },
             }
         }
@@ -397,7 +373,6 @@ impl ModRegistry {
         use ::registry::diagnostics::channels::{
             CHANNEL_MOD_QUARANTINED, CHANNEL_MOD_UNLOAD_FAILED,
         };
-        use ::registry::diagnostics::{DiagnosticEvent, emit_event};
 
         let normalized = mod_id.trim().to_ascii_lowercase();
         let Some(status) = self.status.get(&normalized).copied() else {
@@ -424,14 +399,14 @@ impl ModRegistry {
                     records.push(record);
                     self.status
                         .insert(manifest.mod_id.clone(), ModStatus::Quarantined);
-                    emit_event(DiagnosticEvent::MessageSent {
-                        channel_id: CHANNEL_MOD_UNLOAD_FAILED,
-                        byte_len: manifest.mod_id.len() + reason.len(),
-                    });
-                    emit_event(DiagnosticEvent::MessageSent {
-                        channel_id: CHANNEL_MOD_QUARANTINED,
-                        byte_len: manifest.mod_id.len() + reason.len(),
-                    });
+                    self.diagnostics.message(
+                        CHANNEL_MOD_UNLOAD_FAILED,
+                        manifest.mod_id.len() + reason.len(),
+                    );
+                    self.diagnostics.message(
+                        CHANNEL_MOD_QUARANTINED,
+                        manifest.mod_id.len() + reason.len(),
+                    );
                     return Err(ModUnloadError::ExtensionRemovalFailed {
                         mod_id: manifest.mod_id,
                         reason,
@@ -449,17 +424,6 @@ impl ModRegistry {
         Ok(())
     }
 
-    /// Activate a native mod by dispatching through the host-injected
-    /// [`NativeModRuntime`]. Pre-Slice-68b this called
-    /// `super::NativeModActivations::new()` directly (which hardcoded
-    /// `crate::mod_loader::mods::native::*::activate` function pointers); the
-    /// indirection lets the mod loader extract to its own crate.
-    ///
-    /// The `None` case returns `Ok(())` — matches the pre-Slice-68b
-    /// behaviour where `NativeModActivations::activate` silently
-    /// no-op'd for unknown mod IDs. This keeps tests that don't
-    /// inject a runtime working (they use synthetic mod IDs that
-    /// no real activation hook would match).
     fn activate_native_mod(
         runtime: Option<&std::sync::Arc<dyn NativeModRuntime>>,
         mod_id: &str,
@@ -493,7 +457,6 @@ impl ModRegistry {
             .min()
     }
 
-    /// Contributions of the active, enabled mods, by kind and id.
     pub fn active_contributions(&self) -> Vec<&Contribution> {
         self.manifests
             .values()
@@ -503,17 +466,14 @@ impl ModRegistry {
             .collect()
     }
 
-    /// Get the status of a mod
     pub fn get_status(&self, mod_id: &str) -> Option<ModStatus> {
         self.status.get(mod_id).copied()
     }
 
-    /// Get the manifest for a mod
     pub fn get_manifest(&self, mod_id: &str) -> Option<&ModManifest> {
         self.manifests.get(mod_id)
     }
 
-    /// List all mod IDs in load order
     pub fn list_mods(&self) -> &[String] {
         &self.load_order
     }
@@ -526,7 +486,6 @@ impl ModRegistry {
         self.wasm_sources.get(mod_id)
     }
 
-    /// Check if a specific capability is provided by any loaded mod
     pub fn is_capability_available(&self, capability_id: &str) -> bool {
         self.manifests.values().any(|m| {
             if self.disabled_mod_ids.contains(&m.mod_id) {

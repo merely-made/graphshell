@@ -1,8 +1,3 @@
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Real local custody routes over public synthetic vaults. Never opens a personal vault.
 use castellan::custody::vault::{CredentialLineage, ProtocolKey, UnlockTier};
 use castellan::{
     authority::PersonaeHost,
@@ -34,7 +29,6 @@ use zeroize::Zeroizing;
 #[path = "../fixture_declarations/mod.rs"]
 mod fixture_declarations;
 const OLD: &str = "Old local fixture";
-// Deliberately exercise exact Linux helper output, including two spaces and a glob.
 const NEW: &str = "New  local fixture * ' café";
 struct Ui(
     Mutex<VecDeque<Option<String>>>,
@@ -49,14 +43,6 @@ impl Ui {
     }
 }
 impl NativeIdentityUi for Ui {
-    fn pick_ssh_private_key(&self) -> Result<Option<PathBuf>, NativeIdentityFailure> {
-        Err(NativeIdentityFailure::UiUnavailable)
-    }
-    fn prompt_ssh_private_key_passphrase(
-        &self,
-    ) -> Result<Option<Zeroizing<String>>, NativeIdentityFailure> {
-        Err(NativeIdentityFailure::UiUnavailable)
-    }
     fn ask_vault_passphrase(
         &self,
         _: &str,
@@ -119,7 +105,7 @@ fn check_profiles(s: &dyn IdentityStorage) -> serde_json::Value {
     let mut facts = vec![];
     for (id, byte) in [("family", 41), ("work", 42)] {
         let p = s.load_profile(&ProfileId(id.into())).unwrap();
-        assert_eq!(p.master.to_seed(), [byte; 32]);
+        assert_eq!(p.master.held().unwrap().to_seed(), [byte; 32]);
         let IdentitySlot::Direct { payload, .. } =
             p.slots.get(&ProtocolKey::new("fixture", None)).unwrap()
         else {
@@ -246,7 +232,6 @@ async fn resident_requires_dramatis_and_fresh_credentials_and_honors_cancellatio
         assert!(ui.0.lock().unwrap().is_empty());
         assert!(open(dir.path(), portable, OLD).is_err());
         check_profiles(&*open(dir.path(), portable, NEW).unwrap());
-        // No secret field can cross the public request or result.
         assert_eq!(
             serde_json::to_value(CustodyCall::ChangePassphraseNative(Default::default())).unwrap(),
             serde_json::json!({"call":"change_passphrase_native"})
@@ -289,7 +274,6 @@ async fn locking_while_the_confirmation_is_open_refuses_the_change() {
     let _ = server.await;
 }
 
-/// A separate headless process proves refusal before any native/console input.
 #[cfg(target_os = "linux")]
 #[tokio::test]
 #[ignore = "run with DISPLAY and WAYLAND_DISPLAY absent in a fresh process"]
@@ -326,7 +310,6 @@ async fn absent_graphical_password_provider_refuses_without_changing_the_vault()
     let _ = server.await;
 }
 
-/// Separate-process native host, selected only by an explicit ignored-test invocation.
 #[tokio::test]
 #[ignore = "owned synthetic headed fixture; never use with a personal vault"]
 async fn headed_authentication_host() {

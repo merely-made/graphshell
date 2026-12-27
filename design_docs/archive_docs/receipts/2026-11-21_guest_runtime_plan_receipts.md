@@ -70,7 +70,7 @@ Not run: Genet's DOM, any real network route, and any browser other than Chromiu
 ## 2026-11-21: P2, Pulley
 
 Machine: the Windows laptop. Graphshell at `bab12eb9` plus the uncommitted probe and timing tests.
-Wasmtime 51.0.0, rustc 1.100.0, Node 24.11.0. Commands are in `host/testing/guest-runtime-p2/README.md`.
+Wasmtime 51.0.0, rustc 1.100.0, Node 24.11.0. Commands are in that probe's README, kept under 2026-12-23 below.
 
 **The unchanged hosts on Pulley.** Debug build, `cargo test -p document-host` with the Pulley flags:
 56 passed, 0 failed, the same count as P0. Release build with `--include-ignored`, both packages, run
@@ -126,7 +126,7 @@ epochs or a memory cap there.
 
 Machine: the Windows laptop. Graphshell at `17e967bc` plus the uncommitted probe. wasmi 2.0.2, rustc
 1.100.0, Node 24.11.0; the built-in browser, `Chrome/156.0.8078.100`. Commands are in
-`host/testing/guest-runtime-p3/README.md`. The module is 100 bytes; `run()` must return 1542256704.
+`guest-runtime-p3`'s README, kept under 2026-12-23 below. The module is 100 bytes; `run()` must return 1542256704.
 
 | Where | Result | Time for the loop, compile included | Short fuel (1,000,000) |
 | --- | --- | --- | --- |
@@ -218,3 +218,483 @@ by default"). Not available: async (no stack switching on wasm32), a clock.
 
 Not run: any browser but Chromium 156; Genet's DOM; a real network route; an epoch ticked from another
 thread; size work on the host module.
+
+## 2026-12-23: six probe directories retired (D14)
+
+`document-script-p0`, `guest-runtime-p1` to `guest-runtime-p4` and `wasmtime-async-p1` were removed
+from `host/testing/`. Their last revision is `44d4ff190`, so
+`git show 44d4ff190:host/testing/<name>/README.md` still reads one and
+`git archive 44d4ff190 host/testing/<name>` restores its sources. Each README is kept below as it
+stood, with its commands, so the findings and limits the plan cites stay readable. None of the six
+can be run from the tree any more, and none is a comparison to rerun. `guest-runtime-p7` stays. Its
+timing page imported four files from `guest-runtime-p1/web/` for the paired D1 readings; it now reads
+Pulley alone and takes nothing from the six.
+
+### guest-runtime-p7 does not build at this revision
+
+D14 asks that P7 still run without the sibling probes. It could not be run, with or without them.
+Tried 2026-12-23 on Linux x86_64, rustc 1.100.1, Wasmtime 51.0.2, by the steps in P7's README:
+
+- The three guests build for `wasm32-wasip2`.
+- `tool/` stops with 44 errors, all in `shared/document_host.rs` and `shared/projection_host.rs`.
+  The removal changed none of the tool's inputs.
+- The cause is the WIT world. `net.fetch` and `projection-session.wait-notice` became async
+  functions on 2026-12-17 (`9a2064c72`, `df0a9ce90`), the exported `handle-event` is async too, and
+  `projection-session` has `mounts`, `query` and `retained-pages`, which the probe's host lacks, and
+  a different `discover` and `open`. P7's two hosts implement the world as it stood on 2026-11-23.
+  `bindgen!` over the current world asks for `wasmtime::component::Accessor`, which sits behind
+  Wasmtime's `component-model-async` feature, and the probe's builds leave that feature out. Which
+  revision first broke the build was not searched for.
+- `wasm-host/` includes the same two files, so it was not built, and neither `run-node.mjs` nor the
+  timing page was run. The edited `timing.js` passes `node --check` and nothing more.
+- One reading towards a port: a crate that depends on Wasmtime 51.0.2 with `runtime`, `pulley`,
+  `component-model` and `component-model-async`, without `std`, compiles for
+  `wasm32-unknown-unknown`. That feature brings in Wasmtime's fiber crate, whose build for an
+  architecture it has no stack switch for expects the embedder to supply one. Whether a concurrent
+  call can run in the page without one was not tried. Findings 32 stands until it is.
+
+
+### document-script-p0
+
+Probe for Mere's DocumentScript substrate plan (2026-06-21, archived)
+(§6 P0, plus the §10.3 transaction contract and §10.8). Drives the
+`document-core` WIT world end to end across a real WebAssembly Component Model
+boundary, synchronously, on released Wasmtime 45.
+
+Origin: Mere's former `crates/probes/document-script-p0`, a local probe that was
+never tracked. Standalone: `guest/` and `host/` are each their own workspace root
+with their own `Cargo.lock`, outside the host workspace, and use the repository's
+toolchain. Both depend only on crates.io (`wit-bindgen`, `wasmtime`,
+`wasmtime-wasi`).
+
+The library this probe led to is `host/crates/script/document-host`, which carries
+the same world forward with a live genet `ScriptedDom`, capability grants,
+quotas, and a `net` import.
+
+#### Layout
+
+```text
+wit/world.wit   the mere:script@0.1.0 contract (document-core world)
+guest/          direct-Rust component, cdylib -> wasm32-wasip2
+host/           wasmtime 45 runner: links WASI + log + document-host, owns the document
+```
+
+#### The contract it exercises
+
+- **Per turn**: the host delivers `handle-event(event) -> result<apply-batch,
+  turn-error>`; the script pulls the snapshot it needs through the `inspect`
+  host import, re-entrantly, scoped to `whole-document` or `subtree(node-id)`.
+  `activate` and `deactivate` bracket the loop.
+- **Node identity**: each `view-node` carries a host-assigned `node-id` plus a
+  `content-hash` used for change detection, not addressing. Mutations are
+  `set-text` / `remove` / `insert-before` / `append-child`, targeted by id with
+  id-relative anchors.
+- **Atomic apply**: an `apply-batch` cites `expected-revision`; the host applies
+  all or nothing. `revision-conflict(u64)` carries the current revision,
+  `unknown-node(node-id)` is reported before any change lands, `refused(string)`
+  is the guest declining.
+- **Capability linking**: the guest imports `log` and `document-host` from
+  `mere:script`, and the host links exactly those two plus the WASI floor the
+  `std` guest needs. Nothing else in `mere:script` is reachable.
+
+#### Run
+
+```sh
+cd guest && cargo build --target wasm32-wasip2 --release && cd ..
+cd host && cargo run
+```
+
+The host loads `../guest/target/wasm32-wasip2/release/*.wasm` by default and
+drives eight turns: `set`, `append`, `insert`, `subtree`, `remove`, `stale`,
+`bad-id`, `frobnicate`. Four mutations apply (revision 0 to 4), the scoped
+`subtree` inspect is a no-op, the stale revision and unknown id are rejected by
+the host, and `frobnicate` is declined by the guest. The final document is a
+root with three paragraphs.
+
+#### Findings
+
+- **Toolchain**: wasmtime 45.0.2 requires rustc >= 1.93.0. This probe pinned
+  1.93.0 locally when the workspace default was 1.92.0; the repository's own
+  toolchain is now well past it, so the local pin is dropped.
+- **Capability minimality costs a build mode**: a `std` guest on `wasm32-wasip2`
+  imports the whole WASI world, so the host must grant WASI to instantiate at
+  all. A component importing only the application capability needs a `no_std`
+  build plus a hand-supplied allocator and mem / alloc-error intrinsics.
+- **Instantiation fails when an imported interface is not linked**, observed
+  with `wasi:io/error` before WASI was granted. Unimported means unreachable is
+  a runtime mechanism, not an aspiration.
+
+#### Not covered here
+
+- Async (`events: stream<event>`, `apply: async`).
+- Host-side conflict detection in a real `apply()` seam; the guest emits only
+  the conflict shape.
+- The interpreter-component lane (Nova / Rune) and the `no_std` minimal-cap
+  guest.
+
+
+### guest-runtime-p1
+
+Probe for the guest runtime plan
+(`design_docs/graphshell_docs/implementation_strategy/2026-11-21_guest_runtime_plan.md`),
+P0 and P1: does a component guest run on a browser's own wasm engine and
+reproduce what it does on Wasmtime?
+
+The test article is `app-host`'s projection guest. Natively it runs a shared
+script of calls against a fixture server and its transcript must equal a
+native run of the same script. Here the same guest is converted to plain
+modules, the same fixture server is compiled to wasm, and a page joins them.
+
+- `tool/`: native. `reference` writes the native transcript; `convert` turns a
+  component into modules and glue with the converter inside `jco`, used from
+  Rust.
+- `web-host/`: the fixture server as a `wasm32-unknown-unknown` library, plus
+  the two pieces the document guest needs: `FetchGate` (the native
+  `net.rs` origin rules compiled from the same file, with the count and origin
+  order of `document-host`'s `src/host.rs`) and `limitMemory` (writes a memory
+  maximum into a core module). Both have native unit tests.
+- `web/`: the page, the shared runner, a Node runner and the WASI stubs.
+  `projection/`, `document/`, `bomb/`, `host/` and `reference.json` are build
+  products.
+
+Each of `tool/` and `web-host/` is its own workspace root with its own lock.
+
+```sh
+# From host/: build the guest from current sources.
+(cd crates/script/app-host/guest-projection && cargo update graphshell-endpoint \
+  && cargo build --target wasm32-wasip2 --release)
+
+cd testing/guest-runtime-p1/tool
+cargo run -- reference ../web/reference.json
+cargo run -- convert \
+  ../../../crates/script/app-host/guest-projection/target/wasm32-wasip2/release/projection_guest.wasm \
+  ../web/projection projection
+
+cd ../web-host
+cargo build --target wasm32-unknown-unknown --release
+wasm-bindgen --target web --no-typescript --out-dir ../web/host \
+  target/wasm32-unknown-unknown/release/guest_runtime_web_host.wasm
+
+cd ../web
+node run-node.mjs            # passes when the transcript matches
+node run-node.mjs --control  # passes when an altered reference is caught
+python3 -m http.server 8767  # then open http://localhost:8767/ and /?control
+```
+
+The page sets `window.__result`; `passed` is the verdict. A run passes when all
+calls match the reference, the one session the guest opened was closed, and
+none is left open.
+
+#### The document guest and its guards
+
+The second guest is `document-host`'s document guest, which natively runs
+under a time limit, a memory cap, an origin gate and a per-turn fetch cap.
+Here it runs on the engine's own wasm support with the same four guards, each
+beside a control that must come out the other way (`web/run-document.js`):
+
+- Time limit: the guest runs in a worker (`guest-worker.js`) and a supervisor
+  (`supervisor.js`) terminates the worker when a turn passes its limit, because
+  an engine cannot interrupt wasm from its own thread. A trapped turn ends the
+  script, as natively; attaching again gives a fresh worker.
+- The document is the supervisor's, not the worker's. Each turn the worker is
+  sent the event and a snapshot of the document view, serves `inspect` from it
+  and returns a batch, which the supervisor applies. A terminated worker leaves
+  the document untouched. The document is a fixture (`document-fixture.js`):
+  the native test page held as a plain tree, not Genet's DOM and not under
+  test.
+- Memory cap: `limitMemory` rewrites the guest's core module before it is
+  compiled so its memory has a maximum, and the engine refuses growth itself.
+- Origin gate and fetch cap: `FetchGate`, with fetching faked as the native
+  tests fake it. No network is reached.
+- `env.js` hides what differs between Node and a page (reading files, starting
+  a worker), so the supervisor is the same code in both.
+
+```sh
+# The guests, built from current sources. The guests' `generate!` reads
+# crates/script/wit/world.wit, which document-host's build.rs writes from
+# graphshell-endpoint's wit/world.wit; run that first (or copy the file).
+(cd crates/script/document-host/guest && cargo build --target wasm32-wasip2 --release)
+(cd crates/script/document-host/guest-bomb && cargo build --target wasm32-wasip2 --release)
+
+cd testing/guest-runtime-p1/tool
+cargo run -- convert \
+  ../../../crates/script/document-host/guest/target/wasm32-wasip2/release/document_core_guest.wasm \
+  ../web/document document
+cargo run -- convert \
+  ../../../crates/script/document-host/guest-bomb/target/wasm32-wasip2/release/document_core_guest_bomb.wasm \
+  ../web/bomb bomb
+
+cd ../web-host
+cargo test                   # FetchGate and limitMemory, natively
+# then build the host module as above (it now includes both)
+
+cd ../web
+node run-node-document.mjs   # one JSON object; exit 0 when every case and control passes
+python3 -m http.server 8767  # then open http://localhost:8767/document.html
+```
+
+`document.html` sets `window.__result` with `passed` and one entry per case.
+
+
+### guest-runtime-p2
+
+Probe for the guest runtime plan
+(`design_docs/graphshell_docs/implementation_strategy/2026-11-21_guest_runtime_plan.md`),
+P2: Wasmtime's interpreter, Pulley, in place of its compiler.
+
+Two questions, two halves.
+
+#### The same hosts on Pulley, natively
+
+Nothing here: the hosts and their tests run unchanged. Wasmtime's build script
+sets a `default_target_pulley` cfg on machines its compiler has no backend for,
+and every `Config::new()` then targets Pulley. Passing that cfg by hand, with
+the `pulley` feature on, gives the same build on this machine:
+
+```sh
+# From host/. A short --target-dir: the linker fails on long paths on Windows.
+RUSTFLAGS="--cfg default_target_pulley" cargo test --release --no-fail-fast \
+  -p app-host -p document-host --features wasmtime/pulley --target-dir C:/t/pulley-target \
+  -- --include-ignored --nocapture --test-threads=1 --skip discovers_native_mods
+# The compiler, for comparison: the same line without RUSTFLAGS, --features and --target-dir.
+```
+
+`--include-ignored` runs three timing readings (`timing_of_...` in
+`app-host/tests/projection.rs`, `document-host/tests/document_script.rs` and
+`tests/guarded.rs`). Each prints one `timing:` line that starts with the
+backend that ran, `pulley` or `compiler`, which is the check that the flags
+took. Two ignored doctests and the skipped ignored test fail the same way on
+both backends and are not part of this.
+
+This is how the probe selects Pulley, not how a product would: a build that
+wants Pulley calls `Config::target`.
+
+#### Wasmtime itself as a wasm module
+
+- `wasm-host/`: the smallest Wasmtime host, built for `wasm32-unknown-unknown`
+  with the runtime and Pulley and no compiler. It takes a module already
+  compiled to Pulley bytecode and calls its `run` export. It supplies the two
+  thread-local functions Wasmtime's embedded build asks its host for.
+- `tool/`: native. `precompile` writes the probe module (a 50 million turn
+  loop) as Pulley bytecode for that host; `time` runs the same module natively
+  on the compiler and on Pulley; `expected` prints the value `run` must return.
+- `run-node.mjs`: loads the host in Node, hands it the bytecode, checks the
+  value and times the call.
+
+Each of `wasm-host/` and `tool/` is its own workspace root.
+
+```sh
+cd testing/guest-runtime-p2/wasm-host
+cargo build --release --target wasm32-unknown-unknown --target-dir C:/t/p2-wasm-target
+# Also builds with --features component-model. --features std does not compile.
+
+cd ../tool
+cargo build --release --target-dir C:/t/p2-tool-target
+C:/t/p2-tool-target/release/guest-runtime-p2-tool precompile ../module.cwasm
+C:/t/p2-tool-target/release/guest-runtime-p2-tool time
+
+cd ..
+node run-node.mjs C:/t/p2-wasm-target/wasm32-unknown-unknown/release/guest_runtime_p2_wasm_host.wasm \
+  module.cwasm "$(C:/t/p2-tool-target/release/guest-runtime-p2-tool expected)"
+```
+
+`run-node.mjs` passes when `run` returned the expected value. The module it
+runs is a core module, not a component: no Graphshell guest has been run this
+way.
+
+
+### guest-runtime-p3
+
+Probe for the guest runtime plan
+(`design_docs/graphshell_docs/implementation_strategy/2026-11-21_guest_runtime_plan.md`),
+P3: wasmi, an interpreter written in Rust that runs plain wasm modules and has
+no component model. Two parts: a written account of what one of our
+components is underneath, and one plain module run on wasmi.
+
+#### What the projection component is, as plain modules
+
+Read from the converted guest (`../guest-runtime-p1/web/projection/`), which
+is the component taken apart.
+
+**The inner module** (1.76 MB) is the guest's own code. It exports 8 things:
+`memory`, `_initialize`, the three functions of its world (`run`,
+`echo-failure`, `echo-notice`), a clean-up function for two of them
+(`cabi_post_run`, `cabi_post_echo-failure`), and `cabi_realloc`, through which
+a host asks the guest for memory to write a value into. It imports 35
+functions:
+
+- 11 from `mere:script/projection-session`: `open`, `discover`, eight
+  `[method]session.*` functions and `[resource-drop]session`. This is the
+  contract.
+- 24 from WASI (`wasi:io`, `wasi:cli`, `wasi:clocks`): what the guest's
+  standard library reaches for at start. Stubs that grant nothing satisfy all
+  of them (P1).
+
+Every one of those 35 has a core signature of integers and floats only. A
+string is a pointer and a length into `memory`; a record is its fields laid
+flat; a variant is a number saying which case, then its payload; a result too
+wide to return is written where a pointer argument says; a `session` is a
+32-bit handle.
+
+**Two small modules** (478 B and 391 B) are plumbing: a table of 19 functions
+the inner module's imports go through, filled in after the inner module
+exists, because some imports need the inner module's own `memory` and
+`cabi_realloc` to do their work.
+
+**The wrapper** is everything that turns those integers back into values:
+for each import, read the arguments out of guest memory, call the host, write
+the result back (asking `cabi_realloc` for space); for each export, the
+reverse, then call its `cabi_post_*`; and a table from 32-bit handles to the
+host's sessions. On Wasmtime this is the component model. Converted for a
+browser it is 393 KB of generated JavaScript.
+
+#### The layer a module-only runtime would need
+
+wasmi (and Wasmer) run the inner module but know nothing of the wrapper. To
+run a Graphshell guest on one, the host has to supply the wrapper itself.
+
+`script-witgen` reads a WIT interface and writes two things today: a client
+over a transport, and a `Handler` trait with a dispatcher that decodes a call
+from wRPC's encoding and calls the handler. The module layer would be a third
+output over the same parse and the same `Handler` trait:
+
+- for each function of an imported interface, a host function with the core
+  signature, which lifts its arguments from guest memory by the Component
+  Model's layout rules, calls the `Handler`, and lowers the result into guest
+  memory through `cabi_realloc`;
+- for each exported function, the reverse, with the `cabi_post_*` call;
+- a handle table per resource, and the `[resource-drop]` function;
+- the names the inner module imports them under (`[method]session.fetch` and
+  so on).
+
+It would cover what `script-witgen` already covers (the synchronous model:
+primitives, records, variants, enums, flags, options, results, tuples, lists,
+resources) and refuse the same things (async, streams, futures). The layout
+rules are the published Canonical ABI; the generator would have to follow
+them exactly, and the test for that already exists in kind: the projection
+transcript, byte for byte against a native run.
+
+Beside it, the guest would need building as a plain module, not a component,
+and the 24 WASI imports either stubbed, as in P1, or avoided by building the
+guest for a target with no WASI.
+
+None of this is built. It is a sketch of the work, not a measure of it.
+
+#### The probe
+
+One plain module, the 50 million turn loop P2 timed, run by wasmi natively
+and by wasmi built as a wasm module in a page.
+
+- `wasmi-host/`: the library. `run(bytes, fuel)` instantiates the module and
+  calls `run`; with fuel, a run that spends it all is cut off.
+- `tool/`: native. `emit` writes the module; `time` runs it natively, then
+  with fuel counted, then with too little fuel, which must be cut off;
+  `expected` prints the value `run` must return.
+- `web/`: the page, the shared runner and a Node runner. `module.wasm` and
+  `wasmi_host.wasm` are build products.
+
+```sh
+cd testing/guest-runtime-p3/tool
+cargo build --release --target-dir C:/t/p3-target
+C:/t/p3-target/release/guest-runtime-p3-tool emit ../web/module.wasm
+C:/t/p3-target/release/guest-runtime-p3-tool time ../web/module.wasm
+
+cd ../wasmi-host
+cargo build --release --target wasm32-unknown-unknown --target-dir C:/t/p3-target
+cp C:/t/p3-target/wasm32-unknown-unknown/release/wasmi_host.wasm ../web/
+
+cd ../web
+node run-node.mjs            # exit 0 when run() is right and short fuel is cut off
+python3 -m http.server 8769  # then open http://localhost:8769/
+```
+
+The page sets `window.__result`; `passed` is the verdict.
+
+Building `wasmi-host` for wasm with `RUSTFLAGS="-C target-feature=+tail-call"`
+makes wasmi choose its faster dispatch and the unlimited run finishes sooner,
+but a run with fuel counted then overflows the engine's stack. The probe uses
+the plain build.
+
+
+### guest-runtime-p4
+
+Probe for the guest runtime plan
+(`design_docs/graphshell_docs/implementation_strategy/2026-11-21_guest_runtime_plan.md`),
+P4: Wasmer. A desk study, each claim with its source, and the P3 module run
+through Wasmer.
+
+#### Desk study
+
+Read 2026-11-22. Wasmer 7.5.0 was released 2026-10-01 and is MIT licensed
+(`Cargo.toml` on `main`; the release page).
+
+- **No component model, and none planned.** Issue 4439 ("WASI Preview 2
+  Support", closed as not planned on 2024-08-20) carries the maintainers' only
+  statement: "we don't plan to support the Component Model", because only one
+  server-side runtime had committed to it and Wasmer "follows strictly the
+  features supported by browsers". No other tracking issue was found. So
+  Wasmer runs a guest's inner module and needs the same wrapper wasmi does
+  (`../guest-runtime-p3/README.md`).
+- **Three flavours of the Rust crate** (`lib/api/Cargo.toml`): `sys`, with its
+  own compilers (`cranelift`, `singlepass`, `llvm`), the default; `v8`, which
+  links a V8 engine; and `js`, "where `wasmer` will be compiled to WebAssembly
+  to run in a JavaScript host", built on `wasm-bindgen` and `js-sys`. Its
+  README says of `js` that "there is no engines or compilers available": the
+  browser's engine runs the module. The wamr and wasmi backends were dropped
+  in 7.2.0.
+- **Windows.** Release 7.3.0: "Windows support has been removed from the Sys
+  compiler backends". On this machine the default build stops with "The
+  Cranelift compiler backend is not supported on Windows. Use the V8 backend
+  instead." The `v8` feature's build script downloads a prebuilt V8 archive
+  from `wasmerio/wee8-custom-builds` (`build.rs`); the probe did not take it.
+- **Guards under `js`.** Nothing documents fuel, a memory limit or
+  interruption for the `js` flavour. The metering and memory-limit examples
+  require `cranelift`, and the interrupt feature depends on the `sys` runtime.
+  Treat them as absent there until shown otherwise.
+- **Direction.** The README leads with "Lightweight sandboxes for your apps
+  and AI agents": a CLI, an SDK it calls alpha, and running in a browser.
+
+Not read: the changelog, and the `js` backend's source.
+
+#### The probe
+
+`wasmer-host/` is one library: `run(bytes)` instantiates a module with no
+imports and calls `run`. Natively it takes Wasmer's default flavour; for
+`wasm32` it takes `js-default` and is wrapped with `wasm-bindgen`. `web/` has
+the page, the shared runner and a Node runner; `module.wasm` (P3's, copied)
+and `pkg/` are build products.
+
+```sh
+cp ../guest-runtime-p3/web/module.wasm web/   # after P3's `tool emit`
+
+cd wasmer-host
+cargo build --release --lib --target wasm32-unknown-unknown --target-dir C:/t/p4-target
+# The wasm-bindgen CLI must match the wasm-bindgen the build resolved (0.2.130 here).
+wasm-bindgen --target web --no-typescript --out-dir ../web/pkg \
+  C:/t/p4-target/wasm32-unknown-unknown/release/wasmer_host.wasm
+
+cd ../web
+node run-node.mjs            # exit 0 when run() returned the expected value
+python3 -m http.server 8770  # then open http://localhost:8770/
+
+# Natively, where Wasmer's compilers build (not Windows):
+cd ../wasmer-host && cargo run --release --bin time-native -- ../web/module.wasm 1542256704
+```
+
+The native run has not been made: this machine is Windows.
+
+
+### wasmtime-async-p1
+
+Wasmtime 45 component-model-async maturity probe: can a host-fulfilled async
+import suspend and resume a component call (the DocumentScript suspension
+question). `guest/` builds to a component on `wasm32-wasip2`; `host/` runs it.
+
+```sh
+cd guest && cargo build --target wasm32-wasip2 --release && cd ..
+cd host && cargo run
+```
+
+Origin: Mere's former `crates/probes/wasmtime-async-p1`, a local probe that was
+never tracked. `guest/` and `host/` are each their own workspace root with their
+own `Cargo.lock`, outside the host workspace.

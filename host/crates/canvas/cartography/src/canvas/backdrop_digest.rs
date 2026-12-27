@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::collections::HashMap;
 
 use pictograph::backdrop::{BackdropKind, BackdropNode, ViewDigest};
@@ -11,10 +5,6 @@ use pictograph::backdrop::{BackdropKind, BackdropNode, ViewDigest};
 use super::Canvas;
 
 impl Canvas {
-    /// Build a wash digest from the held pause or analytic arrangement and
-    /// materialized node facts in the current scope. Held signals contribute
-    /// only while their keys are current. No signals or positions are computed
-    /// here. A canvas without a held arrangement or pause has no digest.
     pub fn backdrop_digest(&self) -> Option<ViewDigest> {
         let anchors = self
             .paused_positions
@@ -26,8 +16,6 @@ impl Canvas {
             .channels
             .community_held()
             .filter(|_| self.channels.community_is_fresh(&self.graph));
-        // The producer's c0, c1, ... are local ordinals. Name an unchanged
-        // group by its least member UUID so renumbering does not reorder ink.
         let groups: Vec<_> = held
             .into_iter()
             .flat_map(|held| &held.clusters)

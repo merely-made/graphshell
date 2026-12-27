@@ -1,21 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The remote board: a mounted remote scene described as Pictograph's
-//! [`BoardScene`], and the [`PhysicsBoard`] that moves its cards.
-//!
-//! Every host that draws a remote session goes through this, so the mapping
-//! from Graphshell's scene to the board is written once: the Graphshell
-//! port's browser pages and native viewers alike (stack lift plan, P10). The
-//! score's positions become anchor slots; the scene's relations become the
-//! board's edges; a fold hides its members, and its stand-in carries "+N"
-//! (stack-lift D2). The board mirrors the local canvas's live stage
-//! (dynamics grammar plan, F150) and its speed dial (ruled 2026-10-04, "The
-//! viewer's own dial"); nothing is written back. (Physics catalog: P3.)
-
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -23,32 +5,31 @@ use crate::view::ProjectionLayoutView;
 use cartography::canvas::dynamics_spec::DynamicsSpec;
 use cartography::canvas::{
     BoardBackdrop, BoardCard, BoardFit, BoardFootprint, BoardRect, BoardRelation, BoardScene,
-    BoardTransform, PhysicsBoard, PhysicsTransport, Speed,
+    BoardTransform, CardMotion, PhysicsTransport, Speed,
 };
 use graphshell_client::frozen::Satisfaction;
 use graphshell_client::{AcceptedLabelUpdate, MountedScene};
 use sceno::{InstanceId, StandIn};
 
+mod interaction;
+use interaction::Navigation;
+pub use interaction::{BoardEvent, BoardInput};
+
 #[cfg(test)]
 mod tests;
 
-// A board may be replaced without replacing its registered producer. Revisions
-// therefore belong to the process, rather than restarting with each board.
 static NEXT_SEMANTIC_GENERATION: AtomicU64 = AtomicU64::new(1);
 
-/// What the scene's folds do to its instances: the card each hidden
-/// instance is drawn as, how many each stand-in hides, and the summary
-/// bodies that stand for a whole fold.
 #[derive(Default)]
 struct Folding {
     drawn_as: HashMap<u32, String>,
     hides: HashMap<u32, usize>,
-    summaries: Vec<(Vec<InstanceId>, Option<String>)>,
+    summaries: Vec<(u32, Vec<InstanceId>, Option<String>)>,
 }
 
 fn folding(mounted: &MountedScene) -> Folding {
     let mut folding = Folding::default();
-    for fold in mounted.scene.tables.folds.iter().flatten() {
+    for (fold_id, fold) in mounted.scene.tables.active_folds() {
         match &fold.stand_in {
             StandIn::Member(stand_in) => {
                 for member in fold.members.iter().filter(|m| *m != stand_in) {
@@ -57,11 +38,12 @@ fn folding(mounted: &MountedScene) -> Folding {
                 *folding.hides.entry(stand_in.0).or_default() += fold.members.len() - 1;
             },
             StandIn::Summary { label } => {
-                let id = format!("fold:{}", folding.summaries.len());
+                let id = format!("fold:{}", fold_id.0);
                 for member in &fold.members {
                     folding.drawn_as.insert(member.0, id.clone());
                 }
                 folding.summaries.push((
+                    fold_id.0,
                     fold.members.clone(),
                     label.clone().or_else(|| fold.label.clone()),
                 ));
@@ -71,59 +53,63 @@ fn folding(mounted: &MountedScene) -> Folding {
     folding
 }
 
-/// Describe a mounted scene as a board: one card per active item in order
-/// that no fold hides, the first in the lead tone, held cards marked, a
-/// stand-in carrying the count it hides; edges from the relations, lifted to
-/// the stand-in of a hidden end; backdrops from the layout.
 pub fn board_scene(mounted: &MountedScene) -> BoardScene {
     let tables = &mounted.scene.tables;
     let bounds = tables.bounds;
     let layout = ProjectionLayoutView::from_scene(&mounted.scene);
     let folding = folding(mounted);
-    let mut cards: Vec<BoardCard> = mounted
-        .scene
-        .active_items_in_order()
-        .into_iter()
-        .filter(|(instance, _)| !folding.drawn_as.contains_key(&instance.0))
-        .map(|(instance, item)| BoardCard {
-            id: instance.0.to_string(),
-            // The name the endpoint's presentation gives the card.
-            title: mounted
-                .presentation
-                .offers_for(instance)
-                .and_then(|offers| offers.first())
-                .map(|offer| offer.semantics.label.clone())
-                .unwrap_or_default(),
-            slot: (item.transform.translate.x, item.transform.translate.y),
-            site: tables
-                .sources
-                .get(item.source.0 as usize)
-                .and_then(|source| source.as_ref())
-                .map(|source| source.adapter.clone())
-                .unwrap_or_default(),
-            footprint: BoardFootprint::from(&item.footprint),
-            pinned: Satisfaction::is_pinned(tables, instance),
-            lead: instance.0 == 0,
-            folded: folding.hides.get(&instance.0).copied().unwrap_or(0),
+    let mut view =
+        scenery::SceneView::new(scenery::ViewId::mint(), bounds.size, Default::default());
+    view.present(&scenery::ViewInput::new(
+        mounted.scene.epoch,
+        mounted.scene.revision,
+        tables,
+    ));
+    let mut cards: Vec<BoardCard> = view
+        .items()
+        .filter_map(|geometry| {
+            let instance = geometry.instance;
+            let item = mounted.scene.active_item(instance)?;
+            let footprint = match &item.footprint {
+                sceno::Footprint::Rect { .. } => BoardFootprint::Rect {
+                    width: geometry.bounds.size.w,
+                    height: geometry.bounds.size.h,
+                },
+                other => BoardFootprint::from(other),
+            };
+            Some(BoardCard {
+                id: instance.0.to_string(),
+                title: mounted
+                    .presentation
+                    .offers_for(instance)
+                    .and_then(|offers| offers.first())
+                    .map(|offer| offer.semantics.label.clone())
+                    .unwrap_or_default(),
+                slot: (geometry.ground.x, geometry.ground.y),
+                site: tables
+                    .sources
+                    .get(item.source.0 as usize)
+                    .and_then(|source| source.as_ref())
+                    .map(|source| source.adapter.clone())
+                    .unwrap_or_default(),
+                footprint,
+                pinned: Satisfaction::is_pinned(tables, instance),
+                lead: instance.0 == 0,
+                folded: folding.hides.get(&instance.0).copied().unwrap_or(0),
+            })
         })
         .collect();
-    for (index, (members, label)) in folding.summaries.iter().enumerate() {
-        let items: Vec<_> = members
-            .iter()
-            .filter_map(|m| mounted.scene.active_item(*m))
-            .collect();
-        let Some(first) = items.first() else { continue };
-        let n = items.len() as f32;
-        let (x, y) = items.iter().fold((0.0, 0.0), |(x, y), item| {
-            (
-                x + item.transform.translate.x,
-                y + item.transform.translate.y,
-            )
-        });
+    for (index, members, label) in &folding.summaries {
+        let Some(first) = members.iter().find_map(|m| mounted.scene.active_item(*m)) else {
+            continue;
+        };
+        let Some(summary) = view.folds().iter().find(|f| f.fold.0 == *index) else {
+            continue;
+        };
         cards.push(BoardCard {
             id: format!("fold:{index}"),
             title: label.clone().unwrap_or_default(),
-            slot: (x / n, y / n),
+            slot: (summary.ground.x, summary.ground.y),
             site: String::new(),
             footprint: BoardFootprint::from(&first.footprint),
             pinned: false,
@@ -173,26 +159,20 @@ pub fn board_scene(mounted: &MountedScene) -> BoardScene {
     }
 }
 
-/// The transport a board's physics is to run behind, when the host has one to
-/// give (a Web Worker): called once, when the board first holds a scene.
 type StartTransport = Box<dyn FnOnce() -> Option<Box<dyn PhysicsTransport>>>;
 
-/// The board a host keeps for its remote session.
 #[derive(Default)]
 pub struct RemoteBoard {
-    board: PhysicsBoard,
+    board: CardMotion,
+    navigation: Navigation,
     scene: BoardScene,
     drawn_cards: HashMap<InstanceId, usize>,
     frame: BoardRect,
-    /// All semantic facts except the common viewport transform. Saturation
-    /// disables reuse rather than allowing an old proof to become current.
     semantic_generation: u64,
     rectangular_cards: bool,
     moving: bool,
     position: Option<(scenotime::SceneEpoch, Option<u64>, Option<String>)>,
-    /// The viewer's speed, as last mirrored.
     speed: Speed,
-    /// Starts the far side of a board that runs in a Worker, on first use.
     start: Option<StartTransport>,
 }
 
@@ -201,18 +181,13 @@ impl RemoteBoard {
         Self::default()
     }
 
-    /// A board whose physics runs on the far side of `transport`, from the start.
     pub fn with_transport(transport: Box<dyn PhysicsTransport>) -> Self {
         Self {
-            board: PhysicsBoard::with_transport(transport),
+            board: CardMotion::with_transport(transport),
             ..Self::default()
         }
     }
 
-    /// A board that asks `start` for a transport the first time it holds a
-    /// scene, so a page that never joins a session starts no Worker. `start`
-    /// answering `None` leaves the board with its own backend (in process, or
-    /// unavailable where the build has no engine).
     pub fn when_needed(
         start: impl FnOnce() -> Option<Box<dyn PhysicsTransport>> + 'static,
     ) -> Self {
@@ -222,21 +197,12 @@ impl RemoteBoard {
         }
     }
 
-    /// Stage the board's repulsion on the host's device (P5c).
     #[cfg(feature = "board-gpu")]
     pub fn set_physics_device(&mut self, device: Option<cartography::canvas::PhysicsDevice>) {
         self.invalidate_semantic_geometry();
         self.board.set_physics_device(device);
     }
 
-    /// Mirror the viewer's live `stage` and `speed` (no-ops when unchanged)
-    /// and, whenever the acknowledged revision moves, reconcile the bodies to
-    /// the scene: a new card spawns at its slot with a settle burst, the
-    /// others keep their simulated positions, every slot is re-anchored. The
-    /// stage is the canvas's [`live_stage_spec`](cartography::canvas::Canvas::live_stage_spec)
-    /// (dynamics grammar plan, F150): its law or composition, the stage under
-    /// way when a schedule runs. `None`, or a stage the board refuses, leaves
-    /// the board's stage as it was.
     pub fn sync(
         &mut self,
         mounted: Option<&MountedScene>,
@@ -247,9 +213,6 @@ impl RemoteBoard {
         self.sync_scoped(mounted, revision, None, stage, speed)
     }
 
-    /// Read the acknowledged score's layout exactly. A resident mere has its
-    /// own saved layout; simulated bodies from another attachment or layout
-    /// cannot determine this reading, nor can the hidden local canvas's law.
     pub fn sync_reading(
         &mut self,
         mounted: Option<&MountedScene>,
@@ -258,15 +221,14 @@ impl RemoteBoard {
     ) {
         let position =
             mounted.map(|mounted| (mounted.scene.epoch, revision, identity.map(str::to_owned)));
-        if position != self.position {
-            self.board.sync(Vec::new());
-        }
+        let changed = position != self.position;
         self.sync_scoped(mounted, revision, identity, None, Speed::REAL_TIME);
+        if changed {
+            self.board.restore();
+        }
         self.board.halt();
     }
 
-    /// An attached session is a separate identity even when an endpoint reuses
-    /// its projection name, epoch or revision. It owns no durable graph here.
     pub fn sync_scoped(
         &mut self,
         mounted: Option<&MountedScene>,
@@ -280,7 +242,7 @@ impl RemoteBoard {
             && let Some(transport) = start()
         {
             self.invalidate_semantic_geometry();
-            self.board = PhysicsBoard::with_transport(transport);
+            self.board = CardMotion::with_transport(transport);
             self.board.set_speed(self.speed);
         }
         if let Some(stage) = stage {
@@ -296,8 +258,8 @@ impl RemoteBoard {
             self.rectangular_cards = false;
             self.drawn_cards.clear();
             self.frame = BoardRect::default();
-            self.board.sync(self.scene.items());
-            self.board.set_links(self.scene.links());
+            self.board.sync(Vec::new());
+            self.navigation = Navigation::default();
             self.position = None;
             return;
         };
@@ -321,20 +283,22 @@ impl RemoteBoard {
                 .cards
                 .iter()
                 .enumerate()
-                .filter_map(|(index, card)| {
-                    // A fold summary has a synthetic id and its own label.
-                    card.id.parse().ok().map(|id| (InstanceId(id), index))
-                }),
+                .filter_map(|(index, card)| card.id.parse().ok().map(|id| (InstanceId(id), index))),
         );
         self.frame = self.scene.frame();
-        self.board.sync(self.scene.items());
-        self.board.set_links(self.scene.links());
+        let new_owner = self.position.as_ref().is_none_or(|(epoch, _, owner)| {
+            *epoch != mounted.scene.epoch || owner.as_deref() != identity
+        }) || self.board.is_empty();
+        self.navigation
+            .reconcile(mounted, new_owner, &mut self.board);
+        self.board
+            .mount(mounted.scene.epoch, &mounted.scene.tables, new_owner);
+        if let Some(id) = self.navigation.focus.clone() {
+            self.set_focus(Some(&id));
+        }
         self.position = Some((mounted.scene.epoch, revision, identity.map(str::to_owned)));
     }
 
-    /// Advance the board through a label-only update accepted for `mounted`.
-    /// A caller supplies the attachment identity it used to sync the board.
-    /// Use `sync_scoped` for an unscoped board, revision gap, or new attachment.
     pub fn apply_label_changes(
         &mut self,
         mounted: &MountedScene,
@@ -369,10 +333,6 @@ impl RemoteBoard {
         true
     }
 
-    /// Check for changed text that can affect paint before applying `update`.
-    /// A fixed-card fit follows all simulated positions, so it conservatively
-    /// invalidates when any drawn title changes. Use the result only when
-    /// `apply_label_changes` accepts the update.
     pub fn title_change_visible(
         &self,
         update: &AcceptedLabelUpdate,
@@ -407,23 +367,17 @@ impl RemoteBoard {
         })
     }
 
-    /// The step budget the board's frames run under: the page's, as its
-    /// canvas's.
     pub fn set_step_budget(&mut self, budget: Option<cartography::canvas::StepBudget>) {
         self.board.set_step_budget(budget);
     }
 
-    /// The speed the board steps at: the viewer's, as last mirrored.
     pub fn speed(&self) -> Speed {
         self.speed
     }
 
-    /// Advance the board one frame; whether it is still moving.
     pub fn tick(&mut self) -> bool {
         let settling = self.board.is_settling();
         let moving = self.board.tick();
-        // The last settling step can move a card even when tick returns false.
-        // A final at-rest glide can do so after the physics budget has ended.
         if settling || moving || self.moving {
             self.invalidate_semantic_geometry();
         }
@@ -431,12 +385,11 @@ impl RemoteBoard {
         moving
     }
 
-    pub fn board(&self) -> &PhysicsBoard {
+    pub fn board(&self) -> &CardMotion {
         &self.board
     }
 
-    /// The board, for the viewer's own actions on its cards (F64).
-    pub fn board_mut(&mut self) -> &mut PhysicsBoard {
+    pub fn board_mut(&mut self) -> &mut CardMotion {
         self.invalidate_semantic_geometry();
         &mut self.board
     }
@@ -451,10 +404,6 @@ impl RemoteBoard {
         }
     }
 
-    /// A constant-sized proof that every card's accessible rectangle follows
-    /// the same viewport transform. Equal generations preserve names, keys,
-    /// membership and world rectangles. Fixed-size and nonrectangular cards
-    /// use the ordinary full projection because their extents do not scale.
     pub fn semantic_geometry(
         &self,
         width: u32,
@@ -484,26 +433,22 @@ impl RemoteBoard {
         .then_some((self.semantic_generation, transform))
     }
 
-    /// The board as last described; hosts paint it with
-    /// `scene().paint(board(), ..)`.
     pub fn scene(&self) -> &BoardScene {
         &self.scene
     }
 
-    /// A card drawn for this instance. A hidden fold member has no card.
     pub fn drawn_card(&self, instance: InstanceId) -> Option<&BoardCard> {
         let &index = self.drawn_cards.get(&instance)?;
         Some(&self.scene.cards[index])
     }
 
-    /// Presentation-only emphasis of the reader's selected instance.
     pub fn set_focus(&mut self, instance: Option<&str>) {
+        self.navigation.focus = instance.map(str::to_owned);
         for card in &mut self.scene.cards {
             card.lead = instance == Some(card.id.as_str());
         }
     }
 
-    /// Overlapping footprints at the positions drawn.
     pub fn overlaps(&self) -> usize {
         self.scene.overlaps(&self.board)
     }

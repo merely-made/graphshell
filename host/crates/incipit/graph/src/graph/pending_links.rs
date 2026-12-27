@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Rebuildable extraction inputs, separate from graph truth and replay.
-
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -18,8 +10,6 @@ pub enum PendingLinkRetention {
     UntilPurged,
 }
 
-/// Stable source ownership and optional original appearance context.
-/// No node indices, source documents or unasserted target records are retained.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PendingLink {
     pub source_resource: Uuid,
@@ -34,7 +24,6 @@ pub struct PendingLinkState {
     pub entries: Vec<PendingLink>,
 }
 
-/// A clone is a new live graph, not an escape from a replay/import scope.
 #[derive(Debug, Default)]
 pub(crate) struct Suppression(pub(crate) bool);
 
@@ -60,7 +49,6 @@ impl Graph {
         &self.pending_link_state
     }
 
-    /// The durable representation excludes the default session-only entries.
     pub fn retained_pending_link_state(&self) -> PendingLinkState {
         let mut state = self.pending_link_state.clone();
         if state.retention == PendingLinkRetention::SessionOnly {
@@ -76,7 +64,6 @@ impl Graph {
         }
     }
 
-    /// Install a separate cache slot after truth replay, without deriving claims.
     pub fn restore_pending_link_state(&mut self, state: PendingLinkState) {
         if self.pending_link_state != state {
             self.pending_link_state = state;
@@ -97,7 +84,6 @@ impl Graph {
         true
     }
 
-    /// Purging changes no snapshot, source document, assertion or journal entry.
     pub fn purge_pending_links(&mut self) -> usize {
         let count = self.pending_link_state.entries.len();
         if count != 0 {
@@ -111,8 +97,6 @@ impl Graph {
         self.semantic_observation_revision
     }
 
-    /// Suppress ambient extraction through a complete replay or import batch.
-    /// The previous scope is restored on unwind; clones do not inherit it.
     pub fn without_pending_derivation<R>(&mut self, edit: impl FnOnce(&mut Self) -> R) -> R {
         let previous = self.pending_derivation_suppressed.0;
         self.pending_derivation_suppressed.0 = true;
@@ -124,8 +108,6 @@ impl Graph {
         }
     }
 
-    /// Retry only after completed live admission. Recorded assertions remain
-    /// authoritative: a carried held claim consumes its cache input unchanged.
     pub fn retry_pending_links(&mut self) -> PendingLinkRetry {
         if self.pending_derivation_suppressed.0 {
             return PendingLinkRetry {

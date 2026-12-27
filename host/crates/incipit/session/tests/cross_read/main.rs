@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! What pandect wrote over mere-kernel, frozen in
-//! `tests/fixtures/kernel_written` when Mere retired the kernel (engine split
-//! lane 4). It predates L7, so since long-runs D82 each case is refused by
-//! name through incipit-session over incipit-graph and left as it is; a
-//! relation-free codicil still opens.
-
 use std::collections::BTreeMap;
 
 use incipit_session::IncipitSessions;
@@ -29,7 +17,6 @@ fn session_id(value: &Value) -> SessionId {
     SessionId::from_uuid(uuid_of(value))
 }
 
-/// Every key and value the store holds.
 async fn bytes(backend: &MemoryBackend) -> BTreeMap<String, Vec<u8>> {
     let mut held = BTreeMap::new();
     for key in backend.list("").await.unwrap() {

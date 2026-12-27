@@ -2,10 +2,13 @@
 # Mere resident composition
 
 Djinn is Mere's local desktop resident. It composes the owner-held parts of a
-personal device: Personae authority, the SSH agent, Graphshell's local browser
+personal device: Personae authority, Graphshell's local browser
 and application brokers, personal sync,
 [Knot's](https://github.com/merely-made/knot-editor) source/sync/evidence custody,
-per-profile Castellan custody, and the shared physical blob store.
+per-profile Castellan custody (held by `djinn-custodian` under the owner's own
+account; Djinn is its client and never holds the vault), and the shared physical blob store.
+
+For the desktop workflow, see [Browse and share a mere in Djinn](mere-graph.md).
 
 Graphshell remains the local session and admission protocol. Knot remains the
 Djot editor and document authority. Djinn owns their shared process lifetime
@@ -82,10 +85,10 @@ consumer gates. The snapshot-handoff client is Knot's `knot_site`.
 
 ```text
 cargo run -p mere-resident --bin djinn -- --dir <personae-vault> --data-root <data-root> \
-  --receipt-agent-endpoint <endpoint> --browser-endpoint <endpoint> --app-endpoint <endpoint>
+  --browser-endpoint <endpoint> --app-endpoint <endpoint>
 ```
 
-The standard SSH agent endpoint and the default browser and app endpoints
+The default browser and app endpoints
 belong to the installed resident, which the installer launches with
 `--installed`. Any other run refuses them and names its own.
 
@@ -131,9 +134,21 @@ retain their own cleanup requirements.
 
 ## Installation and SSH
 
+Desktop builds ship `mere-panel` beside `djinn`. Build both from `host/`:
+`cargo build --release -p mere-resident --bin djinn -p mere-panel --bin mere-panel`.
+The Linux and Windows installers pick up the sibling executable when present.
+`djinn --show-mere-panel @local` opens the panel with **Browse meres** available.
+Use `domain@mere-uuid`, optionally followed by `/session-uuid`, for a
+resident-backed pane. A domain with an unverified ID can be shown as a hint
+but cannot select an access list.
+The calling process receives only the result of requesting a window. The resident refreshes access and graph records over private inherited pipes to its child.
+**Open full Mere view** shows saved sessions, nodes and their fields in Djinn.
+Selecting a mere from **Browse meres** opens the same read-only graph.
+**Open in Turnstone** is a separate launch that requires Turnstone's own direct access.
+
 On Linux, `install-linux.sh` takes prebuilt Djinn and `personae-vault`
 binaries. It installs a systemd user unit, enabled at login, without building
-on the target or replacing its existing `ssh-agent`. The optional last two
+on the target. The optional last two
 arguments set the resident's memory ceiling and CPU quota:
 
 ```sh
@@ -144,41 +159,41 @@ systemctl --user start --no-block djinn.service
 The native desktop dialog creates or unlocks the vault. Passphrases are not
 stored in the unit, environment, or installer. Start from the desktop user's
 session so the systemd user manager has its display and session bus environment.
-The dedicated agent is `$XDG_RUNTIME_DIR/djinn/agent.sock`; name that socket in
-each peer's SSH `IdentityAgent` setting. The desktop's existing agent remains
-available to other clients. An active resident or another owner's unit is
-preserved; a stopped unit's stale socket is removed only after checking its
-type, owner, inode and absence of a listener.
+Djinn serves no SSH agent; fleet login stays with the desktop's own agent.
+An active resident or another owner's unit is preserved; a stopped unit's
+stale app socket is removed only after checking its type, owner, inode and
+absence of a listener.
+
+On Windows, `install-windows.ps1` takes prebuilt Djinn and native relay
+binaries, with `djinn-custodian.exe` beside Djinn or named by
+`-CustodianBinary`:
+
+```powershell
+pwsh ports/mere-resident/install-windows.ps1 -DjinnBinary C:\path\to\djinn.exe -NativeHostBinary C:\path\to\graphshell_native_host.exe
+```
+
+It stops the installed Djinn and its custodian, puts the new files in place and
+registers the `djinn-resident` logon task at normal priority (`-Priority`; the
+custodian inherits it). It then starts Djinn, waits for `--resident-status` to
+answer, ends Djinn once and waits for the launcher to bring it back. Stopping
+the custodian locks the vault, so answer the passphrase box within
+`-StartTimeoutSeconds` (300 by default). `-DjinnArguments` adds launcher
+arguments such as `--prefer-passphrase`. A native relay or Mere window that is
+open keeps its old file until it closes.
 
 ### Updating an installed resident
 
 `djinn --version` prints the binary's version, the commit it was built from
 and whether that tree was dirty. `--resident-status` reports the same as
-`build`. A plain `cargo build` records no commit. Development releases are
-built on each host with `release/build-dev.sh`. It records the commit and
-the version `NEXT_PATCH-dev.YYYYMMDDHHMMSS`, taken from the commit's UTC
-committer time (Graphshell's long-runs plan, D41). A real release of the
-next version supersedes every development build.
+`build`. A plain `cargo build` records no commit.
 
-An enrolled host takes releases over Luggage's SSH route as the product
-`djinn-resident-dev` (long-runs L5, D38 to D40). The receiver runs the
-adapter `djinn-resident-upgrade` (`../resident-upgrade`) as root. It answers
-`running-version` from the running resident's status, or from the baseline
-digest in `/etc/djinn-resident/upgrade.json` for a resident built before it
-reported one. `install VERSION` refuses while the resident's status says
-the vault is locked, since a restart would wait at the unlock prompt: unlock
-in Djinn, then send again (D48). It refuses a package whose own `--version`
-is not VERSION. It keeps the installed binary, swaps in the new one, and
-restarts the user unit. It accepts the release only when the unit runs the
-new binary, its status is ready at VERSION, and the owner's agent answers.
-Any reply from the agent counts as an answer, a locked vault's refusal
-included. When the resident before the install and the new one both report
-`services`, everything open before must be open again; otherwise the
-adapter says on standard error that services were not compared (D59, D73).
-Any failure restores the installed binary, as does the next call after an
-interrupted swap. The kept previous binary (`.djinn-upgrade/previous`)
-changes only after a healthy install; until then the one to roll back to is
-`.djinn-upgrade/rollback`. Every file and session step runs as the owner.
+Djinn has no update mechanism of its own. The pushed route (Luggage's SSH
+receiver, the `djinn-resident-upgrade` adapter, the release scripts and the
+updater accounts) was withdrawn on 2026-12-04 and its code deleted
+(Graphshell's long-runs plan, D90). Updates will follow an established tool
+used as intended, with at most a thin adapter; which one is not chosen.
+Until then a host's resident is replaced by building it there and
+installing it again.
 
 `services` in `--resident-status` is what the resident was configured for and
 which of it opened: the reservoir (`off`, `unavailable` or `open`), the
@@ -189,31 +204,8 @@ log. The status route is granted to the `djinn` label alone, over the
 owner-only door. That label is not pinned to an executable, so any process of
 the owner's account can claim it.
 
-On Windows (D34) there is no SSH hop and no root. The owner runs Luggage's
-receiver, which runs the same adapter as the owner, never elevated. Policy,
-feed, adapter, its `upgrade.json` and its journal sit under
-`%LOCALAPPDATA%\Merely\luggage`, which only the owner and SYSTEM may open.
-A running `djinn.exe` cannot be replaced, so the swap first stops the
-resident. It ends the `djinn-resident` task, which ends the `wscript.exe`
-loop but not the resident it started. It then asks the resident to stop
-over its door, and ends it if it has not stopped within 30 s. Nothing
-launched from `djinn.exe` may run again for 7 s, past the loop's 5 s
-restart interval. `schtasks /Run` restarts the resident. The health check
-then reads its status and requires the process to have been started from
-`djinn.exe` by the loop. Its image headers in memory must match the
-installed file's. A path cannot settle that, since Windows keeps a process's
-launch path through a replaced hard link. `release/build-dev.ps1` is
-`build-dev.sh` for Windows. `release/enroll-resident-dev-windows.ps1` lists
-the product, once. `release/apply-djinn-dev-release-windows.ps1` publishes
-and installs a signed release through the local receiver.
 `install-windows.ps1` prints the one firewall rule the installed path needs
 (D5 (10)) when none names it; the owner creates it once, elevated.
-
-`release/enroll-resident-dev-linux.sh` lists the product, once, as root. On
-O-PC, `release/new-djinn-dev-key.ps1` makes the development publisher key,
-once (D36). `release/prepare-djinn-dev-release.ps1` signs a host's build and
-its manifest with it. `release/send-djinn-dev-release.ps1` publishes and
-installs with the fleet operator key (D39).
 
 An existing Windows OS-protected vault without a passphrase uses
 `djinn --enroll-passphrase --native` for first enrollment. It asks twice in
@@ -228,14 +220,6 @@ cold startup and Dramatis unlocks. This requires an already-enrolled passphrase 
 it does not unlock storage or bypass verification. Without the option, native
 unlocks continue to offer OS presence first.
 
-`personae-vault generate-ssh <comment>` creates an Ed25519 SSH key inside
-Djinn and prints only its public half. The existing persona master remains
-unchanged. The key uses session unlock, is held in the encrypted vault, and
-becomes available to the live agent immediately. Register the public half on
-the intended peer. `scripts/djinn-ssh-control.py` is a small owner-local custody
-client for generation, public inspection and explicit lock checks; it handles
-neither private keys nor passphrases.
-
 On Windows, `install-ssh-server-windows.ps1` runs elevated to install the inbox
 OpenSSH Server, initialize missing host keys, and enable `sshd` automatically.
 It permits public-key authentication for one named local account and restricts
@@ -249,8 +233,29 @@ fingerprints locally before pinning the host at the peer.
 Windows' native identity unlock uses desktop Windows Hello with a visible
 parent window owned by Djinn. Its UI thread keeps that window responsive
 while Castellan verifies presence; the parent closes when verification ends.
-The SSH agent cannot unlock the vault over its wire. After a lock, use the
-resident's native unlock action before retrying SSH.
+There is no SSH agent to unlock. After a lock, use the resident's native
+unlock action, or `djinn --unlock` at a terminal; `djinn --lock` locks from one.
+`--unlock` asks the resident when one answers, and otherwise finds or starts
+the custodian and sends it the unlock directly (the resident follows the lock
+fact); `--unlock --native` asks the resident only. The passphrase is read
+without echo.
+
+Djinn starts `djinn-custodian` on demand, detached, so it outlives the
+resident and Djinn's restarts. The binary is looked for beside Djinn's own
+executable, then at the custodian's place under the owner's profile (macOS:
+the signed bundle there only); there is no PATH search. With no configuration
+yet, Djinn runs `djinn-custodian setup` first. A resident started while the
+custodian is locked and nothing can ask waits with identity pending.
+
+On each unlock (the terminal's, the resident's, or one the resident observes)
+Djinn has the custodian mint an SSH user certificate for the operator's public
+key and writes it beside the key (`id_ed25519.pub` gives `id_ed25519-cert.pub`),
+for `CertificateFile` in `ssh_config`. Only the `.pub` file is read. The terms
+are every principal the open persona's face carries and the 12 h maximum.
+`ssh-certificate.toml` in Djinn's app directory (beside `lock.toml`) may name
+another `key`, narrow `principals`, or shorten `valid_minutes`. A missing key
+skips the mint, and `--resident-status` reports `ssh_certificate` in words.
+Fleet login otherwise uses the desktop's own agent.
 
 These scripts establish SSH execution and custody. The Iroh SSH proxy,
 cross-device CA approval, and fleet pairing ceremony remain work in the
@@ -524,7 +529,7 @@ change:
 {
   "applications": [{
     "app": "knot-editor",
-    "routes": [{ "exact": "custody" }, { "prefix": "mere/" }, { "exact": "published-site-v1" }],
+    "routes": [{ "exact": "custody" }, { "exact": "reservoir" }, { "prefix": "mere/" }, { "exact": "published-site-v1" }],
     "custody": {
       "operations": ["status", "roster", "watch_lock", "release_epoch_keys"],
       "epoch": [{ "prefix": "mere.knot." }]
@@ -533,12 +538,40 @@ change:
 }
 ```
 
+When an application that already holds a grant declares a route the grant does
+not cover, the owner is asked once per run whether to add it. A yes adds only
+the declared routes and keeps the rest of the grant. A no changes nothing.
+
 A declared provider still needs its `projection_providers` permission, and
 offers only routes its declaration names. Other applications keep their label
 grants (`CUSTODY_APPS`, the resident's first-party route grants and the label
 release policy) until they declare. Retained-content payload scopes are still
 chosen by label. Declarations, like labels, are statements within the same-user
 transport boundary, not executable authentication.
+
+## Approving an application's validator
+
+An application that keeps records in a domain ships a validator: a wasm
+component, and a pack signed by its author. Djinn checks every write to the
+domain with it, on this device and on arrival from another. Whoever installs
+the application approves it, once per persona and again for each new version:
+
+    djinn --approve-domain music.pack --pack-address <hash> \
+      --domain-component music.wasm --domain-owner woodshed
+
+Then restart Djinn. The first approval binds the domain to that author's key,
+and another author's pack is refused unless `--new-domain-author` is given.
+`--approved-domains` lists what is approved, and `--revoke-domain <domain>`
+withdraws it.
+
+A validator that claims causal history lets its domain sync between paired
+devices. Until personal sync is set up and this device can write to the
+encrypted group, Djinn keeps such a domain on this device only. When sync
+becomes available, Djinn copies those sessions into the synced store the next
+time it opens the domain, and leaves the first store on disk.
+
+The author signs with `cargo run -p mere-resident --example sign_domain_pack`.
+It reads the key from a file and prints the pack's address.
 
 ## Application identity
 
@@ -570,6 +603,125 @@ stays live until the child exits.
   }]
 }
 ```
+
+## Holding other people's release logs
+
+The resident can keep copies of signed release logs and serve them while their
+publisher is away. It holds only the logs listed in the profile's owner
+settings, and loads the list on restart:
+
+```json
+{
+  "holder": {
+    "max_logs": 64,
+    "refresh_minutes": 60,
+    "peer_tickets": [],
+    "logs": [{
+      "log": "<64 hex digits: the log's public key>",
+      "hints": ["noise+tcp://203.0.113.7:7000/<peer key>"],
+      "max_editions": 256,
+      "max_content_bytes": 67108864,
+      "hold_until_ms": null
+    }]
+  }
+}
+```
+
+`hold_until_ms` is Unix milliseconds; absent or null means until the entry is
+removed. A log that is no longer listed is deleted at the next start. The holder
+has a network key and a ticket of its own, written to the log when it opens, and
+its copies live in `release-holder/<persona>/` under the data root. Without a
+`holder` entry the lane stays off.
+
+It keeps the pages the newest editions name too, up to `max_content_bytes` for
+each log; older pages go first, and 0 keeps none.
+
+To put some of those logs on the web, add:
+
+```json
+{
+  "holder": {
+    "relay_only": true,
+    "web": {
+      "listener": { "version": 1, "listen": "127.0.0.1:8970", "public": false },
+      "logs": ["<64 hex digits>"],
+      "front": null
+    }
+  }
+}
+```
+
+`relay_only` is required, and needs a relay in `coop_relay_urls`: the holder
+then opens no direct connection, so it never learns a publisher's address and
+the publisher never learns the holder's. A hint or ticket that gives a direct address
+is refused. The publisher must be relay-only as well, or its device can still
+tell the holder its address through the relay. The relay sees both. See
+[`release-gateway`](../../crates/system/release-gateway/README.md) for what is
+served and who sees what.
+
+In a build with the `tor` feature, `"onion": true` beside `logs` also serves
+them as a Tor onion service, and `listener` can then be left out. The address is
+written to the log when the holder opens and stays the same across restarts; its
+key is in `release-holder/<persona>/tor/`, readable by whoever can read that
+folder. The first start takes a minute or so before Tor can reach it.
+
+## Releasing the published site
+
+With a `releases` entry, every site the resident publishes also becomes a signed
+release, sent to the holders you name:
+
+```json
+{
+  "releases": { "holders": ["<a holder's ticket>"], "relay_only": true }
+}
+```
+
+The log's key is made and kept by the vault and links to no persona. The first
+release makes it; the site's status card then shows the log, which each holder
+has to list before it will take anything. The card says `replication pending`
+until every holder has confirmed it keeps both the release and its pages. The
+resident keeps trying, from every 15 seconds up to every hour, and asks again
+after a restart. With the vault locked the site still opens, and its release
+waits.
+
+`relay_only` is on by default and needs a relay in `coop_relay_urls`; holders
+then never learn this device's address. Stopping or removing the site does not
+withdraw a release that holders already have.
+
+## Reading Micron pages in the browser
+
+With the IP address and port of a Reticulum TCP interface in
+`reticulum_address`, the extension can read NomadNet pages through Djinn, such as
+`<32 hexadecimal characters>:/page/index.mu`. There is no default, and without one
+these pages are refused. Djinn makes a new Reticulum identity for each read. It
+reads the setting when it starts.
+
+```json
+{ "reticulum_address": "127.0.0.1:4242" }
+```
+
+## Reading Gemini pages for friends
+
+A friend whose browser has no Djinn can read Gemini pages through this one. In
+the Mere window, open **Reading for friends**, turn it on, and answer the
+request file the friend sends with a permission file. It is a Dramatis
+certificate for one action, `fetch` on `/gemini`, held by that browser's key and
+good on this computer until its end date. Withdrawing it there stops the next
+read. This computer sees which pages are read, and the sites see its address.
+
+Browsers reach Djinn only through a relay, so at least one is needed in
+`coop_relay_urls`. This lane opens no direct connection. The limits are the
+owner's, and these are the defaults:
+
+```json
+{
+  "coop_relay_urls": ["https://relay.example/"],
+  "friend_reading": { "pages_per_minute": 30, "at_once": 4, "days": 30 }
+}
+```
+
+`pages_per_minute` is for each friend. `at_once` is for all of them together, at
+most 6, which leaves places free for the owner's own reads.
 
 ## App-owned projections
 

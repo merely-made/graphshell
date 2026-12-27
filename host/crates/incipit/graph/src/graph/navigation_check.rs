@@ -1,27 +1,12 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The one bounds check on a navigation snapshot's cross-references.
-//!
-//! Stemma hydration indexes its columns without checking, so any snapshot
-//! load that installs a decoded [`SharedNavigationMemory`] runs this first.
-
 use std::fmt;
 
 use super::history::SharedNavigationMemory;
 
-/// An index in the navigation snapshot that names no row of its column.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NavigationIndexError {
-    /// The referring column, for example `visits.parent`.
     pub field: &'static str,
-    /// The row of that column holding the index.
     pub at: usize,
     pub index: usize,
-    /// How many rows the referenced column has.
     pub len: usize,
 }
 
@@ -41,7 +26,6 @@ impl fmt::Display for NavigationIndexError {
 }
 
 impl SharedNavigationMemory {
-    /// Refuse a snapshot whose entry, visit or owner indices leave their column.
     pub fn check_indices(&self) -> Result<(), NavigationIndexError> {
         let snapshot = self.snapshot();
         let (entries, visits, owners) = (

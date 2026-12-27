@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::{collections::HashSet, time::Duration};
 
 use emblem::Palette;
@@ -131,8 +125,6 @@ impl WashPresentation {
         let [left, top, right, bottom] = wash.digest.bounds().map(i64::from);
         let lattice = i64::from(pictograph::backdrop::LATTICE);
         let (width, height) = ((right - left) * lattice, (bottom - top) * lattice);
-        // Emblem writes wash coordinates in the IconVG view box. Use the same
-        // independent X/Y scaling as the world transform when opening the SVG.
         Ok(Some(svg.replacen(
             "<svg ",
             &format!(r#"<svg width="{width}" height="{height}" preserveAspectRatio="none" "#),
@@ -152,8 +144,6 @@ impl WashPresentation {
         match &mut self.pending {
             Some((pending, frames)) if *pending == digest => {
                 *frames = frames.saturating_add(1);
-                // Finish the active fade before starting another, so two
-                // snapshots suffice even if changes keep arriving.
                 if *frames >= STABLE_FRAMES && self.outgoing.is_none() {
                     self.replace(digest, camera, device_scale, true);
                 }
@@ -188,8 +178,6 @@ struct Wash {
     world: LayoutTransform,
     detailed: bool,
     palette: Option<Palette>,
-    // Each arm is decoded once per palette in camera-independent coordinates.
-    // The world affine is kept separately so camera changes only move the ink.
     arms: [Option<Vec<PaintCmd>>; 2],
     #[cfg(test)]
     decodes: usize,

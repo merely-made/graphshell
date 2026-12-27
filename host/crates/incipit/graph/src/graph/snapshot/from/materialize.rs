@@ -1,15 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl Graph {
-    /// Load a snapshot, stopping on invalid explicit resource data or
-    /// navigation indices. Fallible load boundaries should use
-    /// [`Self::try_from_snapshot`].
     pub fn from_snapshot(snapshot: &GraphSnapshot) -> Self {
         Self::try_from_snapshot(snapshot)
             .unwrap_or_else(|error| panic!("invalid graph snapshot: {error}"))
@@ -28,20 +19,13 @@ impl Graph {
         legacy_derived_containment: bool,
     ) -> Self {
         let mut graph = Graph::new();
-        // Restore the shared navigation history (one visit space, owner per node)
-        // before the node loop, so each node's restored current page reads from it.
         graph.nav = snapshot.navigation.clone().into();
 
-        // Checked load has already refused an unparseable or repeated Surface id.
         for pnode in &snapshot.nodes {
             let Ok(node_id) = Uuid::parse_str(&pnode.node_id) else {
                 continue;
             };
-            // Checked load has refused an address held only in `url`.
             let node_url = pnode.address.as_url_str().to_string();
-            // Positions are no longer graph truth; they live in the cartography
-            // sidecar (the Cartography projection's geometry). Seed at the origin and
-            // let the sidecar override on load. (Position gut.)
             let (key, inserted) =
                 graph.insert_node_if_missing(node_id, node_url, Point2D::new(0.0, 0.0));
             if !inserted {
@@ -53,10 +37,8 @@ impl Graph {
                 }
                 node.title = pnode.title.clone();
                 node.tags = pnode.tags.iter().cloned().collect();
-                // References only: checked load has refused inline bytes.
                 node.images = pnode.images.clone();
                 node.media_type = pnode.mime_hint.clone();
-                // address was already set by add_node_with_id from pnode.url; no re-derivation needed.
                 node.body = pnode.body.clone();
                 node.nested = pnode.nested.clone().map(muniment::LogId::new);
                 node.content = pnode
@@ -67,9 +49,6 @@ impl Graph {
                     node.body = None;
                 }
             }
-            // The saved node address is the owner of the current address. The
-            // navigation cursor is only a history position and never rewrites it
-            // (SetNodeUrl changes the address without a visit).
         }
 
         for pedge in &snapshot.edges {
@@ -88,7 +67,7 @@ impl Graph {
         }
 
         for record in &snapshot.resources {
-            let id = portolan::resource_id_from_canonical_iri(&record.canonical_iri);
+            let id = periplus::resource_id_from_canonical_iri(&record.canonical_iri);
             graph.set_resource_record(id, Some(record.clone()));
         }
         let mut resource_pairs: BTreeMap<(Uuid, Uuid), Vec<PersistedEdge>> = BTreeMap::new();
@@ -116,8 +95,6 @@ impl Graph {
             }
         }
 
-        // Field layer (field-system Phase 2). Malformed ids / definitions skip the
-        // entry rather than failing the whole load, matching the node/edge loops.
         for pfield in &snapshot.fields {
             let Ok(id) = Uuid::parse_str(&pfield.id) else {
                 continue;

@@ -8,6 +8,11 @@ compiler and no `std` feature, and runs the projection guest and the document
 guests as Pulley bytecode compiled ahead of time. The page gives it bytes and
 reads JSON.
 
+Status, 2026-12-23: this probe does not build. Its two hosts in `shared/`
+implement the WIT world as it stood on 2026-11-23, and the world has had async
+functions since 2026-12-17. The steps below are as they stood when it last
+passed. The plan's receipts carry the errors under 2026-12-23.
+
 - `tool/`: native. `precompile` writes a guest component as Pulley bytecode
   (`pulley32` for the wasm-built host, `pulley64` for the native control) with
   the same embedded settings the wasm host runs under; `native` is the
@@ -64,7 +69,9 @@ $T native projection.pulley64.cwasm document.pulley64.cwasm bomb.pulley64.cwasm 
 ```
 
 Rebuild the guests from current sources before any comparison (the plan's
-Findings 5): `Cargo.lock` is untracked, so a guest resolves fresh.
+Findings 5): `Cargo.lock` is untracked, so a guest resolves fresh. The hosts'
+build scripts build their guests only for a test build (the `test-support`
+feature), so a plain build of `app-host` or `document-host` leaves none.
 
 ## Run
 
@@ -73,9 +80,9 @@ cd web
 node run-node.mjs --quiet    # step 2 and 3 in Node: projection transcript, its control, every case
 node run-node.mjs            # the same as one JSON object; exit 0 when everything passes
 
-# Chromium: serve host/testing/ (so P1's files are reachable for the timing page).
-cd ../.. && python3 -m http.server 8777 --bind 127.0.0.1
-# open http://127.0.0.1:8777/guest-runtime-p7/web/index.html   (window.__result.passed)
+# Chromium: serve this directory.
+cd .. && python3 -m http.server 8777 --bind 127.0.0.1
+# open http://127.0.0.1:8777/web/index.html   (window.__result.passed)
 ```
 
 `index.html` and `run-node.mjs` pass when the transcript equals the native
@@ -88,33 +95,18 @@ must fail) holds.
 
 ## Timing (step 4)
 
-D1's route is P1's, so build P1's products first (its README has the full
-commands; the short form, from `host/testing/guest-runtime-p1`):
-
-```sh
-cd tool && cargo build --target-dir C:/t/p7-target/p1tool
-T1=C:/t/p7-target/p1tool/debug/guest-runtime-tool.exe
-$T1 reference ../web/reference.json
-$T1 convert $GP ../web/projection projection
-$T1 convert $DG ../web/document document
-$T1 convert $DB ../web/bomb bomb
-cd ../web-host && cargo build --target wasm32-unknown-unknown --release --target-dir C:/t/p7-target/p1web
-wasm-bindgen --target web --no-typescript --out-dir ../web/host \
-  C:/t/p7-target/p1web/wasm32-unknown-unknown/release/guest_runtime_web_host.wasm
-```
-
-then
-
 ```sh
 cd host/testing/guest-runtime-p7/web
-node timing-node.mjs                 # JSON; D1 and Pulley in one process
-# or http://127.0.0.1:8777/guest-runtime-p7/web/timing.html (window.__result)
+node timing-node.mjs                 # JSON; Pulley in the wasm-built host
+# or http://127.0.0.1:8777/web/timing.html (window.__result)
 # Native readings of the same cases (compiler and pulley64):
 $T time $GP $DG $DB
 ```
 
 Each reading is a median over the rounds the output names, and each timed run
-is checked.
+is checked. The page once read D1's route beside Pulley in one process, using
+`guest-runtime-p1`'s files. That probe is retired, so the page reads Pulley
+alone; the paired readings are in the plan's receipts under 2026-11-23.
 
 ## What the page supplies, and what it does not
 

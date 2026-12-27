@@ -148,6 +148,9 @@ has no caller.
   ceremonies; a wrong code fails (a negative control).
 - Needs: D4 for the SSH half
 - Rulings: 8
+- 2026-12-24: the data half is designed in `repos/dramatis/design_docs/2026-12-24_machine_joining_plan.md`: joining lives in
+  Dramatis's identity pane, by a nearby list or a ticket, and its one device list replaces `sync.paired_devices`. T-PC is the first
+  machine. Nothing is built.
 - From: `archive_docs/2026-10-28/2026-10-02_device_pairing_by_key_plan.md:444-449,1133-1139`
 
 ### D6. The other network

@@ -1,26 +1,14 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Settings to an app participant (capability door K1, D22): an
-//! `app-settings` component attached through `AppScript` runs the shared
-//! call script on its imports, served by the same `SettingsServer` a native
-//! channel uses, and its transcript is the native one. Each participant's
-//! calls go to its own gate. Values cross Wasmtime unchanged.
-
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use app_host::{ActionSink, AppScript, Refusal, Settings};
-use settings_wit::bindings::{Client, Handler};
+use settings_wit::bindings::{self, Client, Cross, Handler};
 use settings_wit::testkit::{
     self, CALLS, FixtureGate, FixtureOwner, assert_outcomes, from_log, run,
 };
 use settings_wit::{Access, MAX_FRAME, SettingsGate, SettingsServer, serve};
 use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
-use wasmtime::{Engine, Store, StoreLimits};
+use wasmtime::{Engine, Store};
 use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 use workbench::SettingsRef;
 
@@ -38,7 +26,6 @@ fn guest_component() -> PathBuf {
     path
 }
 
-/// A gate the test can read after the participant has used it.
 #[derive(Clone, Default)]
 struct Shared(Arc<Mutex<FixtureGate>>);
 
@@ -48,7 +35,6 @@ impl SettingsGate for Shared {
     }
 }
 
-/// A participant whose grant covers no settings at all.
 struct NoGrant;
 
 impl SettingsGate for NoGrant {
@@ -57,7 +43,6 @@ impl SettingsGate for NoGrant {
     }
 }
 
-/// Counts emissions; the settings guest emits none.
 #[derive(Default)]
 struct Emits(usize);
 
@@ -76,8 +61,7 @@ fn participant(engine: &Engine, settings: Settings) -> AppScript<Emits> {
         Emits::default(),
         Vec::new(),
         settings,
-        StoreLimits::default(),
-        None,
+        app_host::Budget { log_chars: 64 * 1024, ..app_host::Budget::interactive() },
     )
     .expect("app-settings participant attaches")
 }
@@ -103,13 +87,12 @@ fn the_participant_matches_the_native_transcript() {
     assert_outcomes(&reference);
 
     let gate = Shared::default();
-    let engine = Engine::new(&app_host::engine_config()).unwrap();
+    let engine = app_host::guarded_engine().unwrap();
     let mut script = participant(
         &engine,
         Box::new(SettingsServer::new(FixtureOwner::default(), gate.clone())),
     );
     assert_eq!(transcript(&mut script), reference);
-    // The same questions reached the participant's gate.
     let asked = gate.0.lock().unwrap().asked.clone();
     assert_eq!(asked.len(), CALLS);
     assert_eq!(asked, native.gate.asked);
@@ -117,7 +100,7 @@ fn the_participant_matches_the_native_transcript() {
 
 #[test]
 fn each_participant_answers_to_its_own_gate() {
-    let engine = Engine::new(&app_host::engine_config()).unwrap();
+    let engine = app_host::guarded_engine().unwrap();
     let granted = Shared::default();
     let mut a = participant(
         &engine,
@@ -131,7 +114,6 @@ fn each_participant_answers_to_its_own_gate() {
         Box::new(SettingsServer::new(FixtureOwner::default(), NoGrant)),
     );
     assert_outcomes(&transcript(&mut a));
-    // The script stops at its first snapshot when it is refused.
     let refused = transcript(&mut b);
     assert_eq!(refused.len(), 1, "{refused:#?}");
     assert!(
@@ -152,7 +134,7 @@ mod echo {
 
 use echo::mere::script::{actions, caps, log, settings as ws};
 
-settings_wit::bridge!(crate::echo::mere::script::settings);
+settings_wit::cross_settings!(echo::mere::script::settings);
 
 struct Host {
     wasi: WasiCtx,
@@ -187,13 +169,11 @@ impl actions::Host for Host {
 impl ws::Host for Host {
     fn snapshot(&mut self, reference: String) -> Result<ws::SettingsSnapshot, ws::Failure> {
         let mut s = SettingsServer::new(FixtureOwner::default(), FixtureGate::default());
-        Handler::snapshot(&mut s, reference)
-            .map(bridge::theirs::snapshot)
-            .map_err(bridge::theirs::failure)
+        Handler::snapshot(&mut s, reference).cross()
     }
     fn write(&mut self, request: ws::WriteRequest) -> ws::WriteOutcome {
         let mut s = SettingsServer::new(FixtureOwner::default(), FixtureGate::default());
-        bridge::theirs::outcome(Handler::write(&mut s, bridge::wire::request(request)))
+        Handler::write(&mut s, request.cross()).cross()
     }
 }
 
@@ -213,27 +193,30 @@ fn values_cross_wasmtime_unchanged() {
     );
     let guest = echo::SettingsParticipant::instantiate(&mut store, &component, &linker).unwrap();
 
-    let snapshot = bridge::theirs::snapshot(testkit::edge_snapshot());
+    let snapshot = testkit::edge_snapshot().cross();
     let back = guest.call_echo_snapshot(&mut store, &snapshot).unwrap();
+    let back: bindings::SettingsSnapshot = back.cross();
     assert_eq!(
-        format!("{:?}", bridge::wire::snapshot(back)),
+        format!("{back:?}"),
         format!("{:?}", testkit::edge_snapshot())
     );
 
     for outcome in testkit::edge_outcomes() {
         let back = guest
-            .call_echo_outcome(&mut store, &bridge::theirs::outcome(outcome.clone()))
+            .call_echo_outcome(&mut store, &outcome.clone().cross())
             .unwrap();
+        let back: bindings::WriteOutcome = back.cross();
         assert_eq!(
-            format!("{:?}", bridge::wire::outcome(back)),
+            format!("{back:?}"),
             format!("{outcome:?}")
         );
     }
 
     for failure in testkit::edge_failures() {
         let back = guest
-            .call_echo_failure(&mut store, &bridge::theirs::failure(failure.clone()))
+            .call_echo_failure(&mut store, &failure.clone().cross())
             .unwrap();
-        assert_eq!(bridge::wire::failure(back), failure);
+        let back: bindings::Failure = back.cross();
+        assert_eq!(back, failure);
     }
 }

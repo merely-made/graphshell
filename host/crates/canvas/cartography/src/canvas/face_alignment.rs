@@ -1,28 +1,11 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Whether each node's face sits on its body, read back from the host (the
-//! canvas, or any [`FaceGeometry`]): the
-//! body where Livery drew it (by hit test), the face where the face layer
-//! paints it. Hosts' `measure-faces` receipts use it (physics catalog
-//! plan, the face offset ruled 2026-10-04).
-
 use super::camera_host::FaceGeometry;
 
-/// One measurement over the nodes whose face lies wholly in the viewport.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct FaceAlignment {
     pub zoom: f32,
-    /// Nodes measured: face in view and body found.
     pub nodes: usize,
-    /// Faces in view whose body was not found near its anchor.
     pub missing: usize,
-    /// The largest distance from a face's centre to its body's, px.
     pub offset_max: f32,
-    /// Face side over body side, the smallest and largest on either axis.
     pub ratio_min: f32,
     pub ratio_max: f32,
 }
@@ -60,7 +43,6 @@ impl FaceAlignment {
         out
     }
 
-    /// The receipt line for `measure-faces <label>`.
     pub fn line(&self, label: &str) -> String {
         format!(
             "faces {label}: zoom {:.3} nodes {} missing {} offset-max {:.4} px face/body {:.4}..{:.4}",
@@ -68,8 +50,6 @@ impl FaceAlignment {
         )
     }
 
-    /// The snapshot fields a receipt asserts on. With nothing measured the
-    /// bounds read `none`, so no numeric assert passes on an empty frame.
     pub fn fields(&self) -> [(&'static str, String); 5] {
         let value = |v: f32| {
             if self.nodes == 0 {
@@ -100,8 +80,6 @@ mod tests {
         let mut canvas = Canvas::with_sample_graph();
         canvas.resize(800, 600);
         canvas.set_physics_paused(true);
-        // The twelve nodes on a 200 px grid about the viewport's centre, apart
-        // enough that no caption covers a neighbour's body.
         let grid: Vec<_> = canvas
             .graph()
             .nodes()

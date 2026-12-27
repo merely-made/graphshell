@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Validate explicit resource columns and navigation indices before
-//! materializing a graph.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use uuid::Uuid;
@@ -81,9 +72,7 @@ pub enum ResourceSnapshotError {
         first_index: usize,
         index: usize,
     },
-    /// Installing facets would leave the graph failing checked open.
     InvalidFacets(ContentError),
-    /// A snapshot in an old form, refused by name (long-runs D77, D88).
     OldForm(&'static str),
 }
 
@@ -194,8 +183,6 @@ fn parse_id(
     })
 }
 
-/// The old form `snapshot` is in, if any: schema 0, metadata in the pre-facet
-/// columns, inline image bytes, or an address only in `url`.
 fn old_form(snapshot: &GraphSnapshot) -> Option<&'static str> {
     use crate::old_form::*;
     if snapshot.assertion_schema == 0 {
@@ -213,7 +200,6 @@ fn old_form(snapshot: &GraphSnapshot) -> Option<&'static str> {
     }
 }
 
-/// Everything a checked load verifies before any column is materialized.
 fn validate_snapshot(snapshot: &GraphSnapshot) -> Result<(), ResourceSnapshotError> {
     if let Some(form) = old_form(snapshot) {
         return Err(ResourceSnapshotError::OldForm(form));
@@ -226,9 +212,6 @@ fn validate_snapshot(snapshot: &GraphSnapshot) -> Result<(), ResourceSnapshotErr
     validate_resource_columns(snapshot, &surfaces)
 }
 
-/// The Surface ids of `snapshot.nodes`. A node whose id is unparseable or
-/// repeats an earlier node's is refused, as a malformed facet is, so the
-/// materializer never silently drops or merges one.
 fn validate_surface_ids(snapshot: &GraphSnapshot) -> Result<BTreeSet<Uuid>, ResourceSnapshotError> {
     let mut first_indices = BTreeMap::new();
     for (index, node) in snapshot.nodes.iter().enumerate() {
@@ -258,7 +241,6 @@ fn validate_resource_columns(
             schema: snapshot.assertion_schema,
         });
     }
-    // Each row: whether it holds records, and whether it holds a legacy sidecar.
     let surface = snapshot
         .edges
         .iter()
@@ -287,7 +269,7 @@ fn validate_resource_columns(
     let mut resources: BTreeMap<Uuid, (usize, &str, BTreeMap<&str, serde_json::Value>)> =
         BTreeMap::new();
     for (index, record) in snapshot.resources.iter().enumerate() {
-        let id = portolan::resource_id_from_canonical_iri(&record.canonical_iri);
+        let id = periplus::resource_id_from_canonical_iri(&record.canonical_iri);
         crate::graph::predicate_declarations::predicate_declarations_from_record(record).map_err(
             |error| ResourceSnapshotError::InvalidFacet {
                 resource_id: id,
@@ -418,7 +400,7 @@ fn validate_resource_columns(
     }
     let mut literal_owners = BTreeMap::new();
     for record in &snapshot.resources {
-        let resource = portolan::resource_id_from_canonical_iri(&record.canonical_iri);
+        let resource = periplus::resource_id_from_canonical_iri(&record.canonical_iri);
         for facet in &record.facets {
             if facet.facet != crate::graph::resource_content::RESOURCE_PROPERTIES {
                 continue;
@@ -482,16 +464,11 @@ fn validate_resource_columns(
 }
 
 impl Graph {
-    /// Check all explicit resource columns and navigation indices before loading
-    /// either graph stratum. A snapshot in an old form is refused by name.
     pub fn try_from_snapshot(snapshot: &GraphSnapshot) -> Result<Self, ResourceSnapshotError> {
         validate_snapshot(snapshot)?;
         Ok(Self::from_snapshot_unchecked(snapshot))
     }
 
-    /// Load caller-qualified recorded truth without deriving relations from current URLs.
-    /// Explicit resource columns and navigation receive the same validation as
-    /// unqualified loads.
     pub fn try_from_recorded_snapshot(
         snapshot: &GraphSnapshot,
     ) -> Result<Self, ResourceSnapshotError> {

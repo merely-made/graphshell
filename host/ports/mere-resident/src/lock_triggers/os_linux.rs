@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Linux's lock signals, from systemd-logind and GNOME: the graphical
-//! session's `Lock` (`loginctl lock-session`), `PrepareForSleep` under a
-//! delay inhibitor released only after the lock (ruling 75), and idle from
-//! Mutter's `IdleMonitor`, else logind's `IdleSinceHint`, else unknown
-//! (ruling 73).
-
 use std::os::unix::fs::MetadataExt;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -26,7 +14,6 @@ const MANAGER: &str = "org.freedesktop.login1.Manager";
 const USER: &str = "org.freedesktop.login1.User";
 const SESSION: &str = "org.freedesktop.login1.Session";
 
-/// The listener task; aborted when the triggers stop.
 pub struct Sources(Option<tokio::task::JoinHandle<()>>);
 
 impl Drop for Sources {
@@ -37,8 +24,6 @@ impl Drop for Sources {
     }
 }
 
-/// Listen for the session's lock and the machine's sleep. A failure is
-/// logged and that trigger stays off; idle still runs.
 pub fn start(host: Arc<TriggerHost>) -> Sources {
     Sources(Some(tokio::spawn(async move {
         if let Err(error) = listen(host).await {
@@ -51,7 +36,6 @@ fn uid() -> Option<u32> {
     std::fs::metadata("/proc/self").ok().map(|meta| meta.uid())
 }
 
-/// This user's graphical session, as logind names it.
 async fn display_session(system: &Connection) -> zbus::Result<OwnedObjectPath> {
     let manager = Proxy::new(system, LOGIND, MANAGER_PATH, MANAGER).await?;
     let uid = uid().ok_or_else(|| zbus::Error::Failure("no uid".into()))?;
@@ -98,7 +82,6 @@ async fn listen(host: Arc<TriggerHost>) -> zbus::Result<()> {
                 let start: bool = message.body().deserialize().unwrap_or(false);
                 if start {
                     host.signal(LockSignal::Suspending);
-                    // Locked: let the machine sleep.
                     drop(delay.take());
                 } else if delay.is_none() {
                     delay = inhibit(&manager).await;
@@ -117,8 +100,6 @@ async fn listen(host: Arc<TriggerHost>) -> zbus::Result<()> {
     }
 }
 
-/// The time since the last input: Mutter's monitor where GNOME runs, else
-/// logind's hint where the desktop sets it, else unknown.
 pub async fn idle() -> Option<Duration> {
     if let Some(idle) = mutter_idle().await {
         return Some(idle);
@@ -140,8 +121,6 @@ async fn mutter_idle() -> Option<Duration> {
     Some(Duration::from_millis(ms))
 }
 
-/// `IdleSinceHint` is 0 until a desktop first sets the hint: then nothing is
-/// known, and unknown counts as idle (ruling 74).
 async fn logind_idle() -> Option<Duration> {
     let system = Connection::system().await.ok()?;
     let path = display_session(&system).await.ok()?;

@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Graphshell's workspace pack (declared-lens D13, D20, D22): the surface
-//! terms the core pack leaves out, traversal and arrangement. Authored in
-//! `packs/workspace.toml`, compiled by build.rs, embedded as canonical bytes
-//! and loaded once through Mere's loader as a local, unsigned lens over the
-//! core. Every surface payload classifies by [`vocabulary`].
-
 use std::sync::LazyLock;
 
 use eidetic::pack::{Origin, Selection};
@@ -19,13 +7,10 @@ use mere::profile::intern::{TermId, TermTable};
 use mere::profile::load::{Limits, Profile, load_local_lens};
 use mere::profile::resolve::{Offered, PackRef, PackSource};
 
-/// The workspace pack's canonical CBOR.
 pub static WORKSPACE_PACK: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/workspace_pack.cbor"));
 
-/// The core pack interns first, so workspace ids start after its terms.
 const CORE: u32 = mere::profile::core::ids::TERMS.len() as u32;
 
-/// The workspace terms' dense ids, generated from the workspace pack.
 pub mod ids {
     use super::CORE;
     use mere::profile::intern::TermId;
@@ -60,47 +45,34 @@ static PROFILE: LazyLock<Profile> = LazyLock::new(|| {
     load_local_lens(&lens, &Bundled, &Limits::default()).expect("the bundled workspace pack loads")
 });
 
-/// The core profile with the workspace pack layered on it, loaded once.
 pub fn profile() -> &'static Profile {
     &PROFILE
 }
 
-/// The core and workspace terms.
 pub fn terms() -> &'static TermTable {
     &PROFILE.terms
 }
 
-/// The vocabulary every surface payload classifies by.
 pub fn vocabulary() -> Vocabulary {
     Vocabulary::new(terms())
 }
 
-/// A core or workspace term's IRI.
-///
-/// # Panics
-///
-/// When `id` is neither.
 pub fn iri(id: TermId) -> &'static str {
     terms().iri(id).expect("a core or workspace term id")
 }
 
-/// The id of `predicate` in the core and workspace table.
 pub fn id(predicate: &str) -> Option<TermId> {
     terms().id(predicate)
 }
 
-/// The family a relation of `predicate` counts in on the surface.
 pub fn family_of(predicate: &str) -> TermId {
     vocabulary().relation_family(predicate)
 }
 
-/// Every relation of the core or workspace family `family`.
 pub fn family_selector(family: TermId) -> RelationSelector {
     RelationSelector::Family(iri(family).to_owned())
 }
 
-/// The stratum the core and workspace table places `predicate` in, when it
-/// is a predicate there.
 pub fn predicate_stratum(predicate: &str) -> Option<GraphStratum> {
     terms()
         .entry(predicate)
@@ -108,19 +80,16 @@ pub fn predicate_stratum(predicate: &str) -> Option<GraphStratum> {
         .map(|entry| entry.row.stratum)
 }
 
-/// A family's name as views record it: its IRI's local name (`containment`).
 pub fn family_name(family: TermId) -> &'static str {
     let iri = iri(family);
     iri.rsplit_once('#').map_or(iri, |(_, local)| local)
 }
 
-/// The core or workspace family a recorded name, in any case, names.
 pub fn family_named(name: &str) -> Option<TermId> {
     let id = id(&mere::model::relation::legacy::family_iri(name))?;
     (terms().get(id)?.kind == eidetic::pack::TermKind::Family).then_some(id)
 }
 
-/// A family's display name, its pack label (`Containment`, D29).
 pub fn family_label(family: TermId) -> Option<&'static str> {
     terms()
         .get(family)
@@ -128,10 +97,6 @@ pub fn family_label(family: TermId) -> Option<&'static str> {
         .map(|entry| entry.display_label("en"))
 }
 
-/// A relation's text read from subject to object, or with `incoming` from
-/// object to subject (declared-lens D29, D33): its predicate row's label or
-/// inverse label, the label where a row declares no inverse. An undeclared
-/// predicate, `None`, takes the core pack's label defaults (D39).
 pub fn relation_label(id: Option<TermId>, incoming: bool) -> &'static str {
     match id.and_then(|id| terms().get(id)) {
         Some(entry) => {
@@ -154,9 +119,6 @@ pub fn relation_label(id: Option<TermId>, incoming: bool) -> &'static str {
     }
 }
 
-/// A relation's short label, the noun a list, a picker or a qualifier shows
-/// (D33, D43): its predicate row's, else its label; an undeclared predicate,
-/// `None`, takes the core pack's default (D39).
 pub fn relation_short_label(id: Option<TermId>) -> &'static str {
     match id.and_then(|id| terms().get(id)) {
         Some(entry) => entry.display_short_label("en"),
@@ -168,17 +130,14 @@ pub fn relation_short_label(id: Option<TermId>) -> &'static str {
     }
 }
 
-/// Whether `predicate` is a workspace term rather than a core one.
 pub fn is_workspace_term(predicate: &str) -> bool {
     id(predicate).is_some_and(|id| id.0 >= CORE)
 }
 
-/// Term lists the tests build fixtures from.
 #[cfg(test)]
 pub(crate) mod test_terms {
     use super::*;
 
-    /// Every predicate of `family` in the core and workspace table, in id order.
     pub(crate) fn predicates(family: TermId) -> Vec<&'static str> {
         terms()
             .iter()
@@ -189,7 +148,6 @@ pub(crate) mod test_terms {
             .collect()
     }
 
-    /// A predicate's local name, for readable fixture ids.
     pub(crate) fn local(iri: &str) -> &str {
         iri.rsplit_once('#').map_or(iri, |(_, local)| local)
     }
@@ -200,7 +158,6 @@ mod tests {
     use super::*;
     use mere::profile::intern::Durability;
 
-    /// Each generated constant names the loaded table's id for its IRI.
     #[test]
     fn generated_ids_are_the_loaded_ids() {
         for (iri, id) in ids::TERMS {

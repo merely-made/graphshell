@@ -1,13 +1,3 @@
-# Graphshell's workspace pack (declared-lens D13, D20, D22): the surface
-# terms the core pack leaves out. Traversal is event-shaped: its predicate row
-# carries the text and its events are stored as traversal records, each naming
-# its trigger by class IRI (D34). Arrangement's three predicates live on the
-# surface, and tile groups and split pairs last only while the session does.
-# Labels are the text users see (D29, D33): the label is navigation's phrase,
-# the inverse its reverse, and the short label the roster's and picker's
-# noun, as Mere's workspace stand-in has them. build.rs compiles the pack and
-# emits the id constants; P7 grows it.
-
 id = "pack:workspace"
 version = "0.1.0"
 kind = ["vocabulary", "lens"]
@@ -28,23 +18,18 @@ trigger = "https://mere.computer/ns/trigger#"
 [lens]
 
 [[vocabulary.terms]]
-# D33, Graphshell f61ae5c9 incipit/src: label and short roster.rs:701 edge_family_label; no table reads a family in reverse.
 iri = "family:traversal"
 kind = "family"
 labels = { en = "Traversal" }
 short-labels = { en = "Traversal" }
 
 [[vocabulary.terms]]
-# D33, Graphshell f61ae5c9 incipit/src: label and short roster.rs:703 edge_family_label; no table reads a family in reverse.
 iri = "family:arrangement"
 kind = "family"
 labels = { en = "Arrangement" }
 short-labels = { en = "Arrangement" }
 
 [[vocabulary.terms]]
-# D34: the traversal family's predicate, minted as the other workspace
-# predicates are (D44 (3)). D33, Graphshell f61ae5c9 incipit/src: label and
-# inverse navigation.rs:134; short roster.rs:815, specific (D43).
 iri = "rel:traversal"
 kind = "predicate"
 family = "family:traversal"
@@ -54,7 +39,6 @@ inverse-labels = { en = "Reached from" }
 short-labels = { en = "Traversal" }
 
 [[vocabulary.terms]]
-# D33, Graphshell f61ae5c9 incipit/src: label and inverse navigation.rs:155 (one phrase for the family); short label the predicate's own name (D43), Graphshell's navigation qualifier capitalized, over the roster's 'Arrangement' (roster.rs:841).
 iri = "rel:arrangement.frame-member"
 kind = "predicate"
 family = "family:arrangement"
@@ -64,7 +48,6 @@ inverse-labels = { en = "Arranged with" }
 short-labels = { en = "Frame member" }
 
 [[vocabulary.terms]]
-# D33, Graphshell f61ae5c9 incipit/src: label and inverse navigation.rs:155 (one phrase for the family); short label the predicate's own name (D43), Graphshell's navigation qualifier capitalized, over the roster's 'Arrangement' (roster.rs:841).
 iri = "rel:arrangement.tile-group"
 kind = "predicate"
 family = "family:arrangement"
@@ -74,7 +57,6 @@ inverse-labels = { en = "Arranged with" }
 short-labels = { en = "Tile group" }
 
 [[vocabulary.terms]]
-# D33, Graphshell f61ae5c9 incipit/src: label and inverse navigation.rs:155 (one phrase for the family); short label the predicate's own name (D43), Graphshell's navigation qualifier capitalized, over the roster's 'Arrangement' (roster.rs:841).
 iri = "rel:arrangement.split-pair"
 kind = "predicate"
 family = "family:arrangement"
@@ -82,8 +64,6 @@ axes = { "axis:stratum" = "stratum:surface", "axis:durability" = "durability:ses
 labels = { en = "Arranged with" }
 inverse-labels = { en = "Arranged with" }
 short-labels = { en = "Split pair" }
-
-# What set off a traversal, one class per NavigationTrigger value (D34).
 
 [[vocabulary.terms]]
 iri = "trigger:unknown"

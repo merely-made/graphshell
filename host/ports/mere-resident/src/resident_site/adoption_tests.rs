@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Host controls for the Errand Gemini listener's fixed policy and lifetime.
-
 use super::*;
 use gemini_protocol::server::{Reply, Request};
 use rustls::pki_types::{CertificateDer, ServerName};
@@ -36,8 +28,6 @@ fn tls_client(
 ) -> rustls::StreamOwned<rustls::ClientConnection, TcpStream> {
     let socket = TcpStream::connect_timeout(&address, Duration::from_secs(2)).unwrap();
     let mut tls = tls_client_on_socket(socket, identity, timeout);
-    // Flush performs and completes the TLS handshake without sending a Gemini
-    // request, so callers can hold an admitted TLS connection deterministically.
     tls.flush().unwrap();
     assert!(!tls.conn.is_handshaking());
     tls
@@ -117,8 +107,6 @@ fn overload_is_dropped_after_accept_while_the_tls_task_holds_capacity() {
     write!(admitted, "gemini://localhost:{}/", server.address.port()).unwrap();
     admitted.flush().unwrap();
 
-    // The first completed TLS handshake plus incomplete URL proves its task
-    // occupies the only permit. A second accepted TCP peer is closed at once.
     let mut overflow = TcpStream::connect_timeout(&server.address, Duration::from_secs(2)).unwrap();
     overflow
         .set_read_timeout(Some(Duration::from_secs(2)))
@@ -163,8 +151,6 @@ fn accepted_request_deadline_covers_tls_wait_and_handler_execution() {
     server.activate();
 
     let socket = TcpStream::connect_timeout(&server.address, Duration::from_secs(2)).unwrap();
-    // A second peer is shed only after the first owns the sole permit. This
-    // observes admission before charging time to the held TLS handshake.
     let mut overflow = TcpStream::connect_timeout(&server.address, Duration::from_secs(2)).unwrap();
     overflow
         .set_read_timeout(Some(Duration::from_secs(1)))
@@ -180,8 +166,6 @@ fn accepted_request_deadline_covers_tls_wait_and_handler_execution() {
     }
     let began = Instant::now();
     let mut tls = tls_client_on_socket(socket, &identity, Duration::from_secs(4));
-    // Leave TLS acceptance pending for half the absolute allowance. A fresh
-    // timeout after the handshake or handler would run too long.
     std::thread::sleep(Duration::from_millis(1_500));
     tls.flush().unwrap();
     assert!(!tls.conn.is_handshaking());

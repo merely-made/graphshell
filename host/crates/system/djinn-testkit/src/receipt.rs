@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The `mere.djinn.receipt/v1` record (harness plan ruling 6), its verifier,
-//! and the Markdown summary a lane may commit.
-//!
-//! A record lives at `<receipts root>/<plan>/<run>/receipt.json`, beside the
-//! evidence it hashes; the run directory holds test vaults, so it stays out
-//! of the tree.
-
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -35,7 +22,6 @@ pub struct Receipt {
     pub dirty: Option<bool>,
     pub binary: BinaryRecord,
     pub machine: MachineRecord,
-    /// Local today; the remote runner and attended steps (H5) fill these.
     pub host: HostRecord,
     pub quiet: QuietRecord,
     pub lock_wait_ms: u64,
@@ -66,7 +52,6 @@ pub struct MachineRecord {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HostRecord {
-    /// `local`, or the remote runner's name.
     pub kind: String,
     pub remote: Option<String>,
 }
@@ -91,7 +76,6 @@ pub struct WallsRecord {
     pub differences: Vec<String>,
 }
 
-/// One timestamped step: `t_ms` from the run's start, `at_ms` wall clock.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Step {
     pub t_ms: u64,
@@ -100,15 +84,11 @@ pub struct Step {
     pub detail: Value,
 }
 
-/// How an assertion's numbers are meant (ruling 3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Bound {
-    /// Against the run's own events: holds under load.
     Relative,
-    /// A wide wall-clock bound, recorded and flagged rather than trusted.
     Absolute,
-    /// A state, not a time.
     State,
 }
 
@@ -122,7 +102,6 @@ pub struct Assertion {
     pub passed: bool,
 }
 
-/// A control: something that must fail, and whether it did.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ControlRecord {
     pub name: String,
@@ -131,7 +110,6 @@ pub struct ControlRecord {
     pub failed_as_expected: bool,
 }
 
-/// Reserved for H5: a step a person performs while the harness waits.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AttendedStep {
     pub label: String,
@@ -139,7 +117,6 @@ pub struct AttendedStep {
     pub done_ms: Option<u64>,
 }
 
-/// One evidence file, relative to the run directory.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Evidence {
     pub path: String,
@@ -174,7 +151,6 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Hash one evidence file for the record.
 pub fn evidence(run_dir: &Path, path: &Path) -> std::io::Result<Evidence> {
     let (sha256, bytes) = sha256_file(path)?;
     let relative = path.strip_prefix(run_dir).unwrap_or(path);
@@ -185,7 +161,6 @@ pub fn evidence(run_dir: &Path, path: &Path) -> std::io::Result<Evidence> {
     })
 }
 
-/// What the verifier found.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Verification {
     pub receipt: PathBuf,
@@ -199,7 +174,6 @@ impl Verification {
     }
 }
 
-/// Recompute every evidence hash in `run_dir/receipt.json`.
 pub fn verify(run_dir: &Path) -> std::io::Result<Verification> {
     let path = run_dir.join(RECEIPT_FILE);
     let receipt: Receipt = serde_json::from_slice(&std::fs::read(&path)?)?;
@@ -225,8 +199,6 @@ pub fn verify(run_dir: &Path) -> std::io::Result<Verification> {
     })
 }
 
-/// The committed summary: outcome, identity, load, walls, assertions,
-/// controls and evidence hashes, one Markdown page.
 pub fn summary_markdown(receipt: &Receipt) -> String {
     let mut out = String::new();
     let verdict = if receipt.outcome.passed {

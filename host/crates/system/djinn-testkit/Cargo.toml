@@ -6,11 +6,9 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Test harness for djinn residents: isolated spawns, walls around the installed resident, and verified receipts."
-# A dev-dependency only, by path; never published (harness plan ruling 5).
 publish = false
 
 [dependencies]
-# The platform data dir, to find the real shared root the walls watch.
 dirs = ">=7.0.0"
 serde = { version = "1", features = ["derive"] }
 serde_json.workspace = true

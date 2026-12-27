@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 #![cfg(feature = "projection-offer")]
 use graphshell_door::projection_offer::{
     ProviderAnswer, ProviderCall, Work, WorkOperation, WorkOutcome, WorkResult,
@@ -141,8 +135,6 @@ fn request_and_response_payloads_preserve_chirograph_shapes() {
     assert_eq!(serde_json::from_str::<WorkOutcome>(json).unwrap(), response);
 }
 
-/// The provider route is on the CBOR app door (D225): a keyframe a provider
-/// returns stays its envelope inside the two tagged layers around it.
 #[test]
 fn a_completed_snapshot_crosses_the_cbor_door_as_its_envelope() {
     use chirograph::{

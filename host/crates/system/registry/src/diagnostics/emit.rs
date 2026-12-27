@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Portable diagnostic producers and a bounded, nonblocking staging queue.
-//!
-//! Hosts explicitly install a configurable bounded sender. Existing producers
-//! keep `emit_event`; callers needing admission results use `try_emit_event`.
-//! No sink, disabled collection, contention, disconnection and rejection have
-//! observable counters. Producers must redact and bound payload construction
-//! before emission; already allocated strings are not retroactively bounded.
-//! A receiver feeds product-owned collectors. It is not an independent-reader
-//! store: `apparatus-core` supplies independent cursors after product projection.
-
-use std::sync::OnceLock;
 use std::{marker::PhantomData, rc::Rc};
 
 mod queue;
@@ -33,9 +16,6 @@ pub struct StructuredPayloadField {
     pub value: String,
 }
 
-/// Portable subset of the diagnostic event taxonomy. Rich shell-side
-/// variants (CompositorFrame, IntentBatch) live in the shell-side
-/// runtime's own DiagnosticEvent enum and don't appear here.
 #[derive(Clone, Debug)]
 pub enum DiagnosticEvent {
     Span {
@@ -61,12 +41,6 @@ pub enum DiagnosticEvent {
         latency_us: u64,
         fields: Vec<StructuredPayloadField>,
     },
-    /// A structured log / trace event (a `tracing` event mirrored into diagnostics), as
-    /// opposed to channel messaging. `target` is the emitting component and `level` the
-    /// tracing level name (`"ERROR"`/`"WARN"`/`"INFO"`/`"DEBUG"`/`"TRACE"`); the host maps
-    /// `level` to its own severity and may group by `target`. `message` is the event's human
-    /// text, `fields` the structured remainder. Distinct from the `Message*` variants so a
-    /// log line is never framed as a message receipt.
     Event {
         target: &'static str,
         level: &'static str,
@@ -75,30 +49,13 @@ pub enum DiagnosticEvent {
     },
 }
 
-static GLOBAL_DIAGNOSTICS_TX: OnceLock<DiagnosticSender> = OnceLock::new();
 static UNINSTALLED_LOSS: queue::Counters = queue::Counters::new();
 
 thread_local! {
-    /// Scoped thread-local injection for isolated callers and tests. The
-    /// global sender is used only when the current thread has no override.
     static THREAD_LOCAL_DIAGNOSTICS_TX: std::cell::RefCell<Option<DiagnosticSender>> =
         const { std::cell::RefCell::new(None) };
 }
 
-/// Install once at host startup. A second installation returns an error,
-/// never pretending to replace the already installed sink. Tests use the
-/// explicitly scoped thread-local injection instead.
-pub fn install_global_sender(sender: DiagnosticSender) -> Result<(), SenderAlreadyInstalled> {
-    GLOBAL_DIAGNOSTICS_TX
-        .set(sender)
-        .map_err(|_| SenderAlreadyInstalled)
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SenderAlreadyInstalled;
-
-/// Thread-local scope, restored on drop. The guard cannot move to another
-/// thread. Spawned workers require explicit sender injection or the global sink.
 pub struct ThreadSenderGuard {
     previous: Option<DiagnosticSender>,
     _thread_bound: PhantomData<Rc<()>>,
@@ -122,8 +79,6 @@ pub fn uninstalled_loss() -> EmissionLoss {
     UNINSTALLED_LOSS.snapshot()
 }
 
-/// Compatibility producer entry point. Admission outcomes remain observable
-/// through the sender's loss counters even when the producer ignores them.
 pub fn emit_event(event: DiagnosticEvent) {
     let _ = try_emit_event(event);
 }
@@ -137,9 +92,7 @@ pub fn try_emit_correlated(event: DiagnosticEvent, key: DiagnosticCorrelation) -
 }
 
 fn route(event: DiagnosticEvent, key: Option<DiagnosticCorrelation>) -> EmitOutcome {
-    let sender = THREAD_LOCAL_DIAGNOSTICS_TX
-        .with(|slot| slot.borrow().clone())
-        .or_else(|| GLOBAL_DIAGNOSTICS_TX.get().cloned());
+    let sender = THREAD_LOCAL_DIAGNOSTICS_TX.with(|slot| slot.borrow().clone());
     match sender {
         Some(sender) => match key {
             Some(key) => sender.try_send_correlated(event, key),
@@ -155,9 +108,6 @@ fn route(event: DiagnosticEvent, key: Option<DiagnosticCorrelation>) -> EmitOutc
     }
 }
 
-/// Convenience: emit a span exit with measured duration. Mirrors
-/// the shell-side `emit_span_duration` helper that's the most
-/// common emit pattern in instrumentation code.
 pub fn emit_span_duration(name: &'static str, duration_us: u64) {
     emit_event(DiagnosticEvent::Span {
         name,
@@ -172,7 +122,6 @@ mod tests {
 
     #[test]
     fn emit_with_no_sender_is_silent() {
-        // No global sender installed — must not panic, must not block.
         emit_event(DiagnosticEvent::MessageSent {
             channel_id: "test.no_sender",
             byte_len: 42,
@@ -201,7 +150,6 @@ mod tests {
             _ => panic!("wrong variant"),
         }
 
-        // Cleanup.
         THREAD_LOCAL_DIAGNOSTICS_TX.with(|slot| {
             *slot.borrow_mut() = None;
         });

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 #![cfg(not(target_arch = "wasm32"))]
 
 #[path = "common/graph_file.rs"]
@@ -48,7 +42,6 @@ fn assertion_lifecycle_survives_a_fresh_process() {
     }
 }
 
-// Invoked only by the parent with a fresh process for each side of the on-disk boundary.
 #[test]
 #[ignore = "subprocess helper for assertion_lifecycle_survives_a_fresh_process"]
 fn lifecycle_reopen_child() {
@@ -65,7 +58,6 @@ fn lifecycle_reopen_child() {
 
 fn write_fixture(directory: &Path) {
     let mut graph = Graph::new();
-    // Separate hosts isolate lifecycle storage from legacy derived Domain repair.
     let from = add_node(
         &mut graph,
         Some(Uuid::from_u128(0x5201)),

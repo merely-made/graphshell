@@ -1,42 +1,16 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The graph grammar's attention and seed on the canvas (Merely Design
-//! System DECISIONS 2026-10-16; Scenograph editor plan SE91).
-//!
-//! `selected` stays the canvas's selection; the [`AttentionBook`] follows it,
-//! so a deselected node is retained until dismissed, a foreground pin holds a
-//! node forward while the selection moves, and the host marks suggestions.
-//! None of it moves a body or touches the explicit position pins.
-//!
-//! Reset eases every unheld node back to its seed: the saved seed if the
-//! person set one, else the active arrangement's position, else a point
-//! derived from the node's id. The canvas places the seeds at once; while
-//! paused it queues the return a host eases over
-//! [`scenograph::seed::RESET_EASE_MS`].
-
 use scenograph::attention::{Attention, AttentionBook};
 use scenograph::seed::{RESET_EASE_MS, SeedBook, SeedMove, identity_seed, reset_moves};
 
 use super::*;
 
-/// Recipe seeds without an arrangement fill a disc this many body radii
-/// across per square root of the node count.
 const SEED_DISC_RADII: f32 = 4.0;
 
-/// The canvas's attention and seed, kept in one field.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct GrammarState {
     attention: AttentionBook<NodeKey>,
     seeds: SeedBook<NodeKey>,
-    /// The host's suggestion settings (`suggestions.rs`); off by default.
     pub(crate) suggestions: scenograph::suggestion::SuggestionSettings,
-    /// The last offer, kept so a settings change re-admits from it.
     pub(crate) offered: Vec<(NodeKey, String)>,
-    /// Unvisited links offered by the pages they appear on (`link_suggestions.rs`).
     pub(crate) links: super::link_suggestions::LinkSuggestions,
 }
 
@@ -57,7 +31,6 @@ impl GrammarState {
         &mut self.seeds
     }
 
-    /// Keep only the nodes `live` still holds.
     pub(crate) fn retain(&mut self, mut live: impl FnMut(&NodeKey) -> bool) {
         self.attention.retain(&mut live);
         self.offered.retain(|(key, _)| live(key));
@@ -74,14 +47,10 @@ fn point(v: sceno::Vec2) -> PortablePoint {
 }
 
 impl Canvas {
-    /// Fold the live selection into the attention book: whatever left it is
-    /// retained. Called each frame and before every attention change.
     pub(crate) fn sync_attention(&mut self) {
         self.grammar.attention.select(self.selected.iter().copied());
     }
 
-    /// `member`'s attention, reading the live selection, or `None` when it is
-    /// not in the graph.
     pub fn member_attention(&self, member: uuid::Uuid) -> Option<Attention> {
         let key = self.graph.get_node_key_by_id(member)?;
         Some(
@@ -91,9 +60,6 @@ impl Canvas {
         )
     }
 
-    /// Hold `member` forward while the selection moves, or release it to
-    /// retained. Not a position pin: the body stays free. Returns `false` if
-    /// the member is not in the graph.
     pub fn set_member_foreground_pin(&mut self, member: uuid::Uuid, pinned: bool) -> bool {
         let Some(key) = self.graph.get_node_key_by_id(member) else {
             return false;
@@ -103,15 +69,11 @@ impl Canvas {
         true
     }
 
-    /// Whether `member` has a foreground pin, or `None` when it is not in the
-    /// graph.
     pub fn member_foreground_pinned(&self, member: uuid::Uuid) -> Option<bool> {
         let key = self.graph.get_node_key_by_id(member)?;
         Some(self.grammar.attention.foreground_pins().contains(&key))
     }
 
-    /// Pin every selected node forward, or release them all when every one
-    /// is pinned already. Returns `false` with nothing selected.
     pub fn toggle_selection_foreground_pin(&mut self) -> bool {
         if self.selected.is_empty() {
             return false;
@@ -125,8 +87,6 @@ impl Canvas {
         true
     }
 
-    /// Return a retained member to ambient. Refused for a forward member or
-    /// one not in the graph.
     pub fn dismiss_retained_member(&mut self, member: uuid::Uuid) -> bool {
         let Some(key) = self.graph.get_node_key_by_id(member) else {
             return false;
@@ -135,20 +95,15 @@ impl Canvas {
         self.grammar.attention.dismiss(&key)
     }
 
-    /// Dismiss every retained member, returning how many there were.
     pub fn dismiss_all_retained(&mut self) -> usize {
         self.sync_attention();
         self.grammar.attention.dismiss_all()
     }
 
-    /// Offer `members` as suggestions from no particular source, replacing the
-    /// last offer; the suggestion settings decide which show
-    /// ([`Self::offer_suggestions`]).
     pub fn set_suggested_members(&mut self, members: impl IntoIterator<Item = uuid::Uuid>) {
         self.offer_suggestions(members.into_iter().map(|member| (member, String::new())));
     }
 
-    /// Members with `attention`, in key order.
     pub fn members_with_attention(&self, attention: Attention) -> Vec<uuid::Uuid> {
         self.graph
             .nodes()
@@ -162,14 +117,12 @@ impl Canvas {
             .collect()
     }
 
-    /// Set seed: the current arrangement becomes the seed for this view.
     pub fn set_seed(&mut self) {
         self.grammar
             .seeds
             .set(self.view.positions().map(|(key, at)| (key, vec2(at))));
     }
 
-    /// Return to the recipe seed. Returns whether a saved seed was dropped.
     pub fn restore_recipe_seed(&mut self) -> bool {
         self.grammar.seeds.restore_recipe()
     }
@@ -178,8 +131,6 @@ impl Canvas {
         self.grammar.seeds.saved().is_some()
     }
 
-    /// `key`'s seed: saved, else the active arrangement's position, else a
-    /// point derived from its id around the origin.
     fn seed_of(&self, key: NodeKey, radius: f32) -> Option<sceno::Vec2> {
         self.grammar.seeds.seed_of(&key, || {
             self.arrangement_slot(key).map(vec2).or_else(|| {
@@ -189,11 +140,6 @@ impl Canvas {
         })
     }
 
-    /// Reset: every node not held (position pin, pinned role or drag) goes
-    /// back to its seed. While paused the canvas also queues the whole
-    /// placement as a return, which a host with transitions eases over
-    /// [`RESET_EASE_MS`] like a stop's ([`Canvas::take_stop_return`]).
-    /// Returns the moves.
     pub fn reset_to_seed(&mut self) -> Vec<SeedMove<uuid::Uuid>> {
         let count = self.graph.nodes().count() as f32;
         let radius = SEED_DISC_RADII * seiche::NODE_BODY_RADIUS * count.sqrt();

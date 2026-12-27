@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use euclid::default::Point2D;
 use uuid::Uuid;
 
@@ -199,9 +193,9 @@ pub(super) fn resource_snapshot_fixture() -> (GraphSnapshot, Uuid, Uuid, Uuid) {
         canonical_iri: "https://target.test/item?id=7".into(),
         facets: Vec::new(),
     };
-    let from = portolan::resource_id_from_canonical_iri(&first.canonical_iri);
-    let to = portolan::resource_id_from_canonical_iri(&second.canonical_iri);
-    assert_ne!(from, portolan::resource_id(&first.canonical_iri));
+    let from = periplus::resource_id_from_canonical_iri(&first.canonical_iri);
+    let to = periplus::resource_id_from_canonical_iri(&second.canonical_iri);
+    assert_ne!(from, periplus::resource_id(&first.canonical_iri));
     assert!(graph.set_resource_record(from, Some(first)));
     assert!(graph.set_resource_record(to, Some(second)));
     let payload = complete_payload().payload;
@@ -327,8 +321,6 @@ fn checked_rejection(snapshot: &GraphSnapshot) -> ResourceSnapshotError {
     error
 }
 
-/// Q013: the saved node address owns the current address on load; a stale
-/// navigation cursor must not undo a successful `SetNodeUrl`.
 #[test]
 fn recorded_load_keeps_a_set_node_url_over_the_navigation_cursor() {
     use crate::graph::apply::{GraphDelta, add_node, apply_graph_delta};
@@ -371,9 +363,6 @@ fn recorded_load_keeps_a_set_node_url_over_the_navigation_cursor() {
     );
 }
 
-/// Q015: every index in the navigation snapshot names a row of its own column,
-/// so each checked load refuses one that names none instead of panicking when
-/// Stemma hydrates it.
 #[test]
 fn checked_loads_refuse_a_navigation_index_that_names_no_row() {
     use crate::graph::apply::add_node;

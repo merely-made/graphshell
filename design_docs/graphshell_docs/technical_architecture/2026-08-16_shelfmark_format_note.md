@@ -25,6 +25,8 @@ Date: 2026-08-16
 Scope: v1 envelope fields, the delta rule, checkability, home, and the
 convergence map from `mer3ly.graphshell-scene-state/v1`
 
+**Moved 2026-12-22 (cycle-breaks D29):** the types are in `chirograph::shelfmark`; `incipit` re-exports them.
+
 ## The object, compressed
 
 A shelfmark names a projection so a peer can reconstitute it, instead of

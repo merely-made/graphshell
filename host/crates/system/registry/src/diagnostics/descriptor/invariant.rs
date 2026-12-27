@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::DiagnosticsInvariant;
 use crate::diagnostics::DiagnosticCorrelation;
 use std::time::Duration;
@@ -33,7 +27,6 @@ pub struct InvariantTrackingLoss {
     pub disabled: u64,
     pub oversized: u64,
     pub full: u64,
-    /// Retention age/config eviction is lost tracking, not an operation failure.
     pub expired: u64,
     pub evicted: u64,
     pub duplicate: u64,
@@ -52,7 +45,6 @@ pub struct InvariantStats {
 pub struct CorrelatedInvariantViolation {
     pub invariant_id: String,
     pub start_channel: String,
-    /// None means the explicitly uncorrelated legacy FIFO mode.
     pub correlation: Option<DiagnosticCorrelation>,
     pub deadline: Duration,
 }
@@ -72,8 +64,6 @@ struct Pending {
     deadline: Duration,
     bytes: usize,
 }
-/// The keyed monotonic and legacy epoch clocks are independent domains. Bounds
-/// apply to their combined pool. A terminal never crosses those domains.
 pub(super) struct InvariantTracker {
     pending: Vec<Pending>,
     bytes: usize,
@@ -109,7 +99,6 @@ impl InvariantTracker {
     }
     pub(super) fn set_limits(&mut self, limits: InvariantLimits) -> InvariantStats {
         self.limits = limits;
-        // Changing policy releases records immediately, without mixing clocks.
         let mut index = 0;
         while index < self.pending.len() {
             let record = &self.pending[index];
@@ -165,7 +154,6 @@ impl InvariantTracker {
         self.validate_time(keyed, now)?;
         let mut violations = Vec::new();
         let mut index = 0;
-        // Inspect every deadline. An earlier entry can have a later deadline.
         while index < self.pending.len() {
             let record = &self.pending[index];
             if record.key.is_some() != keyed {
@@ -200,7 +188,6 @@ impl InvariantTracker {
         key: Option<&DiagnosticCorrelation>,
         now: Duration,
     ) -> Result<InvariantReport, InvariantTimeError> {
-        // Deadline-before-terminal: a late completion cannot erase a timeout.
         let mut report = self.sweep(key.is_some(), now)?;
         for rule in rules.filter(|rule| rule.enabled) {
             if rule
@@ -223,9 +210,6 @@ impl InvariantTracker {
                 increment(&mut self.loss.disabled);
                 continue;
             }
-            // Check before cloning opaque ids: two u64-prefixed strings,
-            // two durations (u64 seconds/u32 nanos), one key option tag and
-            // the key's three u64-prefixed UTF-8 strings.
             let bytes = key
                 .map_or(Some(0), DiagnosticCorrelation::accounted_bytes)
                 .and_then(|bytes| bytes.checked_add(25 + 16))

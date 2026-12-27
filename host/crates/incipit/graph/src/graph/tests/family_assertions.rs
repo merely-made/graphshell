@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Exact-record controls for the former non-semantic edge families.
-
 use super::super::*;
 use crate::graph::{RelationKey, RelationTerm, SemanticStatement, StatementWriteError};
 use crate::persistence::GraphSnapshot;
@@ -38,7 +30,7 @@ fn reason_spec(
 
 fn saved_record(graph: &Graph, id: &str) -> SemanticStatement {
     graph
-        .find_assertion(id)
+        .find_semantic_statement(id)
         .expect("exact record remains in the graph")
         .1
         .clone()
@@ -112,15 +104,13 @@ fn collection_member_reasons_keep_exact_handles_and_stale_replay_cannot_revive()
     assert_eq!(graph.get_relation(owner).unwrap().assertions().len(), 2);
     assert_eq!(
         graph
-            .find_held_assertion(&first.statement_id)
+            .find_held_semantic_statement(&first.statement_id)
             .unwrap()
             .1
             .predicate,
         kind.iri().unwrap()
     );
 
-    // The L13 reason key excludes the note and method version. A new note for
-    // the same method IRI and evidence confirms the existing exact assertion.
     let mut note_only = reason_spec(
         &kind,
         actor,
@@ -154,8 +144,8 @@ fn collection_member_reasons_keep_exact_handles_and_stale_replay_cannot_revive()
         tombstone.withdrawn.as_ref().unwrap().by.as_deref(),
         Some(actor)
     );
-    assert!(graph.find_held_assertion(&first.statement_id).is_none());
-    assert!(graph.find_held_assertion(&second.statement_id).is_some());
+    assert!(graph.find_held_semantic_statement(&first.statement_id).is_none());
+    assert!(graph.find_held_semantic_statement(&second.statement_id).is_some());
     let payload = graph.get_relation(owner).unwrap();
     assert_eq!(payload.assertions().len(), 2);
     assert_eq!(payload.held_assertions().count(), 1);
@@ -271,7 +261,7 @@ fn all_nonsemantic_families_preserve_metadata_and_arrangement_durability() {
     assert_eq!(payload.held_semantic_statements().count(), 0);
 
     for (id, kind, evidence, method, time) in &ids {
-        let (actual_owner, record) = graph.find_held_assertion(id).unwrap();
+        let (actual_owner, record) = graph.find_held_semantic_statement(id).unwrap();
         assert_eq!(actual_owner, owner);
         assert_eq!(
             crate::graph::RelationTerm::predicate(&record.predicate),
@@ -306,13 +296,13 @@ fn all_nonsemantic_families_preserve_metadata_and_arrangement_durability() {
     }));
     let restored = Graph::from_snapshot(&snapshot);
     assert!(
-        restored.find_assertion(&ids[2].0).is_none(),
+        restored.find_semantic_statement(&ids[2].0).is_none(),
         "session arrangement is excluded from durable snapshot"
     );
     for (id, kind, evidence, method, time) in ids.iter().filter(|(_, kind, ..)| {
         *kind != crate::graph::RelationTerm::of(crate::workspace::ids::REL_ARRANGEMENT_TILE_GROUP)
     }) {
-        let (restored_owner, record) = restored.find_assertion(id).unwrap();
+        let (restored_owner, record) = restored.find_semantic_statement(id).unwrap();
         assert_eq!(
             crate::graph::RelationTerm::predicate(&record.predicate),
             *kind
@@ -401,7 +391,7 @@ fn derived_admission_refuses_a_retained_stable_id_on_another_pair() {
         "collision refusal leaves the graph unchanged"
     );
     let (_, retained) = graph
-        .find_assertion(&deterministic_id)
+        .find_semantic_statement(&deterministic_id)
         .expect("the existing foreign row remains the unique owner");
     assert_eq!(
         retained.provenance_iri.as_deref(),
@@ -456,11 +446,9 @@ fn live_resource_rule_output_keeps_recorded_owner_during_compatibility_rebuild()
         .unwrap()
         .clone();
     let restored = Graph::from_snapshot(&graph.to_snapshot_at(0));
-    let (owner, after) = restored.find_assertion(&before.statement_id).unwrap();
+    let (owner, after) = restored.find_semantic_statement(&before.statement_id).unwrap();
     assert!(matches!(owner, RelationKey::Resource(_)));
     assert_eq!(after, &before);
-    // Ordinary compatibility loading keeps its established Surface rule
-    // projection, separate from the carried Resource-owned source assertion.
     let surface: Vec<_> = restored
         .retained_relations_between(child, parent)
         .filter(|(key, _)| matches!(key, RelationKey::Surface(_)))

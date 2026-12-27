@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! What a mod adds to the GUI: declared in its manifest before it runs, and
-//! checked against the records it returns when it activates.
-
 use hest::EffectClass;
 use inker::PresentationDeclaration;
 use inker::presentation::Presents;
@@ -23,9 +14,6 @@ pub enum ContributionKind {
     Command,
 }
 
-/// One contribution, named by kind and id. A presentation carries inker's
-/// declaration; the other kinds name only the id until they have a seam to
-/// declare against.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Contribution {
@@ -33,14 +21,11 @@ pub enum Contribution {
     PaneAdapter { id: String },
     Pane { id: String },
     Servitor { id: String },
-    /// A pack command: a palette entry run from a Lua `source` file inside
-    /// the pack, with the effect class the pack declares for it.
     Command {
         id: String,
         label: String,
         effect: EffectClass,
         source: String,
-        /// Palettes the command appears on; empty means every target that runs packs.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         targets: Vec<String>,
     },
@@ -68,13 +53,6 @@ impl Contribution {
     }
 }
 
-/// The first record in `records` that `contributes` does not declare.
-///
-/// Protocol schemes, content types and extensions must be presented by one of
-/// the manifest's presentations, and a presentation's reach by that
-/// presentation. Actions, index providers, lenses, themes and the wasm
-/// runtime belong to none of the four kinds, so a manifest cannot declare
-/// them and they pass.
 pub(super) fn undeclared_record<'a>(
     contributes: &[Contribution],
     records: &'a [ModExtensionRecord],
@@ -117,8 +95,6 @@ pub(super) fn undeclared_record<'a>(
     })
 }
 
-/// Refuse `records` that `contributes` does not declare. The refusal carries
-/// all the records, so the caller rolls back everything the mod applied.
 pub(super) fn verify_records(
     mod_id: &str,
     contributes: &[Contribution],

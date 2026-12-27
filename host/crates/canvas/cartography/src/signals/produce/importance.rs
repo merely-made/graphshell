@@ -1,29 +1,13 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Per-node importance metrics (degree, betweenness).
-
 use super::*;
 
-/// Which graph-structural metric drives a node's **importance** weight. `Degree` is the cheap,
-/// synchronous default (connection count); `Betweenness` is the structural broker metric (how
-/// often a node lies on shortest paths) — a node bridging two clusters scores high even at
-/// modest degree. Both normalize to `0..=1` against the graph's max. (Graph signals.)
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum ImportanceMetric {
-    /// Undirected degree (the cheapest proxy; the default).
     #[default]
     Degree,
-    /// Betweenness centrality (Brandes' algorithm) — structural brokerage.
     Betweenness,
 }
 
 impl ImportanceMetric {
-    /// The persisted string code for the cartography sidecar (kept downstream crates enum-free).
-    /// (Graph signals — metric persistence.)
     pub fn as_code(self) -> &'static str {
         match self {
             ImportanceMetric::Degree => "degree",
@@ -31,8 +15,6 @@ impl ImportanceMetric {
         }
     }
 
-    /// Parse a persisted code, defaulting to [`Degree`](ImportanceMetric::Degree) for an unknown
-    /// string. (Graph signals — metric persistence.)
     pub fn from_code(code: &str) -> Self {
         match code {
             "betweenness" => ImportanceMetric::Betweenness,
@@ -41,21 +23,12 @@ impl ImportanceMetric {
     }
 }
 
-/// Per-node importance under the chosen `metric`, normalized `0..=1`. The single entry the host
-/// reads; the metric is a per-scene choice. (Graph signals — importance.)
 pub fn importance(graph: &impl TopologyView, metric: ImportanceMetric) -> ImportanceWeights {
     match metric {
         ImportanceMetric::Degree => degree_importance(graph),
         ImportanceMetric::Betweenness => betweenness_importance(graph),
     }
 }
-/// Per-node **degree importance**: each node's undirected neighbour count, normalized so the
-/// most-connected node is `1.0` (a graph with no edges yields all-zero weights). Degree is the
-/// cheapest importance proxy and matches size-by-degree exactly on the kernel graph (both
-/// count `Graph::projected_neighbors`: both strata, a self-loop once), so routing it through
-/// the signal contract is behaviour-preserving; betweenness / PageRank replace the metric
-/// here without touching the contract.
-/// (Graph signals — degree importance.)
 pub fn degree_importance(graph: &impl TopologyView) -> ImportanceWeights {
     let degrees: Vec<(NodeKey, f32)> = graph
         .node_keys()
@@ -69,15 +42,8 @@ pub fn degree_importance(graph: &impl TopologyView) -> ImportanceWeights {
     ImportanceWeights { weights }
 }
 
-/// Per-node **betweenness centrality** (Brandes' algorithm on the undirected, unweighted graph),
-/// normalized so the top broker is `1.0`. Betweenness counts how often a node lies on shortest
-/// paths between other pairs, so a node bridging otherwise-separate clusters scores high even at
-/// low degree. O(V·E); cheap at current graph scale (the off-thread background lane is the
-/// scale-trigger refinement). Parallel edges are collapsed and self-loops dropped (shortest paths
-/// are over distinct adjacency). (Graph signals — betweenness importance.)
 pub fn betweenness_importance(graph: &impl TopologyView) -> ImportanceWeights {
     let nodes: Vec<NodeKey> = graph.node_keys().collect();
-    // Distinct undirected adjacency: dedup the multigraph's parallel edges, drop self-loops.
     let adj: HashMap<NodeKey, Vec<NodeKey>> = nodes
         .iter()
         .map(|&v| {
@@ -91,7 +57,6 @@ pub fn betweenness_importance(graph: &impl TopologyView) -> ImportanceWeights {
     let mut bc: HashMap<NodeKey, f64> = nodes.iter().map(|&v| (v, 0.0)).collect();
 
     for &s in &nodes {
-        // Single-source shortest paths (BFS): order stack, predecessors, path counts, distances.
         let mut stack: Vec<NodeKey> = Vec::new();
         let mut pred: HashMap<NodeKey, Vec<NodeKey>> = HashMap::new();
         let mut sigma: HashMap<NodeKey, f64> = nodes.iter().map(|&v| (v, 0.0)).collect();
@@ -113,7 +78,6 @@ pub fn betweenness_importance(graph: &impl TopologyView) -> ImportanceWeights {
                 }
             }
         }
-        // Back-to-front dependency accumulation.
         let mut delta: HashMap<NodeKey, f64> = nodes.iter().map(|&v| (v, 0.0)).collect();
         while let Some(w) = stack.pop() {
             if let Some(ps) = pred.get(&w) {
@@ -127,7 +91,6 @@ pub fn betweenness_importance(graph: &impl TopologyView) -> ImportanceWeights {
             }
         }
     }
-    // Undirected graph: each shortest path is counted from both endpoints, so halve.
     for value in bc.values_mut() {
         *value /= 2.0;
     }

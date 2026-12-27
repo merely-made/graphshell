@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The bridge every adapter crosses: graph in, [`sceno::Score`] out, then
-//! [`scenomise`]'s scene back to a [`Projection`].
-//!
-//! This replaces `arrangements`' `run_static_layout_one_shot` and its "origin
-//! trick" — build the scene with every node at the origin and `damping = 1.0`
-//! so the returned *delta* equals the absolute target. That existed only
-//! because `Layout::step` returned deltas and there was no other way to ask an
-//! analytic layout for an answer in one call. `scenomise::solve` returns
-//! absolute positions, so the trick has nothing left to work around.
-
 use std::collections::HashMap;
 
 use kernel::graph::NodeKey;
@@ -25,11 +9,6 @@ use crate::scene_out::MERE_GRAPH_ADAPTER;
 use crate::signals::{ORDER_TIMELINE, SignalFault};
 use kernel::geometry::{PortablePoint, PortableRect, PortableSize};
 
-/// What a producer computed and is disclosing to the solver.
-///
-/// Each map is keyed by node. A node absent from a map disclosed nothing, which
-/// is distinct from disclosing a zero — every arrangement that reads these
-/// treats the two differently.
 #[derive(Default)]
 pub struct Disclosures {
     pub axis: Option<HashMap<NodeKey, AxisValue>>,
@@ -38,7 +17,6 @@ pub struct Disclosures {
 }
 
 impl Disclosures {
-    /// Read the axis values the caller threaded onto the request.
     pub fn from_intent(request: &ProjectionRequest<'_>) -> Self {
         Self {
             axis: request.intent.axis_values.clone(),
@@ -62,8 +40,6 @@ impl Disclosures {
     }
 }
 
-/// Cartography's axis vocabulary is deliberately its own; this is the one place
-/// it meets sceno's.
 fn axis_to_sceno(value: &AxisValue) -> sceno::AxisValue {
     match value {
         AxisValue::Numeric(at) => sceno::AxisValue::Numeric(*at),
@@ -71,15 +47,6 @@ fn axis_to_sceno(value: &AxisValue) -> sceno::AxisValue {
     }
 }
 
-/// Build a score over the nodes of the request's order.
-///
-/// Ordinal follows the enumeration order the host's registry computed and the
-/// request carries (`order.timeline`, dynamics grammar plan, F84), which is
-/// what the analytic families place by; a node the order names and the graph
-/// lacks is skipped. The returned key vector is in score order so the caller
-/// can map the solved scene back without re-deriving anything. Without the
-/// order, or with another kind of signal under its id, the fault comes back
-/// for the adapter to report.
 pub fn score_from_request(
     request: &ProjectionRequest<'_>,
     arrangement: Arrangement,
@@ -137,10 +104,6 @@ pub fn score_from_request(
     Ok((score, keys))
 }
 
-/// Score the request's order under `arrangement` and solve it: the path every
-/// adapter takes. `faults` are the channels the adapter itself could not read;
-/// with any, or without the order, the projection places nothing and reports
-/// them (dynamics grammar plan, F84 and F86).
 pub fn project_arrangement(
     strategy_id: &str,
     request: &ProjectionRequest<'_>,
@@ -162,11 +125,6 @@ pub fn project_arrangement(
     project_score(strategy_id, request, &score, &keys)
 }
 
-/// Solve `score` and translate the resulting scene into a projection.
-///
-/// `keys` must be in score order, as [`score_from_request`] returns it. The
-/// solver sorts by `(ordinal, index)` and the score's ordinals are the
-/// enumeration order, so scene item `i` is `keys[i]`.
 pub fn project_score(
     strategy_id: &str,
     request: &ProjectionRequest<'_>,
@@ -207,16 +165,12 @@ pub fn project_score(
     projection
 }
 
-/// A projection that places nothing and reports why: the channels the
-/// strategy needed and could not read (dynamics grammar plan, F86).
 pub fn faulted_projection(strategy_id: &str, faults: Vec<SignalFault>) -> Projection {
     let mut projection = empty_projection(strategy_id);
     projection.metadata.faults = faults;
     projection
 }
 
-/// An empty projection that still names the strategy that produced it, so a
-/// caller can tell "this strategy had nothing to place" from "no strategy ran".
 pub fn empty_projection(strategy_id: &str) -> Projection {
     Projection {
         metadata: ProjectionMetadata {
@@ -229,8 +183,6 @@ pub fn empty_projection(strategy_id: &str) -> Projection {
     }
 }
 
-/// Build a projection from absolute node positions, with edges from the
-/// request's graph and bounds from the positions.
 pub fn projection_from_positions(
     strategy_id: &str,
     request: &ProjectionRequest<'_>,
@@ -262,8 +214,6 @@ pub fn projection_from_positions(
     .with_graph_coverage(request.graph)
 }
 
-/// Graph edges as positioned edges. Self-loops are dropped; no analytic family
-/// renders them.
 pub fn build_positioned_edges(
     request: &ProjectionRequest<'_>,
     positions: &HashMap<NodeKey, PortablePoint>,
@@ -285,7 +235,6 @@ pub fn build_positioned_edges(
         .collect()
 }
 
-/// Axis-aligned bounding box around a set of positions; a zero rect when empty.
 pub fn bounds_of(positions: &HashMap<NodeKey, PortablePoint>) -> PortableRect {
     let mut values = positions.values();
     let Some(first) = values.next() else {

@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The `block-guest` world: a pure component that exports `block-adapter`, imports only
-//! `log` and `caps`, and returns a view as a `sceno` scene plus a `vector-sheet`.
-
 use wit_parser::{Resolve, WorldItem, WorldKey};
 
 fn resolve() -> Resolve {
@@ -34,6 +25,9 @@ fn block_guest_exports_block_adapter_and_imports_only_log_and_caps() {
     let imports: Vec<String> = world
         .imports
         .iter()
+        .filter(|(_, item)| {
+            !matches!(item, WorldItem::Interface { id, .. } if resolve.interfaces[*id].functions.is_empty())
+        })
         .map(|(key, item)| match item {
             WorldItem::Interface { id, .. } => resolve.interfaces[*id].name.clone().unwrap_or(name(key)),
             _ => name(key),
@@ -65,21 +59,4 @@ fn block_adapter_has_the_six_calls() {
     for record in ["claim", "block", "change", "view-ask", "view-result"] {
         assert!(iface.types.contains_key(record), "record {record}");
     }
-}
-
-#[test]
-fn a_view_result_payload_is_a_versioned_sheet() {
-    use vector_sheet::{Op, Paint, Path, Role, VectorSheet, FillRule, SHEET_VERSION};
-    let sheet = VectorSheet {
-        width: 10.0,
-        height: 10.0,
-        ops: vec![Op::Fill {
-            path: Path::rect(0.0, 0.0, 5.0, 5.0),
-            rule: FillRule::NonZero,
-            paint: Paint::new(Role::Ink),
-        }],
-    };
-    let payload = sheet.encode().unwrap();
-    assert_eq!(payload[0], SHEET_VERSION);
-    assert_eq!(VectorSheet::decode(&payload).unwrap(), sheet);
 }

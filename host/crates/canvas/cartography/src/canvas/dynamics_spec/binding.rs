@@ -1,12 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
-/// A root or a stage: a law, or a mix or grouping, with overlays.
 pub(super) fn bind_node(
     node: &Node,
     place: &str,
@@ -103,15 +96,12 @@ pub(super) fn bind_target(target: &Target) -> Result<BoundTarget, BindError> {
     })
 }
 
-/// Read `spec` into what the canvas runs (see the module docs); graph-free,
-/// so a host checks a scene's spec before it opens anything.
 pub fn bind(spec: &DynamicsSpec) -> Result<Bound, BindError> {
     validate_runtime_fields(spec)?;
     derive(spec).map_err(BindError::Refused)?;
     bind_shape(spec)
 }
 
-/// [`bind`] past derive: the channels, the root's shape and the target.
 pub(crate) fn bind_shape(spec: &DynamicsSpec) -> Result<Bound, BindError> {
     validate_runtime_fields(spec)?;
     let sources = resolve_channels(&spec.channels)?;

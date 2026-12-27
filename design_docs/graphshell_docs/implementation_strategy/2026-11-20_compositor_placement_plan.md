@@ -18,7 +18,7 @@ waits on the readout in P4 and returns to Mark as its own question.
 
 ## Constraints
 
-- The harness extends Pelt's existing `host/ports/pelt/desktop/smoke_windows.rs`. Import and lifetime
+- The harness extends Pelt's existing `cambium/ports/pelt/desktop/smoke_windows.rs`. Import and lifetime
   ownership of the layer stay in Pelt.
 - Motion is self-driven by the harness. No synthetic OS input.
 - One Genet change is allowed, and only one: an inherent placement method on `WindowsDxgiBackend` (D2).
@@ -122,7 +122,7 @@ outcome. D1 to D3 are in answer order.
 
 2026-11-20, from reading source; nothing was run.
 
-1. Viewer gestures are `DividerDrag` and `TabDrag` (`host/ports/pelt/desktop/workspace_viewer.rs:893`,
+1. Viewer gestures are `DividerDrag` and `TabDrag` (`cambium/ports/pelt/desktop/workspace_viewer.rs:893`,
    `:902`) plus window drag. None translates a pane without resizing it.
 2. The viewer composes each imported layer into the backbuffer and presents once per redraw
    (`workspace_viewer.rs:2798`, `:2915`). The surface is `Fifo` with a frame latency of 2

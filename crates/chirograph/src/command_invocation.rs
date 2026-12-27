@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The wire retains routing and freshness; Hest carries command data only.
-
 use crate::{
     AdvertisedAction, InstanceId, IntentInvocation, IntentResult, ProjectionSession, Revision,
     SceneEpoch,
@@ -13,7 +5,6 @@ use crate::{
 use hest::{Invocation, Outcome};
 
 impl AdvertisedAction {
-    /// Compose opaque command data from this endpoint's advertised contract.
     pub fn command_invocation(&self, arguments: Vec<u8>) -> Invocation {
         Invocation {
             id: self.intent.0.clone(),
@@ -25,9 +16,6 @@ impl AdvertisedAction {
 }
 
 impl IntentInvocation {
-    /// Bind command data to this protocol's observation, checking the current
-    /// advertisement. Endpoint authority, payload decoding and target lifetime
-    /// are still checked by the endpoint when it receives the wire request.
     pub fn from_command(
         command: &Invocation,
         advertised: &AdvertisedAction,
@@ -54,8 +42,6 @@ impl IntentInvocation {
         })
     }
 
-    /// Recover the command using the endpoint advertisement that supplies the
-    /// schema and effect (the existing wire carries those in its offer).
     pub fn command_invocation(&self, advertised: &AdvertisedAction) -> Result<Invocation, Outcome> {
         if self.intent != advertised.intent.0 {
             return Err(Outcome::Refused {
@@ -67,7 +53,6 @@ impl IntentInvocation {
 }
 
 impl IntentResult {
-    /// Validation/dispatch acceptance is pending, never terminal completion.
     pub fn command_outcome(&self) -> Option<Outcome> {
         match self {
             Self::Accepted => None,
@@ -78,10 +63,6 @@ impl IntentResult {
         }
     }
 
-    /// Encode a refusal or stale result in the existing dispatch protocol.
-    ///
-    /// This protocol cannot encode terminal `Done`. A stale result also needs
-    /// the endpoint's current observation; Hest cannot invent that context.
     pub fn from_command_outcome(
         outcome: Outcome,
         current: Option<(SceneEpoch, Revision)>,

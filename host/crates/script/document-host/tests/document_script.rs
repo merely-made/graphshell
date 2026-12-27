@@ -1,33 +1,34 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! P2.5a verification: the `DocumentScript` API drives a script over a
-//! **caller-provided** live `ScriptedDom` (the seam the meerkat content actor
-//! consumes), the script mutates that DOM, and the caller reads the mutations back
-//! for rendering. Also checks the conflict / unknown-node / declined paths and that
-//! `detach` returns the mutated DOM. Quotas are exercised by `tests/guarded.rs`;
-//! here the focus is the external-DOM round trip.
-
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-use document_host::{DocumentScript, Grant, NetFetcher, NetResponse, Quota, TurnOutcome};
+use document_host::{DocumentScript, Fetching, Grant, NetFetcher, NetResponse, Quota, TurnOutcome};
 use genet_scripted_dom::{NodeId, ScriptedDom};
 use layout_dom_api::{LayoutDom, LayoutDomMut, LocalName, Namespace, QualName};
 
-/// A stub network backend for the fetch test: echoes the requested URL (the real
-/// backend, netfetcher/errand, lives in the meerkat content actor).
+fn echo(url: &str) -> NetResponse {
+    NetResponse {
+        status: 200,
+        content_type: Some("text/plain".into()),
+        body: format!("fetched:{url}"),
+    }
+}
+
+struct SlowFetcher(Duration);
+impl NetFetcher for SlowFetcher {
+    fn fetch(&self, url: String) -> Fetching {
+        let after = self.0;
+        Box::pin(async move {
+            tokio::time::sleep(after).await;
+            Ok(echo(&url))
+        })
+    }
+}
+
 struct EchoFetcher;
 impl NetFetcher for EchoFetcher {
-    fn fetch(&self, url: &str) -> Result<NetResponse, String> {
-        Ok(NetResponse {
-            status: 200,
-            content_type: Some("text/plain".into()),
-            body: format!("fetched:{url}"),
-        })
+    fn fetch(&self, url: String) -> Fetching {
+        Box::pin(std::future::ready(Ok(echo(&url))))
     }
 }
 
@@ -47,7 +48,6 @@ fn qual(local: &str) -> QualName {
     QualName::new(None, Namespace::from(""), LocalName::from(local))
 }
 
-/// Build `<body><p>Hello</p></body>`; return (dom, body id, first text node id).
 fn page() -> (ScriptedDom, NodeId, NodeId) {
     let mut dom = ScriptedDom::new();
     let root = dom.document();
@@ -81,7 +81,6 @@ fn script_mutates_a_caller_provided_dom_and_reads_back() {
     .expect("attach should succeed under the full grant");
     assert_eq!(script.revision(), 0);
 
-    // The guest's "set" edits the first #text node.
     let out = script
         .deliver_event("set", "Edited via node-id")
         .expect("set turn");
@@ -96,7 +95,6 @@ fn script_mutates_a_caller_provided_dom_and_reads_back() {
         "the live DOM the caller renders reflects the script's edit"
     );
 
-    // "append" adds a <p> under <body>.
     let out = script.deliver_event("append", "").expect("append turn");
     assert_eq!(out, TurnOutcome::Applied(2));
     assert_eq!(
@@ -105,7 +103,6 @@ fn script_mutates_a_caller_provided_dom_and_reads_back() {
         "a <p> was appended"
     );
 
-    // The error paths surface as semantic outcomes (no WIT types leaked).
     assert_eq!(
         script.deliver_event("bad-id", "").expect("bad-id turn"),
         TurnOutcome::UnknownNode(u64::MAX),
@@ -119,10 +116,8 @@ fn script_mutates_a_caller_provided_dom_and_reads_back() {
         ),
         "an unknown event kind is declined by the guest",
     );
-    // A rejected turn left the revision where the last applied turn put it.
     assert_eq!(script.revision(), 2);
 
-    // detach returns the mutated DOM to the caller.
     let dom = script
         .detach()
         .expect("detach runs deactivate + returns the DOM");
@@ -136,14 +131,10 @@ fn script_mutates_a_caller_provided_dom_and_reads_back() {
 
 #[test]
 fn precompiled_cwasm_attaches_and_drives_without_codegen() {
-    // P2.6 AOT: compile the guest to a `.cwasm`, then attach from it (a `deserialize`
-    // load — no Cranelift on the hot path) and drive a turn. The precompiled path
-    // mutates the live DOM exactly like the JIT `.wasm` path.
     let cwasm = document_host::precompile_to_cwasm(&doc_wasm()).expect("precompile to cwasm");
     let path = std::env::temp_dir().join(format!("doc-core-aot-{}.cwasm", std::process::id()));
     std::fs::write(&path, &cwasm).expect("write cwasm");
 
-    // D4: a `.cwasm` loads only against the record of the host build.
     use document_host::mod_loader::{
         AdmissionLevel, ModCapability, ModManifest, ModType, admit_wasm, hash_bytes,
     };
@@ -187,10 +178,6 @@ fn precompiled_cwasm_attaches_and_drives_without_codegen() {
 
 #[test]
 fn a_granted_script_fetches_through_the_async_net_import() {
-    // §11.7-7 fiber-async: the guest calls `fetch` *synchronously*; the host's async
-    // `net.fetch` import (invoked on the turn's fiber) returns a response the guest
-    // writes into the DOM. `net` is granted via `allow_all`; without it the guest —
-    // which imports `net` — would fail to instantiate.
     let (dom, _body, t1) = page();
     let fetcher: Arc<dyn NetFetcher> = Arc::new(EchoFetcher);
     let mut script = DocumentScript::attach(
@@ -215,9 +202,6 @@ fn a_granted_script_fetches_through_the_async_net_import() {
 
 #[test]
 fn a_cross_origin_fetch_is_refused_by_the_origin_gate() {
-    // §E1 origin-scoped net: `net` is granted and a backend is wired, but the
-    // instance's allowlist is example.com, so a fetch to a third-party host is
-    // refused at the host boundary (the credentialed-SSRF / exfil channel is closed).
     let (dom, _body, t1) = page();
     let fetcher: Arc<dyn NetFetcher> = Arc::new(EchoFetcher);
     let mut script = DocumentScript::attach(
@@ -245,13 +229,9 @@ fn a_cross_origin_fetch_is_refused_by_the_origin_gate() {
 
 #[test]
 fn the_per_turn_fetch_cap_refuses_a_flood_and_resets_each_turn() {
-    // §A6: a turn may issue at most `max_fetches_per_turn` fetches. The guest's
-    // `fetch-twice` does two in one turn, so a cap of 1 refuses the turn; a cap of 2
-    // lets it through; and the budget resets, so a fresh turn fetches again.
     let url = "https://example.com/x";
     let origins = vec!["example.com".to_string()];
 
-    // Cap of 1: the second fetch in the turn is refused.
     let (dom, _b, _t) = page();
     let fetcher: Arc<dyn NetFetcher> = Arc::new(EchoFetcher);
     let quota = Quota {
@@ -275,8 +255,6 @@ fn the_per_turn_fetch_cap_refuses_a_flood_and_resets_each_turn() {
         "cap=1 refuses two fetches (got {out:?})"
     );
 
-    // Cap of 2: both fetches in the turn succeed, and a later turn fetches again
-    // (the per-turn budget reset).
     let (dom, _b, t1) = page();
     let fetcher: Arc<dyn NetFetcher> = Arc::new(EchoFetcher);
     let quota = Quota {
@@ -296,7 +274,6 @@ fn the_per_turn_fetch_cap_refuses_a_flood_and_resets_each_turn() {
         roomy.deliver_event("fetch-twice", url).expect("turn 1"),
         TurnOutcome::Applied(1)
     );
-    // A second turn: the budget reset, so it fetches again rather than staying spent.
     assert_eq!(
         roomy.deliver_event("fetch-twice", url).expect("turn 2"),
         TurnOutcome::Applied(2)
@@ -307,9 +284,6 @@ fn the_per_turn_fetch_cap_refuses_a_flood_and_resets_each_turn() {
     );
 }
 
-/// A reading for the guest runtime plan, not a check: which backend ran, how long an attach
-/// takes (compile, instantiate and `activate`), and how long one `set` turn takes once attached.
-/// Run it with `--ignored --nocapture`.
 #[test]
 #[ignore = "a timing reading for the guest runtime plan"]
 fn timing_of_attach_and_turns() {
@@ -337,7 +311,6 @@ fn timing_of_attach_and_turns() {
         let started = Instant::now();
         for turn in 1..=TURNS {
             let out = script.deliver_event("set", "timed").expect("set turn");
-            // Each timed turn did its work: the revision moved.
             assert_eq!(out, TurnOutcome::Applied(turn));
         }
         turn_us.push(started.elapsed().as_secs_f64() * 1e6 / TURNS as f64);
@@ -355,4 +328,63 @@ fn timing_of_attach_and_turns() {
         attach_ms[ATTACHES / 2],
         turn_us[ATTACHES / 2],
     );
+}
+
+fn slow(delay: Duration, fetch_wait: Duration) -> (DocumentScript, NodeId) {
+    let (dom, _body, text) = page();
+    let quota = Quota {
+        epoch_deadline_ticks: 60,
+        fetch_wait,
+        ..Quota::default()
+    };
+    let script = DocumentScript::attach(
+        &doc_wasm(),
+        dom,
+        &Grant::allow_all(),
+        quota,
+        Some(Arc::new(SlowFetcher(delay))),
+        vec!["example.com".to_string()],
+    )
+    .expect("attach");
+    (script, text)
+}
+
+#[test]
+fn a_fetch_longer_than_the_deadline_is_not_the_scripts_own_time() {
+    let (mut script, text) = slow(Duration::from_millis(900), Duration::from_secs(20));
+    let out = script.deliver_event("fetch", "https://example.com/x").expect("turn");
+    assert_eq!(out, TurnOutcome::Applied(1));
+    assert_eq!(text_of(script.dom(), text).as_deref(), Some("fetched:https://example.com/x"));
+}
+
+#[test]
+fn two_fetches_of_one_turn_run_at_once() {
+    let delay = Duration::from_millis(1500);
+    let (mut script, text) = slow(delay, Duration::from_secs(20));
+    let started = Instant::now();
+    let out = script
+        .deliver_event("fetch-both", "https://example.com/a https://example.com/b")
+        .expect("turn");
+    assert_eq!(out, TurnOutcome::Applied(1));
+    assert!(started.elapsed() < delay * 2, "they overlapped: {:?}", started.elapsed());
+    assert_eq!(
+        text_of(script.dom(), text).as_deref(),
+        Some("fetched:https://example.com/a fetched:https://example.com/b")
+    );
+}
+
+#[test]
+fn a_fetch_past_its_own_limit_is_an_error_and_the_script_lives() {
+    let (mut script, _text) = slow(Duration::from_secs(600), Duration::from_millis(400));
+    let out = script.deliver_event("fetch", "https://example.com/x").expect("turn");
+    assert!(matches!(&out, TurnOutcome::Refused(why) if why.contains("no response within")), "{out:?}");
+    assert_eq!(script.deliver_event("set", "still here").expect("turn"), TurnOutcome::Applied(1));
+}
+
+#[test]
+fn an_open_fetch_does_not_excuse_a_runaway() {
+    let (mut script, _text) = slow(Duration::from_secs(600), Duration::from_secs(600));
+    let started = Instant::now();
+    assert!(script.deliver_event("fetch-and-spin", "https://example.com/x").is_err());
+    assert!(started.elapsed() < Duration::from_secs(60));
 }

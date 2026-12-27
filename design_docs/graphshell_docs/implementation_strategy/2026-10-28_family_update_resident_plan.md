@@ -8,7 +8,7 @@ device host as the desktop composition root. A4 is partly built (`ReleaseRefV1` 
 gate, A1 to A4, B to G, the release gates, the physical two-device and remaining headed receipts, the command-palette
 frame-time item, and the resident's real sign-out or reboot recovery.
 
-**Cross-reference, 2026-11-28:** [`2026-11-28_long_runs_plan.md`](2026-11-28_long_runs_plan.md) keeps the installed resident current over Luggage's operator-pushed SSH
+**Withdrawn in part, 2026-12-04:** [`2026-11-28_long_runs_plan.md`](2026-11-28_long_runs_plan.md) D90 rules out an update system of our own: "we are not doing this weird bespoke approach. We are going to rely upon established standards as intended for these simple tasks, not overengineer replacement implementations." Luggage is deleted from Eidetic and from this workspace. Every part of this plan that builds on Luggage, a Djinn-run update service, its policy grammar or staged offers (the entry gate's update half, phases A to D, the release gates that test them) is history and is not built. The device resident's remaining acceptance receipts stand.
 route ahead of phase D (long-runs L5, D3, D4); this plan's self-update stays later.
 
 **For:** one product-neutral desktop resident for the Merely family that carries device services while no application is
@@ -347,9 +347,28 @@ Djinn, so both concern Djinn's launcher (the Windows installer under `host/ports
   `archive_docs/2026-10-28/2026-08-22_djinn_family_resident_services_plan.md:60-64,255-259`.
 - 2026-10-06: the desktop resident is `host/ports/mere-resident` (`src/bin/djinn.rs`, `install-windows.ps1`); Graphshell ships no
   device-host binary. The Windows installer disables the retained Personae task after cutover. Source: `archive_docs/2026-10-28/2026-07-27_graphshell_reference_host_plan.md:81-85,828-833`.
+- 2026-12-24: a custody session whose app left during a lock watch stayed open until the vault's next lock or unlock,
+  because `serve_custody` did not read the pipe while the watch waited. On O-PC, 29 of Turnstone's were still open an hour
+  after it closed. The session now ends with its app (`host/ports/mere-resident/src/door/app_broker.rs`; test
+  `a_lock_watch_ends_with_an_app_that_leaves_and_answers_one_that_stays`).
+- 2026-12-24: the Windows installer now puts the custodian beside Djinn, starts the logon task at normal priority (Task
+  Scheduler's default of 7 is below normal, and the custodian inherits it) and proves a start and a crash recovery by
+  Djinn's own `--resident-status`. It used to wait for the SSH agent to list a key, which Djinn no longer serves (custody
+  D14), and a failed install could turn the retired `personae-agent` task back on. H4's real login check stays as
+  `-SshProbeTarget`. Rehearsed on O-PC with stand-in programs and task names, then used for a real install on 2026-12-25
+  (Progress).
+- 2026-12-25: Djinn writes its SSH certificate only when the vault is unlocked while it runs (`ssh_certificate::on_unlock`,
+  called on a lock change in `src/bin/djinn.rs`). A passphrase given at startup writes none, and one that ran out, 12 hours at
+  most, is not renewed. O-PC's ran out on 2026-12-24 with the vault open. Not fixed.
 
 ## Progress
 
 - 2026-10-28: cut from the Djinn family resident services plan (entry gate, A to G, release gates), the device resident
   consolidation plan (remaining acceptance receipts and the palette item) and the Graphshell reference host plan's H4
   tail; nothing new landed.
+- 2026-12-24: the Windows installer brought up to date, and a closed app's lock watch no longer holds its session (both in
+  Findings).
+- 2026-12-25: `install-windows.ps1` put `42fa51cb` on O-PC over the build of `669a663c`, with the custodian already there
+  (Dramatis `3607afa`). One passphrase entry; its forced restart came back unlocked, on the same custodian process, without
+  asking. Both run at normal priority. A Turnstone built on 2026-12-22 opened 2 connections, and none was left about 3 s after
+  it closed. The shared store stays off.

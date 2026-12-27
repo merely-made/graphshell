@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Opt-in staging-to-history bridge. Products own installation, scheduling,
-//! redaction, fresh run/queue identities and export policy. No raw event or
-//! correlation string is copied unless the product explicitly projects it.
-
 use crate::diagnostics::{DiagnosticPacket, DiagnosticReceiver, IngressAccessError, IngressStats};
 use apparatus_core::{
     Admission, Batch, Cursor, ObservationMetadata, ObservationStore, RetentionLimits, RunId,
@@ -15,7 +5,6 @@ use apparatus_core::{
 };
 use std::time::Duration;
 
-/// Queue-local context, distinct from the retained envelope's run/source/sequence.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CollectedDiagnostic<P> {
     pub ingress_boot: SourceBootId,
@@ -24,8 +13,6 @@ pub struct CollectedDiagnostic<P> {
     pub payload: P,
 }
 
-/// A product's already-redacted projection. Byte accounting is for the chosen
-/// payload encoding, excluding the two fixed queue-context fields added here.
 pub struct DiagnosticProjection<P> {
     pub payload: P,
     pub encoded_bytes: usize,
@@ -38,7 +25,6 @@ pub enum CollectError {
     Store(StoreError),
 }
 
-/// Per-drain accounting. Filtering is product policy, not ingress loss.
 #[derive(Clone, Debug)]
 pub struct CollectionReport {
     pub ingress: IngressStats,
@@ -48,9 +34,6 @@ pub struct CollectionReport {
     pub rejected: usize,
 }
 
-/// History and latest cumulative ingress counters are copied for every reader.
-/// Counters are a drain-time snapshot, absent until the first successful drain.
-/// They are not fabricated retained sequence gaps.
 #[derive(Clone, Debug)]
 pub struct CollectedBatch<P> {
     pub observations: Batch<CollectedDiagnostic<P>>,
@@ -66,13 +49,6 @@ pub struct RegistryCollector<P> {
 }
 
 impl<P> RegistryCollector<P> {
-    /// `boot` identifies this queue lifetime, including queue-local time/sequence.
-    /// Choose bounded nonsecret identifiers; freshness is the installing owner's
-    /// responsibility. Neither this constructor nor the bridge installs a sink.
-    /// Construction never locks or drains a queue producers may already use.
-    /// For a new queue lifetime construct a new collector with a fresh run and
-    /// boot. An old cursor then reports a run boundary. Retain the old sender
-    /// long enough to sample final disconnection losses before retiring it.
     pub fn new(
         receiver: DiagnosticReceiver,
         run: RunId,
@@ -92,10 +68,6 @@ impl<P> RegistryCollector<P> {
         self.store.cursor()
     }
 
-    /// Validate the retained clock before consuming ingress. A product must
-    /// bound/redact even fields it elects to put into metadata. Producer
-    /// correlation is available to `project`; it is never reinterpreted as a
-    /// retained cause reference or silently assigned to the collector's scope.
     pub fn collect(
         &mut self,
         now: Duration,
@@ -103,8 +75,6 @@ impl<P> RegistryCollector<P> {
         mut project: impl FnMut(&DiagnosticPacket) -> Option<DiagnosticProjection<P>>,
     ) -> Result<CollectionReport, CollectError> {
         self.store.expire(now).map_err(CollectError::Store)?;
-        // Reserve sequence space before draining. Once the clock is checked,
-        // record cannot fail partway through an already-consumed batch.
         let available = u64::MAX - self.store.stats().next_sequence;
         if max_records > 0 && available == 0 {
             return Err(CollectError::Store(StoreError::SequenceExhausted));
@@ -127,10 +97,6 @@ impl<P> RegistryCollector<P> {
                 report.filtered += 1;
                 continue;
             };
-            // Queue context: sequence (8), Duration (12), boot length (8)
-            // and UTF-8 boot bytes. This is admission accounting, not JSON size.
-            // Overflow must reach the store as an accounting rejection, not a
-            // wrapped small size. usize::MAX always fails envelope accounting.
             let bytes = projected
                 .encoded_bytes
                 .checked_add(28)

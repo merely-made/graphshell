@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 pub(super) fn build_runtime() -> Result<Runtime, String> {
@@ -41,6 +35,40 @@ pub(super) fn run_jobs(
     });
 }
 
+fn page_update(
+    request: FetchRequestId,
+    url: String,
+    answer: Result<PageAnswer, FetchFailure>,
+) -> FetchUpdate {
+    let result = match answer {
+        Ok(PageAnswer::Error { status, page }) => {
+            return FetchUpdate::ErrorPage(ErrorPage {
+                request,
+                url,
+                status,
+                page,
+            });
+        },
+        Ok(PageAnswer::Refused(refused)) => {
+            return FetchUpdate::RefusedPage(RefusedPage {
+                request,
+                url,
+                refused: refused.into(),
+            });
+        },
+        Ok(PageAnswer::Unreached(why)) => {
+            return FetchUpdate::UnreachedPage(UnreachedPage { request, url, why });
+        },
+        Ok(PageAnswer::Page(page)) => Ok(page),
+        Err(failure) => Err(failure),
+    };
+    FetchUpdate::Page(FetchOutcome {
+        request,
+        url,
+        result,
+    })
+}
+
 pub(super) async fn execute(
     command: FetchCommand,
     stores: Stores,
@@ -53,6 +81,8 @@ pub(super) async fn execute(
             request,
             url,
             identity,
+            visit,
+            asker,
         } => {
             #[cfg(feature = "peer-editions")]
             if crate::peer::is_address(&url) {
@@ -74,9 +104,13 @@ pub(super) async fn execute(
             }
             let request_url = url.clone();
             let progress = completion.clone();
-            let result = fetch_page_interactive_capped(
-                &url,
-                policy.max_page_bytes,
+            let ask = PageAsk {
+                url: &url,
+                visit,
+                asker: &asker,
+            };
+            let answer = fetch_answer(
+                ask,
                 identity.as_ref(),
                 &stores,
                 policy,
@@ -94,19 +128,15 @@ pub(super) async fn execute(
                 },
             )
             .await;
-            FetchUpdate::Page(FetchOutcome {
-                request,
-                url,
-                result,
-            })
+            page_update(request, url, answer)
         },
-        FetchCommand::Subresource(url) => {
-            let result = fetch_bytes(&url, &stores, policy, hop_admission).await;
+        FetchCommand::Subresource { url, page } => {
+            let result = fetch_bytes(&url, &page, &stores, policy, hop_admission).await;
             FetchUpdate::Subresource(SubresourceOutcome { url, result })
         },
-        FetchCommand::Favicon { request, url } => FetchUpdate::Favicon(FaviconOutcome {
+        FetchCommand::Favicon { request, url, page } => FetchUpdate::Favicon(FaviconOutcome {
             request,
-            result: fetch_bytes(&url, &stores, policy, hop_admission).await,
+            result: fetch_bytes(&url, &page, &stores, policy, hop_admission).await,
         }),
         FetchCommand::Submit {
             request,
@@ -114,7 +144,14 @@ pub(super) async fn execute(
         } => {
             let url = submission.url().into();
             #[cfg(feature = "smolweb")]
-            let result = submit_smolweb(submission, policy, hop_admission).await;
+            let result = {
+                let network = stores.network();
+                let gate = HopGate {
+                    network: &network,
+                    admission: hop_admission,
+                };
+                submit_smolweb(submission, policy, gate).await
+            };
             #[cfg(not(feature = "smolweb"))]
             let result = Err(FetchFailure::Failed(
                 "small-web submissions are not built into this host".into(),

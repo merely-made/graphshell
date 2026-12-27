@@ -9,6 +9,7 @@ successor is Turnstone's swatch pane over Cambium's `GraphCanvasSwatch`. The glo
 survives and no host renders it. Open: the Collapse descendants step, remote relation targets, the
 layered visibility stack, per-cell edge thickness and a shared edge renderer, the classifier's
 remaining clauses, swatch templates, and the gloss host, nesting axis, signals and knot-ification.
+2026-12-23: D1 makes Turnstone's Overview the outline's host. Nothing is built.
 
 **For:** one curation system for the graph in several hosts, not a universal graph rewrite: pull a
 node, curate relation cells, fold a selection or an explicit hierarchy, scrub a source's history,
@@ -31,15 +32,27 @@ and next controls that need this plan's gloss and swatch hosts
 Receipts from this plan's runs go to `archive_docs/<date>/`, never into this plan (DOC_POLICY §8).
 Evidence that matters is a test in the repository or a line in Findings.
 
+## Decisions
+
+- **D1. The outline goes into Overview now, off at first (Mark, 2026-12-23).** New. Asked whether
+  Turnstone's Overview should get the graph's outline now, nested by web address only, or wait for
+  nesting by link type. Offered: now, switched off at first; now, shown to everyone; one release
+  with both kinds of nesting. "Now, off at first". Overview thereby is the living host that U6
+  needed. Nesting by link type joins later as a choice, for which
+  `turnstone:graphshell-synthesis D59` keeps `TreeTopology`.
+
+  Links: area The stack · draws on turnstone:graphshell-synthesis D59 · plans graph-view-curation U6 · summary Turnstone's Overview hosts the graph outline as a section that starts switched off, nested by web address, with nesting by link type to follow
+
 ## Constraints
 
 - Ownership
   (`archive_docs/2026-10-28/2026-08-03_graph_view_curation_and_interaction_plan.md:95-147`): durable
   graph history is `GraphJournal` or a source adapter; durable local curation (hidden cells, folds,
   pins, time cursor, camera, focus) is pandect's `view_intent_store`, called "view state" in prose,
-  with no third type named `ViewIntent`; root physics stays Seiche plus Canvas; Sceno stays an
-  output contract and a Scenograph contract bump needs a case two consumers cannot express through
-  existing identities.
+  with no third type named `ViewIntent`. See the Scenograph engine plan (`scenograph/design_docs/scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md`)
+  for the optional Seiche binding, and the occurrence pins plan (`scenograph/design_docs/scenograph_docs/implementation_strategy/2026-12-21_occurrence_pins_plan.md`)
+  for the distinction between an occurrence pin and an inherited source pin. The old second-consumer gate was retired
+  by [scene depth D5](2026-12-16_scene_depth_plan.md#decisions).
 - Temporary highlight, durable per-view visibility and graph-truth mutation are three layers; the
   default stack stays `GraphDefault < GraphViewOverride < SelectionOverride`, a higher layer winning
   and never writing down; hiding relaxes the spring in that instance only and never drops a node out
@@ -153,10 +166,12 @@ waits for a third consumer.
 - From: `archive_docs/2026-10-28/2026-06-27_swatch_primitive_plan.md:12-26,104-105,138-141,155-195,287-303,516-518`
 
 ### U6. Gloss outline host and lens
-The glossary library survives (`outline_rows`, `outline_djot`, `graph_metrics`, with the row cap and
-depth ceiling in `gloss.rs`); no host renders the outline and Turnstone does not use it. P1 is the
-host DOM section (rows route a select-by-URL action and take node colour and selection) and P1a its
-accessibility wiring in the hand-built per-pane way. P2 makes the nesting axis configurable (URL
+The glossary library survives in `mere-view` (`outline_rows`, `outline_djot`, `graph_metrics`, with
+the row cap and depth ceiling in `gloss.rs`); no host renders the outline yet. D1 rules P1 into
+Turnstone's Overview as a section that starts switched off. Its `SectionRow` carries an id, a text
+and an action (`turnstone/src/sections.rs`), so indent, node colour and selection come first. P1 is
+the host DOM section (rows route a select-by-URL action and take node colour and selection) and P1a
+its accessibility wiring in the hand-built per-pane way. P2 makes the nesting axis configurable (URL
 structure by default; explicit Containment, an Arrangement sub-kind or a Semantic family through
 `forme::ProjectionLens`) and the scope pickable (full graph, active selection, subgraph). P3 feeds
 importance and community from the pictograph signals producer with degree and component fallback. P4
@@ -172,9 +187,9 @@ lens), other read-side textual projections, and the three-way auto-size, moot un
   count tracks the pane's resize live; P3, importance and community appear when signals are present,
   fallback otherwise; P4, the outline opens as an editable note and a reorder persists as a
   containment or arrangement edge.
-- Needs: a living host (question below); the signals producer at
-  `crates/canvas/pictograph/src/signals/` *(historical citation)* <!-- doc-audit: historical-path -->.
-- Rulings: -
+- Needs: the signals producer at
+  `crates/canvas/pictograph/src/signals/` *(historical citation)* <!-- doc-audit: historical-path -->, for P3.
+- Rulings: D1 (host, default and nesting of P1).
 - From: `archive_docs/2026-10-28/2026-06-23_gloss_outline_lens_plan.md:5-13,108-110,146-148,171-180,186-249,355-368`
 
 ## Open questions
@@ -211,8 +226,8 @@ lens), other read-side textual projections, and the three-way auto-size, moot un
   now give a second-consumer seam; the P5 hide and show spring relaxation and the P4 fan and pick on
   a multi-relation pair were never headed-verified. From:
   `archive_docs/2026-10-28/2026-06-27_swatch_primitive_plan.md:282-285,485-486`
-- Gloss: which host renders the outline, which edge families earn a lens, and is outline order its
-  own Arrangement sub-kind (a projections-research question)? From:
+- Gloss: which edge families earn a lens, and is outline order its own Arrangement sub-kind (a
+  projections-research question)? The host is ruled in D1. From:
   `archive_docs/2026-10-28/2026-06-23_gloss_outline_lens_plan.md:9-13,234-235,365-368`
 
 ## Findings
@@ -234,6 +249,7 @@ lens), other read-side textual projections, and the three-way auto-size, moot un
 
 ## Progress
 
+- 2026-12-23: D1 recorded. No code changed.
 - 2026-10-28: cut from the three sources named in Status; nothing new landed.
 
 ## Received from the backlog holder, 2026-10-28

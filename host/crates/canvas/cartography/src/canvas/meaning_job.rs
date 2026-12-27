@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! One Meaning run, resumable: embed the texts, search the pairs through
-//! ESP's [`AffinityScan`], partition them. Whole on the actor and inline,
-//! in slices on wasm (dynamics grammar plan, G2, F35).
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -21,10 +11,8 @@ use super::meaning::{
 };
 use crate::signals::{CommunitySnapshot, community_louvain_on_snapshot_at};
 
-/// Texts a slice embeds at most.
 const EMBED_CHUNK: usize = 128;
 
-/// One run's inputs, `Send` so it can cross to the actor.
 pub(crate) struct MeaningRequest {
     pub content_revision: u64,
     pub generation: u64,
@@ -56,7 +44,6 @@ impl MeaningRequest {
     }
 }
 
-/// The pair search a run is in.
 enum Scan {
     Dense(VectorIndex<NodeKey>, AffinityScan<NodeKey, Vec<f32>>),
     Sparse(SparseIndex<NodeKey>, AffinityScan<NodeKey, SparseVector>),
@@ -68,8 +55,6 @@ enum Stage {
     Cluster(Vec<(NodeKey, NodeKey, f32)>),
 }
 
-/// One embedding run, resumable: embed, search, partition. A run counts once,
-/// when it starts.
 pub(crate) struct MeaningJob {
     request: MeaningRequest,
     run: u64,
@@ -92,8 +77,6 @@ impl MeaningJob {
         self.request.tag()
     }
 
-    /// Do one slice of at most `budget` pair scores (`None`: the rest of the
-    /// run). The snapshot when the run is done.
     pub(crate) fn advance(
         &mut self,
         budget: Option<usize>,
@@ -163,7 +146,6 @@ impl MeaningJob {
         }
     }
 
-    /// The vectors indexed, and the search to run over them.
     fn index(&self, vectors: Embedded, params: MeaningParams) -> Result<Stage, EmbedError> {
         let keys = &self.request.keys;
         let invalid = |error| EmbedError::Backend(format!("meaning index: {error:?}"));
@@ -224,7 +206,6 @@ impl MeaningJob {
     }
 }
 
-/// One whole embedding run.
 pub(crate) fn compute_meaning(request: MeaningRequest) -> Result<MeaningSnapshot, EmbedError> {
     MeaningJob::start(request)
         .advance(None)

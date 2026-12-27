@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Host commands around one independent reading. No storage or transport here.
 use super::*;
 
 #[derive(Clone, Debug)]
@@ -16,8 +10,6 @@ pub enum Intent {
     ForkCollection,
 }
 
-/// A concrete application implements this beside its existing domain owners.
-/// `dispatch` must recheck keys, authority, quotas and revision at the write/read.
 pub trait Owner {
     fn read(&mut self) -> Result<Snapshot, String>;
     fn dispatch(&mut self, request: &Request) -> Outcome;
@@ -40,8 +32,6 @@ impl Controller {
         self.notice = None;
         Ok(())
     }
-    /// Async hosts keep the returned non-serializable binding locally while
-    /// sending only the addressed intention to their actual domain owner.
     pub fn begin(&mut self, intent: Intent) -> Option<Request> {
         self.notice = None;
         let prepared = match intent {

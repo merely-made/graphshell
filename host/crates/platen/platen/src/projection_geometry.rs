@@ -1,47 +1,10 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Projection geometry — the geometry sidecar for a forme's **Tree** projection.
-//! (Cartography geometry moved to the canvas crate in the 2026-07-09 platen
-//! decomposition; this file keeps the pane-lane Tree geometry.)
-//!
-//! Per the composition spine (§9, §15): `forme` owns the geometry-free *semantic*
-//! arrangement (which members are present, which are tabbed together); this owns
-//! the *semantic geometry* of one projection of it, keyed `(FormeRef,
-//! ProjectionKind)` in the projection-geometry store. For the Tree projection
-//! that geometry is the split **skeleton** (axis, nesting, sibling order), each
-//! split's **fractions**, and each leaf stack's **active** tab.
-//!
-//! "Semantic geometry, not pixels": fractions are *ratios*, never rectangles, so
-//! one saved geometry renders responsively at any pane size, and is shared across
-//! panes projecting the same forme the same way (two independent layouts are
-//! *forked formes*, not one bench in two views). Leaves are **member-keyed** so a
-//! saved geometry survives re-projection and reconciles against the arrangement.
-//!
-//! A [`TreeGeometry`] is a structural mirror of the tiled layout's live split tree
-//! (platen's [`TileLayout`](crate::TileLayout)): the bridge
-//! ([`TileLayout::to_arrangement`](crate::TileLayout::to_arrangement) /
-//! [`TileLayout::from_arrangement`](crate::TileLayout::from_arrangement)) derives an
-//! `(Arrangement, TreeGeometry)` pair
-//! from a tree and rebuilds the tree from the pair, losslessly. The arrangement
-//! is the semantic + re-projection truth; this is the layout refinement over the
-//! arrangement's default flat projection ([`crate::project_tree`]).
-
 use incipit::forme::GraphMemberId;
 use serde::{Deserialize, Serialize};
 use workbench::SplitAxis;
 
-/// Split orientation. Mirrors [`workbench::SplitAxis`] with a serde impl —
-/// Genet's axis is a render contract and is deliberately serde-free, while
-/// projection geometry persists (the `(FormeRef, ProjectionKind)` store).
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Axis {
-    /// Children laid side-by-side (a horizontal split).
     Row,
-    /// Children stacked top-to-bottom (a vertical split).
     Column,
 }
 
@@ -63,26 +26,18 @@ impl From<Axis> for SplitAxis {
     }
 }
 
-/// The Tree-projection geometry of a forme: the split skeleton, each split's
-/// fractions, and each leaf stack's active tab. Member-keyed at the leaves. See
-/// the module docs for the persistence/ownership contract.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum TreeGeometry {
-    /// A leaf cell — a tab-stack of members, `active` the visible one. `active`
-    /// is clamped into range by [`Self::sanitize`].
     Stack {
         members: Vec<GraphMemberId>,
         active: usize,
     },
-    /// A split of `children` along `axis`, each carrying its fractional share of
-    /// the axis. Fractions are ratios (sum normalized to 1 by [`Self::sanitize`]).
     Split {
         axis: Axis,
         children: Vec<TreeBranch>,
     },
 }
 
-/// One child of a [`TreeGeometry::Split`]: its fractional share plus its subtree.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TreeBranch {
     pub fraction: f32,
@@ -90,7 +45,6 @@ pub struct TreeBranch {
 }
 
 impl TreeGeometry {
-    /// A lone leaf stack of one member.
     pub fn leaf(member: GraphMemberId) -> Self {
         TreeGeometry::Stack {
             members: vec![member],
@@ -98,7 +52,6 @@ impl TreeGeometry {
         }
     }
 
-    /// Every member referenced at the leaves, left-to-right / top-to-bottom.
     pub fn members(&self) -> Vec<GraphMemberId> {
         let mut out = Vec::new();
         self.collect_members(&mut out);
@@ -116,7 +69,6 @@ impl TreeGeometry {
         }
     }
 
-    /// The number of leaf stacks (cells).
     pub fn leaf_count(&self) -> usize {
         match self {
             TreeGeometry::Stack { .. } => 1,
@@ -126,9 +78,6 @@ impl TreeGeometry {
         }
     }
 
-    /// Clamp every stack's `active` into range and renormalize every split's
-    /// fractions to sum to 1 (equal shares if they sum to ~0). Applied after
-    /// loading a persisted geometry, where members may have been reconciled away.
     pub fn sanitize(&mut self) {
         match self {
             TreeGeometry::Stack { members, active } => {
@@ -139,10 +88,6 @@ impl TreeGeometry {
                 }
             },
             TreeGeometry::Split { children, .. } => {
-                // Renormalize only when the stored fractions are actually invalid (a
-                // non-positive share, or a sum drifted past a hair from 1). Valid
-                // fractions are left bit-exact, so a persist/reload round-trips the
-                // layout identically rather than nudging every divider each load.
                 let total: f32 = children.iter().map(|b| b.fraction).sum();
                 let invalid =
                     children.iter().any(|b| !(b.fraction > 0.0)) || (total - 1.0).abs() > 1e-4;

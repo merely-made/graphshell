@@ -1,7 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Read one immutable UnixFS file. The host owns the gateway and transport budgets.
 use cid::Cid;
 use libp2p_identity::PeerId;
 use percent_encoding::percent_decode_str;
@@ -10,7 +6,6 @@ use sha2::{Digest, Sha256};
 use url::Url;
 
 pub trait Gateway {
-    /// Fetch a bounded raw record or block from the configured gateway.
     fn get(
         &mut self,
         path: String,
@@ -27,7 +22,6 @@ fn message(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
-/// Restrict the adapter to key-based names and hierarchical, credential-free paths.
 pub async fn read(gateway: &mut impl Gateway, address: &Url, limit: usize) -> Result<File, String> {
     if !address.username().is_empty() || address.password().is_some() || address.port().is_some() {
         return Err("peer addresses do not accept credentials or ports".into());

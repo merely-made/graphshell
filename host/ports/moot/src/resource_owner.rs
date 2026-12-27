@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Owner bridge for an admitted reader's collection and local public content.
-//!
-//! Gemot supplies current effective contributions, versions and command gates.
-//! Eidetic verifies locally held public bytes. Reads perform no acquisition or
-//! storage writes. Private access, durable copying, hosting and application
-//! participation require their respective owners; this bridge refuses them.
-
 use eidetic::manifest::{load_manifest, resolve_blob};
 use eidetic::{BlobManifest, BlobSource, ManifestId, NoFetcher, PrivacyClass, Store};
 use gemot::moot::{
@@ -65,7 +52,6 @@ impl From<MootError> for Error {
     }
 }
 
-/// Actual owner output. Opened bytes go to the host reader, never into a card.
 #[derive(Debug)]
 pub enum Applied {
     Opened {
@@ -108,9 +94,6 @@ async fn admitted<B: Backend + Clone>(moot: &Moot<B>, reader: [u8; 32]) -> Resul
     }
 }
 
-/// Build from current owner reads. Application records are already disclosed by
-/// their owner; they retain that owner's explicit offers and lifecycle report.
-/// No offer is derived from membership, related content or this adapter.
 pub async fn snapshot<B: Backend + Clone>(
     moot: &Moot<B>,
     reader: [u8; 32],
@@ -178,8 +161,6 @@ pub async fn snapshot<B: Backend + Clone>(
             "Choose and review a destination collection first",
         )),
     };
-    // These owner APIs do not supply a cross-store transaction. Refuse a changed
-    // view rather than publishing a mixed read. Dispatch repeats the checks.
     admitted(moot, reader).await?;
     let fresh = moot
         .authorized_collection(CollectionId(collection_id), at_ms)
@@ -265,8 +246,6 @@ async fn fork_offer<B: Backend + Clone>(
     )
 }
 
-/// Handle supported intentions using current authority and identity. The host
-/// must separately route activity requests to their exact application owner.
 pub async fn dispatch<B: Backend + Clone, P: IdentityProvider + ?Sized>(
     moot: &Moot<B>,
     identity: &P,

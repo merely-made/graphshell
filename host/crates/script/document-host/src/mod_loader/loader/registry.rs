@@ -1,11 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
+
+use ::registry::diagnostics::{
+    DiagnosticEvent, DiagnosticSender, EmissionLoss, EmissionRejection, EmitOutcome,
+};
 
 use super::free_fns::{LuaPackRuntime, NativeModRuntime, WasmModRuntime};
 use super::lua_pack::AdmittedPack;
@@ -15,32 +13,42 @@ mod lua_lifecycle;
 mod registry_default;
 mod registry_impl;
 
-/// Runtime registry managing mod lifecycle and status.
-/// Handles discovery, dependency resolution, and activation of both native and WASM mods.
 pub struct ModRegistry {
-    /// All discovered mods (native + future WASM)
     manifests: HashMap<String, ModManifest>,
-    /// Current status of each mod
     status: HashMap<String, ModStatus>,
-    /// Resolved load order (topologically sorted)
     load_order: Vec<String>,
-    /// File-backed sources for admitted WASM mods.
     wasm_sources: HashMap<String, WasmModSource>,
-    /// Disabled mods for this registry instance.
     disabled_mod_ids: HashSet<String>,
-    /// Registry surface extensions installed by each active mod.
     extension_records: HashMap<String, Vec<ModExtensionRecord>>,
-    /// Host-injected WASM runtime. `None` builds skip wasm
-    /// activation (manifests still parse). Slice 68a.
     wasm_runtime: Option<std::sync::Arc<dyn WasmModRuntime>>,
-    /// Host-injected native runtime. `None` builds skip native
-    /// activation (manifests still parse). Slice 68b.
     native_runtime: Option<std::sync::Arc<dyn NativeModRuntime>>,
-    /// Host-injected Lua pack runner. `None` fails an admitted pack's
-    /// activation with a reason (command packs D6).
     lua_runtime: Option<std::sync::Arc<dyn LuaPackRuntime>>,
-    /// Admitted Lua packs, with the level each was admitted at.
     lua_packs: HashMap<String, AdmittedPack>,
+    diagnostics: LoaderDiagnostics,
+}
+
+#[derive(Default)]
+struct LoaderDiagnostics {
+    sender: Option<DiagnosticSender>,
+    loss: EmissionLoss,
+}
+
+impl LoaderDiagnostics {
+    fn message(&mut self, channel_id: &'static str, byte_len: usize) {
+        let reason = match &self.sender {
+            Some(sender) => {
+                match sender.try_send(DiagnosticEvent::MessageSent {
+                    channel_id,
+                    byte_len,
+                }) {
+                    EmitOutcome::Accepted { .. } => return,
+                    EmitOutcome::Rejected { reason, .. } => reason,
+                }
+            },
+            None => EmissionRejection::NoSink,
+        };
+        self.loss.record(reason);
+    }
 }
 
 static ACTIVE_CAPABILITIES: OnceLock<HashSet<String>> = OnceLock::new();

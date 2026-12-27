@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::projection::{PositionedEdge, PositionedNode};
 
@@ -40,7 +34,6 @@ fn paints_camera_then_edges_then_nodes() {
     );
     let cmds = list.commands();
 
-    // PushTransform + 1 edge stroke + 2 node rects + PopTransform.
     assert_eq!(cmds.len(), 5);
     assert!(matches!(cmds.first(), Some(PaintCmd::PushTransform(_))));
     assert!(matches!(cmds.last(), Some(PaintCmd::PopTransform)));
@@ -63,11 +56,6 @@ fn paints_camera_then_edges_then_nodes() {
 
 #[test]
 fn edge_weight_scales_the_stroke_width() {
-    // a-b at unit weight, c-d at the multigraph multiplicity of 2: the heavier pair paints a
-    // proportionally thicker stroke. This is the paint half of the multiplicity encoding; since
-    // the canvas's universal underlay path (project_keys -> paint_projection_filtered) feeds
-    // weighted edges in EVERY layout mode, edge thickness shows under analytic layouts too, not
-    // only force-directed. (Graph signals — edge-weight encoding.)
     let (a, b, c, d) = (
         NodeKey::new(0),
         NodeKey::new(1),
@@ -150,7 +138,6 @@ fn edge_with_missing_endpoint_is_skipped() {
         &ScenePaintStyle::default(),
         0,
     );
-    // PushTransform + 1 node rect + PopTransform; the dangling edge is skipped.
     assert_eq!(list.commands().len(), 3);
 }
 
@@ -170,7 +157,6 @@ fn empty_projection_is_just_the_camera_frame() {
 fn trim_to_faces_pulls_endpoints_to_the_radii() {
     let a = PortablePoint::new(0.0, 0.0);
     let b = PortablePoint::new(100.0, 0.0);
-    // a's face at r=10, b's at r=18 → the stroke runs 10..82 along the x-axis.
     let seg = trim_to_faces(a, b, 10.0, 18.0);
     assert_eq!(seg.len(), 2);
     assert!(
@@ -182,8 +168,6 @@ fn trim_to_faces_pulls_endpoints_to_the_radii() {
         "far end at b's face"
     );
 
-    // Faces that overlap (radii exceed the gap) fall back to center-to-center so
-    // the stroke never reverses.
     let seg = trim_to_faces(a, b, 60.0, 60.0);
     assert!((seg[0].x - 0.0).abs() < 1e-4, "fallback keeps a's center");
     assert!((seg[1].x - 100.0).abs() < 1e-4, "fallback keeps b's center");
@@ -226,8 +210,6 @@ fn camera_isometric_foreshortens_y_and_round_trips() {
 
 #[test]
 fn ground_transform_matches_to_screen_under_yaw() {
-    // The ground affine must agree with `to_screen` (which positions the upright
-    // billboards) so edges meet the cards under an orbit. Verified at yaw != 0.
     let cam = Camera {
         offset: (3.0, 5.0),
         zoom: 1.5,

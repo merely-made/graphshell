@@ -1,19 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The browser build's refusals, run on wasm32 under Node (D46):
-//! `cargo test -p mod-targets --target wasm32-unknown-unknown --test wasm`.
-//! Natively this file compiles to no tests; the unit tests in `src/lib.rs` cover desktop.
-
 use mod_targets::{Admission, Kind, Target, admit, refusal};
 use wasm_bindgen_test::wasm_bindgen_test;
 
 #[wasm_bindgen_test]
 fn this_build_is_the_browser() {
-    // A positive control: this file only runs on wasm32, so the build must say browser.
     assert_eq!(Target::current(), Target::Browser);
 }
 

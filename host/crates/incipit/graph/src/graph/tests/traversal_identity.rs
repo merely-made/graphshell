@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A traversal event's minted id, attribution and browsing session
-//! (engine-split D195, D198, D202) survive the snapshot codecs and journal
-//! replay; an idle gap or a manual split opens a new browsing session.
-
 use std::sync::{Arc, Mutex};
 
 use super::super::*;
@@ -66,7 +56,6 @@ fn snapshot_codecs_keep_traversal_ids_and_attribution() {
         assert_eq!(traversals(&restored, a, b), expected);
     }
 
-    // Control: the comparison sees an id that changed.
     let mut altered = snapshot.clone();
     let record = altered
         .edges
@@ -178,7 +167,6 @@ fn a_reopened_graph_continues_its_latest_browsing_session() {
     assert_eq!(restored.open_browsing_session(), Some(latest));
     assert!(restored.append_traversal(a, b, NavigationTrigger::Forward, Some(8)));
     assert_eq!(sessions(&restored, a, b)[2], latest);
-    // Control: past the gap the reopened graph opens a new session.
     let late = 8 + restored.browsing_idle_gap_ms();
     assert!(restored.append_traversal(a, b, NavigationTrigger::Forward, Some(late)));
     assert_ne!(sessions(&restored, a, b)[3], latest);

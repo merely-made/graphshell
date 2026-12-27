@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! One invited reader's whole flow over a carrier: the granted query answers,
-//! another is refused, a tampered invitation is refused, and a revocation
-//! stops it (graphshell:mere-cli Q4, D17).
-
 use std::fs;
 use std::path::Path;
 use std::process::{Child, Command, Output};
@@ -29,7 +19,7 @@ impl Drop for Server {
     }
 }
 
-fn run(dir: &Path, args: &[&str]) -> Output {
+pub fn run(dir: &Path, args: &[&str]) -> Output {
     Command::new(MERE)
         .current_dir(dir)
         .args(args)
@@ -37,9 +27,18 @@ fn run(dir: &Path, args: &[&str]) -> Output {
         .unwrap()
 }
 
-/// `serve_extra` and `query_extra` carry what the carrier needs (`--listen`,
-/// `--sam`).
+#[allow(dead_code)]
 pub fn invited_reader(via: &str, serve_extra: &[&str], query_extra: &[&str]) {
+    invited_reader_with(via, serve_extra, query_extra, |_, _| {});
+}
+
+#[allow(dead_code)]
+pub fn invited_reader_with(
+    via: &str,
+    serve_extra: &[&str],
+    query_extra: &[&str],
+    ready: impl FnOnce(&Path, &Value),
+) {
     let dir = tempfile::tempdir().unwrap();
     let file = |name| dir.path().join(name);
     fs::write(file("owner.seed"), "01".repeat(32)).unwrap();
@@ -75,6 +74,7 @@ pub fn invited_reader(via: &str, serve_extra: &[&str], query_extra: &[&str]) {
         assert!(Instant::now() < deadline, "the owner failed to advertise");
         thread::sleep(Duration::from_millis(50));
     }
+    ready(dir.path(), &serde_json::from_slice(&fs::read(file("paper.invite")).unwrap()).unwrap());
     let query = |invite: &str, query: &str| {
         let mut args = vec!["--identity-seed", "reader.seed", "query", "--invite", invite, "--query", query];
         args.extend_from_slice(query_extra);

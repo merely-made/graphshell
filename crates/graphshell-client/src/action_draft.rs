@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Host-owned editable state for one endpoint-advertised action.
-//!
-//! The portable protocol deliberately carries only an action descriptor and
-//! bounded choices. A host needs a separate object for the user's selections,
-//! validation result, and the snapshot position at which it may invoke. This
-//! module supplies that object without choosing a renderer, persistence model,
-//! or endpoint authority.
-
 use std::collections::BTreeMap;
 
 use chirograph::{
@@ -20,10 +6,6 @@ use chirograph::{
 };
 use sceno::InstanceId;
 
-/// The snapshot-local target an action draft will invoke when it is submitted.
-///
-/// This is host state, not a portable form field: endpoints still validate the
-/// session, target, epoch, revision, payload, and authority independently.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActionDraftTarget {
     pub session: ProjectionSession,
@@ -32,8 +14,6 @@ pub struct ActionDraftTarget {
     pub observed_revision: Revision,
 }
 
-/// One choice as a renderer may present it. `value` remains the exact opaque
-/// endpoint value, while label and description are presentation data.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActionDraftChoice {
     pub value: String,
@@ -42,8 +22,6 @@ pub struct ActionDraftChoice {
     pub selected: bool,
 }
 
-/// One bounded choice field as a renderer or accessibility bridge may present
-/// it. The protocol only has choice fields in v1, so this stays concrete.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActionDraftField {
     pub name: String,
@@ -53,11 +31,6 @@ pub struct ActionDraftField {
     pub choices: Vec<ActionDraftChoice>,
 }
 
-/// Renderer-neutral semantic projection of a draft.
-///
-/// A browser may turn this into labelled choice controls; a native host may
-/// expose the same labels, required state, and selected values through its
-/// accessibility tree. Neither projection gets to reinterpret opaque values.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActionDraftSemantics {
     pub label: String,
@@ -67,7 +40,6 @@ pub struct ActionDraftSemantics {
     pub submit_label: String,
 }
 
-/// A user-editable action descriptor plus its chosen exact values.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActionDraft {
     action: AdvertisedAction,
@@ -76,9 +48,6 @@ pub struct ActionDraft {
 }
 
 impl ActionDraft {
-    /// Open a draft for an action whose form has already been disclosed by an
-    /// endpoint. Static form defects remain visible as a validation error at
-    /// submit time, rather than becoming host-defined defaults.
     pub fn new(action: AdvertisedAction) -> Self {
         Self {
             action,
@@ -99,8 +68,6 @@ impl ActionDraft {
         self.error.as_deref()
     }
 
-    /// Select one advertised value. Unknown field names and values are
-    /// rejected immediately, before a host ever attempts an endpoint call.
     pub fn choose(
         &mut self,
         field_name: impl AsRef<str>,
@@ -142,9 +109,6 @@ impl ActionDraft {
         }
     }
 
-    /// Compose an invocation at the exact snapshot position where this draft
-    /// was opened. A stale response is therefore ordinary endpoint truth, not
-    /// a host guess about whether a selection remains valid.
     pub fn invocation(
         &mut self,
         target: &ActionDraftTarget,
@@ -168,7 +132,6 @@ impl ActionDraft {
         }
     }
 
-    /// Return the shared renderer/accessibility model for the current draft.
     pub fn semantics(&self) -> ActionDraftSemantics {
         let fields = self
             .action

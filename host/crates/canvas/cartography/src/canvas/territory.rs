@@ -1,50 +1,20 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The territory field (graph grammar, DECISIONS 2026-10-16; the specimen's
-//! 2a, "the base scene language"): each domain claims the ground nearest its
-//! nodes, tiered by how clearly it belongs, that is, by the margin by which
-//! the nearest domain beats the runner-up. It is a field over wherever the
-//! nodes are, so it works under forces or any arrangement, and it is drawn
-//! beneath everything else. Domains are sites, coloured by category (the
-//! theme's, when the host passes them; `grammar_view.rs`).
-
-use std::collections::BTreeMap;
-
 use kernel::geometry::PortablePoint;
 use paint_list_api::{ColorF, CommonPlacement, LayoutPoint, LayoutRect, PaintCmd, RectItem};
 
 use super::Canvas;
 
-/// Maximum cells on either grid axis. The shorter axis follows the aspect,
-/// bounding the number of samples even for a very tall or wide viewport.
 const COLUMNS: usize = 48;
-/// The three tiers' fill alphas (`--g-tier-1…3`).
 pub const TIER_ALPHA: [f32; 3] = [0.06, 0.11, 0.17];
-/// Beyond this many nodes the field is not drawn: the grid costs columns ×
-/// rows × nodes each frame.
 pub const MAX_TERRITORY_NODES: usize = 2000;
 
-/// One run of grid cells in the sampling plane, claimed by one domain.
-/// [`territory`] returns world coordinates; the canvas samples its viewport
-/// in screen coordinates while measuring claims through the inverse camera.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TerritoryRun {
     pub min: PortablePoint,
     pub max: PortablePoint,
     pub domain: usize,
-    /// 1 (contested) to 3 (clearly held).
     pub tier: u8,
 }
 
-/// The territory of `sites` (position, domain index) over their bounds grown
-/// by `margin` on every side, as row runs. A cell's tier is the gap between
-/// its nearest domain's distance and the nearest other domain's, in units of
-/// `unit`: under one is tier 1, under two tier 2, else tier 3. With one domain
-/// everything it reaches is tier 3.
 pub fn territory(sites: &[(PortablePoint, usize)], margin: f32, unit: f32) -> Vec<TerritoryRun> {
     let Some(first) = sites.first() else {
         return Vec::new();
@@ -76,8 +46,8 @@ fn territory_in_rect(
     let columns = (width / cell).ceil().clamp(1.0, COLUMNS as f32) as usize;
     let rows = (height / cell).ceil().clamp(1.0, COLUMNS as f32) as usize;
     let unit = unit.max(f32::EPSILON);
-    let domains = sites.iter().map(|(_, d)| d + 1).max().unwrap_or(1);
-    let mut best = vec![f32::INFINITY; domains];
+    let mut sites = sites.to_vec();
+    sites.sort_by(|a, b| a.0.x.total_cmp(&b.0.x));
     let mut runs: Vec<TerritoryRun> = Vec::new();
     for row in 0..rows {
         let bottom = if row + 1 == rows {
@@ -96,7 +66,7 @@ fn territory_in_rect(
                 (x0 + (column + 1) as f32 * cell).min(x1)
             };
             let (x, y) = to_world((left + right) * 0.5, y);
-            let claim = claim_at(sites, x, y, unit, &mut best);
+            let claim = claim_at(&sites, x, y, unit);
             let lo = PortablePoint::new(left, top);
             let hi = PortablePoint::new(right, bottom);
             match (&mut open, claim) {
@@ -119,29 +89,31 @@ fn territory_in_rect(
     runs
 }
 
-/// The domain nearest `(x, y)` and its tier. `best` is scratch, one slot per
-/// domain index, so a frame's grid allocates nothing per cell.
-fn claim_at(
-    sites: &[(PortablePoint, usize)],
-    x: f32,
-    y: f32,
-    unit: f32,
-    best: &mut [f32],
-) -> (usize, u8) {
-    best.fill(f32::INFINITY);
-    for (p, domain) in sites {
-        let d = (p.x - x).powi(2) + (p.y - y).powi(2);
-        if d < best[*domain] {
-            best[*domain] = d;
-        }
-    }
+/// `sites` must be sorted by x: the search runs outward from `x` and stops
+/// once the horizontal gap alone exceeds the runner-up's distance.
+fn claim_at(sites: &[(PortablePoint, usize)], x: f32, y: f32, unit: f32) -> (usize, u8) {
     let (mut first, mut d1, mut d2) = (0, f32::INFINITY, f32::INFINITY);
-    for (domain, d) in best.iter().copied().enumerate() {
-        if d < d1 {
+    let mut offer = |(p, domain): &(PortablePoint, usize)| {
+        let across = (p.x - x).powi(2);
+        if across > d2 {
+            return false;
+        }
+        let (d, domain) = (across + (p.y - y).powi(2), *domain);
+        if d1.is_finite() && domain == first {
+            d1 = d1.min(d);
+        } else if d < d1 || (d == d1 && domain < first) {
             (d2, d1, first) = (d1, d, domain);
         } else if d < d2 {
             d2 = d;
         }
+        true
+    };
+    let (left, right) = sites.split_at(sites.partition_point(|(p, _)| p.x < x));
+    let (mut left, mut right) = (left.iter().rev(), right.iter());
+    let (mut go_left, mut go_right) = (true, true);
+    while go_left || go_right {
+        go_left = go_left && left.next().is_some_and(&mut offer);
+        go_right = go_right && right.next().is_some_and(&mut offer);
     }
     let tier = if d2.is_infinite() {
         3
@@ -156,7 +128,6 @@ fn claim_at(
 }
 
 impl Canvas {
-    /// Draw the territory field beneath the graph, or stop drawing it.
     pub fn set_territory_field(&mut self, on: bool) {
         self.territory_field = on;
     }
@@ -165,26 +136,18 @@ impl Canvas {
         self.territory_field
     }
 
-    /// Cover the entire visible viewport. Runs are in screen coordinates;
-    /// nearest-domain distances are measured in world coordinates, so pan,
-    /// zoom and camera rotation retain the same underlying spatial field.
     pub(crate) fn territory_runs(&mut self) -> Vec<TerritoryRun> {
-        if !self.territory_field || self.graph.nodes().count() > MAX_TERRITORY_NODES {
+        if !self.territory_field || self.graph.node_count() > MAX_TERRITORY_NODES {
             return Vec::new();
         }
-        let sites = self.channels.sites(&self.graph).clone();
-        let mut names: Vec<&String> = sites.values().collect();
-        names.sort();
-        names.dedup();
-        let index: BTreeMap<&String, usize> =
-            names.into_iter().enumerate().map(|(i, n)| (n, i)).collect();
+        self.sites.refresh(&self.graph);
         let placed: Vec<(PortablePoint, usize)> = self
             .view
             .positions()
             .filter(|(key, _)| self.node_visible_in_canvas(*key))
             .filter_map(|(key, at)| {
-                let site = sites.get(&key)?;
-                Some((PortablePoint::new(at.x, at.y), index[site]))
+                let site = self.sites.rank(key)? as usize;
+                Some((PortablePoint::new(at.x, at.y), site))
             })
             .collect();
         let body = seiche::NODE_BODY_RADIUS;
@@ -279,6 +242,41 @@ mod tests {
         assert_eq!(at(140.0, 0.0), (1, 3), "deep in domain 1");
         let (_, border) = at(10.0, 0.0);
         assert_eq!(border, 1, "contested near the bisector");
+    }
+
+    #[test]
+    fn the_outward_search_finds_the_same_claims_as_measuring_every_site() {
+        let mut seed = 7u32;
+        let mut next = |span: u32| {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            (seed >> 8) % span
+        };
+        for (count, domains) in [(1, 1), (2, 2), (40, 3), (300, 50), (300, 1)] {
+            let mut sites: Vec<_> = (0..count)
+                .map(|_| {
+                    let at = PortablePoint::new(next(60) as f32 * 10.0, next(40) as f32 * 10.0);
+                    (at, next(domains) as usize)
+                })
+                .collect();
+            sites.sort_by(|a, b| a.0.x.total_cmp(&b.0.x));
+            for _ in 0..400 {
+                let (x, y) = (next(140) as f32 * 5.0 - 50.0, next(100) as f32 * 5.0 - 50.0);
+                let mut best = vec![f32::INFINITY; domains as usize];
+                for (p, domain) in &sites {
+                    best[*domain] = best[*domain].min((p.x - x).powi(2) + (p.y - y).powi(2));
+                }
+                let mut order: Vec<_> = best.into_iter().zip(0usize..).collect();
+                order.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+                let margin = order.get(1).map_or(f32::INFINITY, |second| second.0.sqrt())
+                    - order[0].0.sqrt();
+                let tier = match margin / 20.0 {
+                    m if m < 1.0 => 1,
+                    m if m < 2.0 => 2,
+                    _ => 3,
+                };
+                assert_eq!(claim_at(&sites, x, y, 20.0), (order[0].1, tier), "{x} {y}");
+            }
+        }
     }
 
     #[test]

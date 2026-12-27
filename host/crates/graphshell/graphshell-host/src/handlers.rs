@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! User-configurable offers for handing an address to another application.
-
 use chirograph::{AdvertisedAction, IntentEffect, IntentReference, PresentationSemantics};
 use kernel::address::AddressKind;
 use serde::{Deserialize, Serialize};
@@ -32,8 +24,6 @@ pub fn inspect_handler() -> HandlerOffer {
     }
 }
 
-/// Opens a web address in the browser this surface is attached to, through
-/// that browser's own tab API. No other application is launched.
 pub fn attached_browser_handler() -> HandlerOffer {
     HandlerOffer {
         id: ATTACHED_BROWSER_HANDLER.into(),
@@ -43,14 +33,10 @@ pub fn attached_browser_handler() -> HandlerOffer {
     }
 }
 
-/// The installed browser profile's offers. Native dispatch
-/// ([`SYSTEM_DEFAULT_HANDLER`]) arrives only with an admitted native host.
 pub fn local_profile_handlers() -> HandlerRegistry {
     HandlerRegistry::new(vec![inspect_handler(), attached_browser_handler()])
 }
 
-/// The address the attached browser may open: HTTP(S) with a host. Other
-/// schemes are refused here, never passed on to a shell or another handler.
 pub fn attached_browser_target(address: &str) -> Result<url::Url, String> {
     let url = url::Url::parse(address).map_err(|error| format!("invalid address: {error}"))?;
     if matches!(url.scheme(), "http" | "https") && url.host_str().is_some() {
@@ -63,17 +49,12 @@ pub fn attached_browser_target(address: &str) -> Result<url::Url, String> {
     }
 }
 
-/// Who can open a copied reference.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReferenceReach {
-    /// A network address another client can try.
     Network,
-    /// A loopback host or local file: only this device can open it.
     ThisDevice,
 }
 
-/// An address copied as-is for someone else. Nothing is published, signed or
-/// granted: forwarding it gives others exactly what the address gives them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReferenceLink {
     pub address: String,
@@ -83,9 +64,7 @@ pub struct ReferenceLink {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReferenceRefusal {
     Invalid,
-    /// A graph or identity id only this store resolves; not a link.
     LocalId(String),
-    /// Inline content or a browser-internal or executable scheme.
     NotALink(String),
 }
 
@@ -107,8 +86,6 @@ impl std::fmt::Display for ReferenceRefusal {
     }
 }
 
-/// Prepare a reference to `address`, kept exactly as stored, query and
-/// fragment included. Graph ids, inline content and internal schemes refuse.
 pub fn prepare_reference(address: &str) -> Result<ReferenceLink, ReferenceRefusal> {
     let url = url::Url::parse(address.trim()).map_err(|_| ReferenceRefusal::Invalid)?;
     let scheme = url.scheme();
@@ -147,7 +124,6 @@ fn is_loopback(host: &url::Host<&str>) -> bool {
     }
 }
 
-/// A web-only offer. The receiving native host owns browser dispatch.
 pub fn web_browser_handler() -> HandlerOffer {
     HandlerOffer {
         id: SYSTEM_DEFAULT_HANDLER.into(),
@@ -157,7 +133,6 @@ pub fn web_browser_handler() -> HandlerOffer {
     }
 }
 
-/// The typed payload accepted by Graphshell's local open intent.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OpenAddressV1 {
@@ -165,10 +140,6 @@ pub struct OpenAddressV1 {
     pub handler: String,
 }
 
-/// A handler the host is willing to offer for selected address kinds.
-///
-/// This is a semantic offer, not an executable command line. Native launch
-/// authority remains outside the portable Graphshell/Mere cone.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HandlerOffer {
     pub id: String,
@@ -199,7 +170,6 @@ impl HandlerOffer {
     }
 }
 
-/// Ordered handler policy. Hosts replace or reorder this list from settings.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct HandlerRegistry {
     offers: Vec<HandlerOffer>,

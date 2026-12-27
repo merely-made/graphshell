@@ -1,0 +1,9 @@
+log requirement 9: the host themes the view by its tokens alone
+settle 2
+capture r9_centre_light
+act theme-dark
+settle 2
+capture r9_centre_dark
+resize 280 700
+settle 3
+capture r9_side_dark

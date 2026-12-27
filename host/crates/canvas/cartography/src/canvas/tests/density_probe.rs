@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The Density convergence probe: repeated passes at the catalog's defaults
-//! with no stop test, so every candidate test can be read off one trace.
-//! Each pass prints the law's own numbers (mean shift in spacings, the
-//! fresh field's CV) beside the canvas's (Spearman of mass against area,
-//! density CV, overlaps). Ignored; run optimized with `--ignored --nocapture`.
-
 use crate::canvas::tests::ThroughView;
 use std::sync::Arc;
 
@@ -17,7 +5,6 @@ use super::density::{generated, run, seeded, uniform};
 use crate::canvas::physics_catalog::{PhysicsLaw, PhysicsMassSource};
 use seiche::{Density, DensityGrid, DensityStop, Force, ForceContext};
 
-/// Shares a law with the canvas so the probe can read its pass history.
 struct Shared(Arc<Density>);
 
 impl seiche::Declared for Shared {
@@ -74,8 +61,6 @@ fn density_convergence_probe() {
                 .set_forces(vec![Box::new(Shared(law.clone()))]);
             let mut stats_time = std::time::Duration::ZERO;
             let started = std::time::Instant::now();
-            // Pass k closes on tick 60k + 1: one tick to begin, then a pass
-            // of sixty, so the canvas reads where the law took its numbers.
             run(&mut canvas, 1);
             for pass in 1..=PASSES {
                 run(&mut canvas, 60);

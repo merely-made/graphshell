@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The channel registry and the Meaning channel (dynamics grammar plan, G2):
-//! every channel resolves by id, Group pull by cluster reads the partition
-//! Columns (by cluster) lays out, and one Meaning snapshot per content key
-//! feeds Kinds, Group pull, the affinity force and the groups channel. The
-//! lexical fallback's purity on the topic fixture is recorded here; the
-//! sentence model's, on the host's device, in `tests/meaning_device.rs`.
-
 use super::meaning_topics::{community, f_measure, inverse_purity, partition, purity, topic_graph};
 use super::*;
 use crate::canvas::channels::{Channel, ChannelFamily, ChannelValues};
@@ -26,14 +13,8 @@ fn topic_canvas() -> (Canvas, Vec<NodeKey>, HashMap<NodeKey, usize>) {
     (Canvas::with_graph(graph), keys, topics)
 }
 
-/// Steps the with/without runs take, so each is read at rest (F176). Under
-/// rapier 0.36, Springs on the topic fixture rests from a scatter by about
-/// 10 000 (energy 12.5 at 6 000, 0.009 at 10 000) and Group pull by cluster by
-/// about 18 000 (326 at 6 000, 1.3 at 12 000, 0.002 at 18 000).
 const SETTLED_STEPS: usize = 18_000;
 
-/// Seed every node at a fixed pseudo-random spot in a 640-wide square, the
-/// same for every run and blind to every partition.
 fn scatter(canvas: &mut Canvas) {
     let mut state: u64 = 0x5CA7;
     let mut next = || {
@@ -54,15 +35,12 @@ fn scatter(canvas: &mut Canvas) {
     canvas.physics.seed(seeds);
 }
 
-/// Step the inline physics `count` times, as frames do, without painting.
 fn steps(canvas: &mut Canvas, count: usize) {
     for _ in 0..count {
         canvas.physics.advance_frame(&mut canvas.view);
     }
 }
 
-/// Between-group centroid distance over within-group spread, for `groups`
-/// at the canvas's current positions.
 fn separation(canvas: &Canvas, groups: &[(NodeKey, u32)]) -> f32 {
     let at: HashMap<NodeKey, Point2D<f32>> = canvas.view.positions().collect();
     let mut members: HashMap<u32, Vec<Point2D<f32>>> = HashMap::new();
@@ -92,7 +70,6 @@ fn separation(canvas: &Canvas, groups: &[(NodeKey, u32)]) -> f32 {
     (gap / pairs) / within.max(1e-3)
 }
 
-/// What one with/without run reads.
 struct Reading {
     compact_cluster: f32,
     compact_site: f32,
@@ -102,8 +79,6 @@ struct Reading {
     stats: crate::canvas::LayoutStats,
 }
 
-/// Mean within-group RMS spread over the whole layout's RMS spread: lower is
-/// tighter groups.
 fn compactness(canvas: &Canvas, groups: &[(NodeKey, u32)]) -> f32 {
     let at: HashMap<NodeKey, Point2D<f32>> = canvas.view.positions().collect();
     let rms = |points: &[Point2D<f32>]| {
@@ -122,9 +97,6 @@ fn compactness(canvas: &Canvas, groups: &[(NodeKey, u32)]) -> f32 {
     within / rms(&all).max(1e-3)
 }
 
-/// The mean share of each node's three nearest neighbours (in canvas space)
-/// that share its group: one for a layout that gathers every group, about a
-/// group's share of the nodes for one blind to the groups.
 fn agreement(canvas: &Canvas, groups: &[(NodeKey, u32)]) -> f32 {
     let of: HashMap<NodeKey, u32> = groups.iter().copied().collect();
     let at: Vec<(NodeKey, Point2D<f32>)> = canvas.view.positions().collect();
@@ -146,8 +118,6 @@ fn agreement(canvas: &Canvas, groups: &[(NodeKey, u32)]) -> f32 {
     total / at.len() as f32
 }
 
-/// One row of the purity receipt: purity, inverse purity, their harmonic
-/// mean, the group count, and the harmonic mean against shuffled topics.
 pub(crate) fn purity_row(
     name: &str,
     groups: &[(NodeKey, u32)],
@@ -165,8 +135,6 @@ pub(crate) fn purity_row(
     (f, control)
 }
 
-/// Print each large group's counts by category: where a partition puts each
-/// category, for the receipts.
 pub(crate) fn print_confusion(
     name: &str,
     groups: &[(NodeKey, u32)],
@@ -181,11 +149,6 @@ pub(crate) fn print_confusion(
     }
 }
 
-/// F34's lexical bar on the arXiv fixture (F42, F43): the lexical fallback
-/// beats the shuffled-topic control, site and structure. On a flat title list
-/// site and structure are the two degenerate partitions: every title is on
-/// `arxiv.org` (one group) and no title links another (Louvain leaves every
-/// title alone), so each stands for a channel that knows nothing of topics.
 #[test]
 fn the_lexical_fallback_records_its_purity_on_the_arxiv_fixture() {
     use super::meaning_topics::{arxiv_graph, shuffled};
@@ -232,7 +195,6 @@ fn the_lexical_fallback_records_its_purity_on_the_arxiv_fixture() {
         MeaningParams::LEXICAL,
     );
     print_confusion("arxiv lexical meaning", &snapshot.groups, &topics);
-    // The tuning's neighbourhood, for the record.
     let texts: Vec<String> = keys
         .iter()
         .map(|k| canvas.graph().get_node(*k).unwrap().title.clone())
@@ -261,7 +223,6 @@ fn the_lexical_fallback_records_its_purity_on_the_arxiv_fixture() {
             );
         }
     }
-    // F34: the lexical fallback beats the controls.
     assert!(meaning.0 > meaning.1, "beats shuffled topics: {meaning:?}");
     assert!(
         meaning.0 > site.0,
@@ -273,8 +234,6 @@ fn the_lexical_fallback_records_its_purity_on_the_arxiv_fixture() {
     );
 }
 
-/// The request every engine-comparison receipt runs: the topic fixture's
-/// titles, in key order.
 fn topic_request(engine: std::sync::Arc<dyn MeaningEngine>) -> MeaningRequest {
     let (graph, keys, _) = topic_graph();
     MeaningRequest {
@@ -290,9 +249,6 @@ fn topic_request(engine: std::sync::Arc<dyn MeaningEngine>) -> MeaningRequest {
     }
 }
 
-/// F35: lexical pairs come from ESP's sparse index, and they are the dense
-/// index's pairs exactly (the same hashed vectors, bit-identical scores), so
-/// the recorded purity stands; the control is the dense run itself.
 #[test]
 fn the_sparse_lexical_search_matches_the_dense_one() {
     let sparse =
@@ -313,9 +269,6 @@ fn the_sparse_lexical_search_matches_the_dense_one() {
     assert_eq!(sparse.groups, dense.groups);
 }
 
-/// F35's off-frame run: sliced, a run spreads over frames, a bounded number
-/// of pair scores each, and lands with the snapshot a whole run gives; it
-/// counts once. While it is in flight Kinds by meaning reads site.
 #[test]
 fn a_sliced_run_lands_over_frames_with_the_whole_runs_snapshot() {
     let (mut whole, _, _) = topic_canvas();
@@ -325,7 +278,6 @@ fn a_sliced_run_lands_over_frames_with_the_whole_runs_snapshot() {
     assert_eq!(expected.steps, 1);
 
     let (mut canvas, _, _) = topic_canvas();
-    // 32 nodes: 64 scores is two rows a frame, so the scan alone is 16 slices.
     canvas.set_meaning_slice(Some(64));
     canvas.pick_kind(PhysicsKindSource::Meaning);
     canvas.pick_law(PhysicsLaw::Kinds).expect("not refused");
@@ -358,9 +310,6 @@ fn a_sliced_run_lands_over_frames_with_the_whole_runs_snapshot() {
     );
 }
 
-/// F33's key is the graph's own counter, so a different graph can read the
-/// same value: replacing the graph forgets the snapshot (the control: the
-/// counters match, yet the run happens).
 #[test]
 fn a_replaced_graph_earns_its_own_run_whatever_its_revision_reads() {
     let (mut canvas, _, _) = topic_canvas();
@@ -375,8 +324,6 @@ fn a_replaced_graph_earns_its_own_run_whatever_its_revision_reads() {
         "the counters agree"
     );
     canvas.set_graph(other);
-    // The swap rebuilds the graph-bound law, which runs Meaning for the new
-    // graph at once rather than reading the old graph's snapshot.
     for _ in 0..3 {
         canvas.frame(800, 600);
     }
@@ -389,10 +336,6 @@ fn a_replaced_graph_earns_its_own_run_whatever_its_revision_reads() {
     );
 }
 
-/// F35's cost receipt: a lexical run's time by graph size, whole through the
-/// sparse search, beside the dense search it replaced, and the slowest slice
-/// at the wasm default. Run in release:
-/// `cargo test --release -p pictograph --features canvas --lib -- --ignored meaning_cost --nocapture`
 #[test]
 #[ignore = "a timing receipt: run in release"]
 fn meaning_cost_by_graph_size() {
@@ -459,9 +402,6 @@ fn meaning_cost_by_graph_size() {
     }
 }
 
-/// F50's knob: the partition's resolution. At 1 it is the classical
-/// modularity Louvain always ran, partition for partition; away from 1 it
-/// moves the partition (the control: the knob is wired to something).
 #[test]
 fn the_partitions_resolution_is_one_by_default_and_moves_the_partition() {
     let request = |resolution| {

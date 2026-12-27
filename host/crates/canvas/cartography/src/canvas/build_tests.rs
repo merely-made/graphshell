@@ -1,23 +1,28 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Tests for `build.rs` (sample graph, simulation construction, relation-edge
-//! builders). Split into a sibling file per the 600-LOC ceiling.
-
 use kernel::graph::fixtures::GraphFixtures;
 use std::collections::{HashMap, HashSet};
 
 use euclid::default::Point2D;
 use kernel::graph::{Graph, NodeKey};
 use layout_dom_api::{LayoutDom, LayoutDomMut};
-use mere::model::RelationSelector;
 
 use crate::canvas::build::*;
 use crate::canvas::seiche_bridge::{build_simulation, visible_relation_edges};
 use crate::canvas::{Canvas, palette};
+
+fn joined(graph: &Graph) -> Vec<(NodeKey, NodeKey)> {
+    Canvas::with_graph(graph.clone())
+        .held_links()
+        .pairs()
+        .collect()
+}
+
+fn one_element() -> (genet_scripted_dom::ScriptedDom, genet_scripted_dom::NodeId) {
+    let mut tier = crate::canvas::node_tier::NodeTier::new();
+    let (mut dom, _) = tier.build_pool(1);
+    let gnode = tier.dom[0].gnode;
+    set_style(&mut dom, gnode, "");
+    (dom, gnode)
+}
 
 fn computed_value(
     dom: &genet_scripted_dom::ScriptedDom,
@@ -76,17 +81,6 @@ fn sample_graph_has_nodes_and_edges() {
 }
 
 #[test]
-fn pool_has_a_gnode_per_node() {
-    let g = sample_graph();
-    let (_dom, gnode_of, _stage) = build_pool_dom(&g);
-    assert_eq!(
-        gnode_of.len(),
-        g.nodes().count(),
-        "the pre-materialized pool has one gnode per graph node",
-    );
-}
-
-#[test]
 fn simulation_has_a_body_per_node_and_the_edge_topology() {
     let g = sample_graph();
     let sim = build_simulation(&g);
@@ -136,15 +130,9 @@ fn visible_relation_edges_keeps_one_tuple_per_cell_and_drops_hidden_ones() {
     );
 }
 
-/// The load-bearing check for the palette-as-custom-properties move: the sheet
-/// names no color, so if genet's cascade ever stopped substituting `var()` the
-/// gnodes would silently lose their fill. Assert the *resolved* computed color,
-/// not the sheet text.
 #[test]
 fn gnode_fill_resolves_from_the_palette_custom_properties() {
-    let g = sample_graph();
-    let (dom, gnode_of, _stage) = build_pool_dom(&g);
-    let gnode = *gnode_of.values().next().expect("the pool has gnodes");
+    let (dom, gnode) = one_element();
 
     let idle_bg = palette::rgb(palette::IDLE.bg);
     assert_eq!(
@@ -160,13 +148,9 @@ fn gnode_fill_resolves_from_the_palette_custom_properties() {
     );
 }
 
-/// Each activation class pulls its own `--node-*` pair, and selection wins. This
-/// pins the class-to-var wiring the host relies on when it pushes node state.
 #[test]
 fn each_gnode_state_class_resolves_its_own_palette_entry() {
-    let g = sample_graph();
-    let (mut dom, gnode_of, _stage) = build_pool_dom(&g);
-    let gnode = *gnode_of.values().next().expect("the pool has gnodes");
+    let (mut dom, gnode) = one_element();
 
     for (class, expected) in [
         ("gnode gnode-open", palette::OPEN),
@@ -190,13 +174,9 @@ fn each_gnode_state_class_resolves_its_own_palette_entry() {
     }
 }
 
-/// The representation ladder must reach properties that alter the rendered
-/// face, while leaving the gnode's measured box to the common geometry rule.
 #[test]
 fn representation_classes_change_caption_density_and_live_emphasis() {
-    let g = sample_graph();
-    let (mut dom, gnode_of, _stage) = build_pool_dom(&g);
-    let gnode = *gnode_of.values().next().expect("the pool has gnodes");
+    let (mut dom, gnode) = one_element();
     let caption = dom
         .dom_children(gnode)
         .next()
@@ -276,23 +256,22 @@ fn independent_assertions_group_into_one_drawn_link() {
         graph.get_relation(key).unwrap().semantic_statements().len(),
         2
     );
-    assert_eq!(dedup_edges(&graph), vec![(a, b)]);
+    assert_eq!(joined(&graph), vec![(a, b)]);
     assert!(graph.retract_semantic_statement(a, b, &alice.statement_id));
     assert_eq!(
-        dedup_edges(&graph),
+        joined(&graph),
         vec![(a, b)],
         "Bob still draws the link"
     );
     assert!(graph.retract_semantic_statement(a, b, &bob.statement_id));
-    assert!(dedup_edges(&graph).is_empty());
+    assert!(joined(&graph).is_empty());
 }
 
 pub(super) fn shown_content_graph() -> (Graph, [NodeKey; 5]) {
     use kernel::persistence::PersistedShownResource;
     use mere::model::resource::ResourceNode;
     use mere::model::{
-        PersistedEdge, PersistedResourceRecord, PersistedSemanticEdgeData,
-        PersistedSemanticStatement,
+        PersistedEdge, PersistedResourceRecord, PersistedSemanticStatement,
     };
     let mut graph = Graph::new();
     let keys = ["a", "alias-a", "b", "alias-b", "unbound"].map(|suffix| {

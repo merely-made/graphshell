@@ -1,27 +1,14 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The kinds of mod project and the media types a parser declares.
-
 use document_host::World;
 
-/// What a project's component is: the world it must export (`kind` in `mod.toml`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ModKind {
-    /// A document script: `document-core`.
     #[default]
     Document,
-    /// A parser: `parser-guest`.
     Parser,
-    /// A viewer: `viewer-guest`.
     Viewer,
 }
 
 impl ModKind {
-    /// The word `mod.toml` carries.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Document => "document",
@@ -30,9 +17,6 @@ impl ModKind {
         }
     }
 
-    /// # Errors
-    ///
-    /// The word is not one of the three kinds; the message names them.
     pub fn parse(word: &str) -> Result<Self, String> {
         match word {
             "document" => Ok(Self::Document),
@@ -44,7 +28,6 @@ impl ModKind {
         }
     }
 
-    /// The world the host `check` compares a component's exports with.
     pub fn world(self) -> World {
         match self {
             Self::Document => World::document_core(),
@@ -60,8 +43,6 @@ impl ModKind {
     }
 }
 
-/// A media type reduced to its essence: parameters dropped, lowercase. `None` when it is
-/// not `type/subtype` of token characters, so a manifest cannot declare junk.
 pub fn normalize_media_type(raw: &str) -> Option<String> {
     let essence = raw.split(';').next()?.trim().to_ascii_lowercase();
     let (kind, sub) = essence.split_once('/')?;

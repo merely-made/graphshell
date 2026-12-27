@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! N4: host-facing projection of Notochord owner policy.
-//!
-//! The editable model stays in Notochord and persistence stays in
-//! sporran. This module turns that model into plain settings rows and
-//! a headed receipt. It never serializes carrier facts or an admitted
-//! principal.
-
 use std::fmt::Write;
 use std::io;
 use std::path::Path;
@@ -23,46 +10,28 @@ use sporran::{load_notochord_policy, save_notochord_policy};
 
 use crate::admission::PROJECTION_SERVICE;
 
-/// Murm's point-to-point service path.
 pub const MURM_SERVICE: &str = "/services/murm";
 
-/// One service row shown to the owner.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ServicePolicyView {
-    /// Structural service path.
     pub path: String,
-    /// Plain access label.
     pub access: &'static str,
-    /// Admission domain offered by the owner.
     pub domain: String,
-    /// Admission actions offered by the owner.
     pub actions: Vec<String>,
-    /// Whether this service insists on carrier-authenticated identity.
     pub requires_transport_identity: bool,
-    /// Owner-selected concurrent-session ceiling.
     pub max_sessions: Option<u32>,
 }
 
-/// Host-neutral settings view for one network.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PolicySettingsView {
-    /// Human-readable network id prefix.
     pub network: String,
-    /// Accepted vocabulary revisions.
     pub profiles: Vec<String>,
-    /// Number of accepted Personae roots.
     pub trusted_roots: usize,
-    /// Service settings, sorted by path.
     pub services: Vec<ServicePolicyView>,
-    /// Discovery is an independent setting.
     pub discovery: bool,
-    /// Transit is an independent setting.
     pub transit: bool,
-    /// Verified revocations retained for restart.
     pub revocations: usize,
-    /// Maximum hello bytes.
     pub max_hello_bytes: u32,
-    /// Handshake deadline.
     pub handshake_deadline_ms: u32,
 }
 
@@ -111,26 +80,18 @@ fn access_label(access: ServiceAccess) -> &'static str {
     }
 }
 
-/// One stage in the headed independence receipt.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PolicyReceiptStage {
-    /// What the owner did.
     pub title: String,
-    /// What remained true afterwards.
     pub note: String,
-    /// Projected settings.
     pub view: PolicySettingsView,
 }
 
-/// Complete N4 headed receipt.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PolicyReceipt {
-    /// Ordered owner edits and restart state.
     pub stages: Vec<PolicyReceiptStage>,
 }
 
-/// Run N4's owner-policy scenario through the real persistence seam, in the
-/// persona's settings directory the caller names.
 pub fn run_n4_policy_scenario(settings_dir: &Path) -> io::Result<PolicyReceipt> {
     let network_id = NetworkId([9; 32]);
     let mut network = OwnerNetworkPolicy::closed(network_id);
@@ -198,7 +159,6 @@ fn stage(title: &str, note: &str, settings: &OwnerNetworkPolicy) -> PolicyReceip
     }
 }
 
-/// Render the N4 scenario as responsive semantic HTML.
 pub fn render_n4_policy_receipt(receipt: &PolicyReceipt) -> String {
     let mut html = String::from(
         r#"<!doctype html>

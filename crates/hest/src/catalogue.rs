@@ -1,18 +1,5 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
-//! The stack's shared command ids (Scenograph editor plan, SE49 and SE50).
-//!
-//! A verb gets an id here when a second host offers it or ux-events reasons
-//! about it; every other command keeps a host-owned id in the open set. Ids
-//! are `namespace:name`, the namespace naming what the verb acts on. Hosts
-//! register these ids for these verbs, [`ActionId`](crate::actions::ActionId) is their
-//! typed form, and registry's default key bindings name them.
-
 use crate::{EffectClass, menu::Command};
 
-/// The ids, one constant each.
 pub mod ids {
     pub const NODE_NEW: &str = "node:new";
     pub const NODE_DELETE: &str = "node:delete";
@@ -60,7 +47,6 @@ pub mod ids {
     pub const VIEW_TERRITORY: &str = "view:territory";
 }
 
-/// A shared id, its label, and its declared semantic effect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub id: &'static str,
@@ -83,9 +69,6 @@ const fn entry(
     }
 }
 
-/// Every shared id with its label, in the plan's order (F13; four labels
-/// revised by SE52), then the graph view's fold verbs (mer3ly site plan,
-/// Ruling 165; added for the editor lane's review).
 pub const CATALOGUE: &[Entry] = &[
     entry(ids::NODE_NEW, "New node", EffectClass::DomainTruth, false),
     entry(
@@ -303,7 +286,6 @@ pub const CATALOGUE: &[Entry] = &[
     entry(ids::VIEW_TERRITORY, "Territory", EffectClass::Curation, false),
 ];
 
-/// The label for a shared id.
 pub fn label(id: &str) -> Option<&'static str> {
     CATALOGUE
         .iter()
@@ -311,12 +293,10 @@ pub fn label(id: &str) -> Option<&'static str> {
         .map(|entry| entry.label)
 }
 
-/// What an id acts on: the part before its `:`.
 pub fn namespace(id: &str) -> &str {
     id.split_once(':').map_or(id, |(namespace, _)| namespace)
 }
 
-/// A shared id as a command to register, its category its namespace.
 pub fn command(id: &str) -> Option<Command> {
     let entry = CATALOGUE.iter().find(|entry| entry.id == id)?;
     Some(
@@ -325,8 +305,6 @@ pub fn command(id: &str) -> Option<Command> {
     )
 }
 
-/// `true` when `id` is `namespace:name`, both parts lowercase ASCII letters,
-/// digits and `_`, with one `:`.
 pub fn is_well_formed(id: &str) -> bool {
     let part = |part: &str| {
         !part.is_empty()

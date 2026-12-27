@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The lifecycle event file (`--events-file`, djinn test harness plan ruling
-//! 7): one JSON line per `started`, `listening`, `ready`, `stopping` and
-//! `stopped`, so a reader learns where a resident is without its log. A
-//! killed resident writes no `stopped`; that absence is the crash's record.
-
 use std::io::Write;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -28,7 +17,6 @@ struct Inner {
     diagnostics: Option<LifecycleDiagnostics>,
 }
 
-/// The event file, or nothing when none was asked for.
 #[derive(Clone, Default)]
 pub struct EventLog(Arc<Mutex<Inner>>);
 
@@ -59,7 +47,6 @@ impl EventLog {
         }))))
     }
 
-    /// Append one event; `fields` (an object) joins the common ones.
     pub fn emit(&self, event: &str, fields: Value) {
         let phase = LifecyclePhase::from_event(event, &fields);
         let mut line = Map::new();
@@ -77,7 +64,6 @@ impl EventLog {
             diagnostics.observe(phase);
         }
         if let Some(file) = inner.file.as_mut() {
-            // A full disk must not stop the resident; the log says so.
             if let Err(error) =
                 writeln!(file, "{}", Value::Object(line)).and_then(|()| file.flush())
             {
@@ -86,7 +72,6 @@ impl EventLog {
         }
     }
 
-    /// Each inspection/receipt reader owns a separate cursor. No backfill when off.
     pub fn diagnostic_cursor(&self) -> Result<Option<apparatus_core::Cursor>, String> {
         let inner = self.0.lock().map_err(|_| "event log lock poisoned")?;
         Ok(inner.diagnostics.as_ref().map(LifecycleDiagnostics::cursor))
@@ -105,8 +90,6 @@ impl EventLog {
             .transpose()
     }
 
-    /// Bounded current copy for the admitted status route; does not consume any
-    /// persistent inspection/receipt cursor and does not export automatically.
     pub fn diagnostic_snapshot(&self) -> Result<Option<Value>, String> {
         let mut inner = self.0.lock().map_err(|_| "event log lock poisoned")?;
         inner
@@ -116,7 +99,6 @@ impl EventLog {
             .transpose()
     }
 
-    /// `stopping`, once: the first reason is the one that explains the run.
     pub fn stopping(&self, reason: &str) {
         {
             let mut inner = self.0.lock().expect("event log is never poisoned");
@@ -128,7 +110,6 @@ impl EventLog {
         self.emit("stopping", json!({ "reason": reason }));
     }
 
-    /// The reason `stopping` recorded, if any.
     pub fn stopping_reason(&self) -> Option<String> {
         self.0
             .lock()

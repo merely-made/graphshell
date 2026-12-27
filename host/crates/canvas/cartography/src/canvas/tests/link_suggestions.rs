@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A page's unvisited links as derived members.
-
 use super::*;
 use crate::canvas::link_suggestions::{KeptLink, LINK_SOURCE};
 use scenograph::attention::Attention;
@@ -117,8 +109,6 @@ fn selecting_a_derived_member_keeps_it_and_a_reinstall_mints_again() {
         "a kept link is no longer offered"
     );
 
-    // A host reinstalls its own graph (without derived members): the next
-    // frame mints the offered links again under the same ids.
     let others: Vec<uuid::Uuid> = canvas
         .derived_members()
         .into_iter()
@@ -138,7 +128,6 @@ fn sorted(mut ids: Vec<uuid::Uuid>) -> Vec<uuid::Uuid> {
     ids
 }
 
-/// A page and three scene members, 800 by 600.
 fn page_and_scene() -> (Canvas, uuid::Uuid, Vec<uuid::Uuid>) {
     let mut graph = Graph::new();
     let page = graph.add_node("https://a.example/page".into(), PortablePoint::zero());
@@ -153,8 +142,6 @@ fn page_and_scene() -> (Canvas, uuid::Uuid, Vec<uuid::Uuid>) {
     (canvas, page, scene)
 }
 
-/// Minted links are exactly the admitted link members: attention is the scene
-/// members `scene` plus the derived ones. Returns how many are derived.
 fn admitted_agree(canvas: &Canvas, scene: &[uuid::Uuid]) -> usize {
     let derived = canvas.derived_members();
     let mut expected = scene.to_vec();
@@ -237,7 +224,6 @@ fn a_minted_link_stays_admitted_on_a_small_plate() {
     assert_eq!(admitted_agree(&canvas, &[]), 1);
 }
 
-/// Two pages that offer one URL, and the member they share.
 fn shared_link() -> (Canvas, [uuid::Uuid; 2], uuid::Uuid) {
     let mut graph = Graph::new();
     let keys = ["first", "second"]

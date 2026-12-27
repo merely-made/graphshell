@@ -1,54 +1,23 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The identity cards: Graphshell's presentation of the resident identity
-//! read model.
-//!
-//! The cards are portable resources. Actions carry only public, typed fields;
-//! authorization and all private key handling stay with the resident
-//! authority behind [`dramatis_resident::identity::IdentityAuthority`]
-//! (the doors' `ResidentIdentity`).
-//!
-//! The cards lived in castellan from the keeper founding (2026-08-14), came
-//! home to Graphshell with the dramatis repo plan's DR-C (ruling D15), since
-//! they are a pure function of the secret-free snapshot, and moved here with
-//! the identity endpoint after the stack lift plan's P5. The intent names and their typed payloads live in
-//! [`dramatis::intents`] (ruling D24) and are re-exported here.
-
 use std::fmt::Write;
 
 use chirograph::{ActionFormV1, CardValueV1, PortableCardV1};
 use serde_json::Value;
 use uuid::Uuid;
 
-use dramatis::view::{
-    AgentListenerView, IdentitySurfaceSnapshot, VaultLockView, VaultProtectionView,
-};
+use dramatis::view::{IdentitySurfaceSnapshot, VaultLockView, VaultProtectionView};
 
-// The intent names and payloads the cards offer.
 pub use dramatis::intents::*;
 
-/// One visible local-authority action attached to a portable card.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IdentityProjectionAction {
     pub intent: &'static str,
     pub schema: &'static str,
     pub label: &'static str,
-    /// Pre-bound public fields. `None` means the native host must collect the
-    /// schema's user-configurable fields before invocation.
     pub payload: Option<Value>,
-    /// H4b actions are local authority controls, not remote projection grants.
     pub native_only: bool,
-    /// A bounded input contract the admitted browser can render and compose
-    /// against. `None` keeps the opaque-payload path an identity control uses,
-    /// where the native host collects the fields itself.
     pub input_form: Option<ActionFormV1>,
 }
 
-/// One portable card plus the actions Graphshell may place beside it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IdentityProjectionCard {
     pub key: String,
@@ -56,8 +25,6 @@ pub struct IdentityProjectionCard {
     pub actions: Vec<IdentityProjectionAction>,
 }
 
-/// The vault card's actions. Locked, it offers only Unlock, which is
-/// native: the credential never rides an intent (ruling 10).
 fn vault_actions(lock: VaultLockView) -> Vec<IdentityProjectionAction> {
     if lock == VaultLockView::Locked {
         return vec![IdentityProjectionAction {
@@ -70,26 +37,6 @@ fn vault_actions(lock: VaultLockView) -> Vec<IdentityProjectionAction> {
         }];
     }
     vec![
-        IdentityProjectionAction {
-            intent: SSH_GENERATE_INTENT,
-            schema: SSH_GENERATE_SCHEMA,
-            label: "Generate SSH key…",
-            payload: None,
-            native_only: true,
-            input_form: None,
-        },
-        IdentityProjectionAction {
-            intent: SSH_IMPORT_NATIVE_INTENT,
-            schema: SSH_IMPORT_NATIVE_SCHEMA,
-            label: "Import SSH key…",
-            payload: None,
-            native_only: true,
-            input_form: None,
-        },
-        // On the vault card rather than beside a persona: it belongs to
-        // the vault, not to whoever is in use. `payload: None` is the
-        // established shape for an action whose fields the native host
-        // collects, the same as the two above.
         IdentityProjectionAction {
             intent: PROFILE_CREATE_INTENT,
             schema: PROFILE_CREATE_SCHEMA,
@@ -112,10 +59,6 @@ fn vault_actions(lock: VaultLockView) -> Vec<IdentityProjectionAction> {
     ]
 }
 
-/// Build the portable identity surface from the secret-free host snapshot.
-///
-/// While the vault is locked, only the vault card acts (its Unlock); every
-/// other card is shown without actions, since each would reach a secret.
 pub fn project_identity(snapshot: &IdentitySurfaceSnapshot) -> Vec<IdentityProjectionCard> {
     let mut cards = project_cards(snapshot);
     if snapshot.vault.lock == VaultLockView::Locked {
@@ -127,15 +70,24 @@ pub fn project_identity(snapshot: &IdentitySurfaceSnapshot) -> Vec<IdentityProje
 }
 
 fn project_cards(snapshot: &IdentitySurfaceSnapshot) -> Vec<IdentityProjectionCard> {
+    let mut vault_values = vec![
+        value("Protection", protection_label(snapshot.vault.protection)),
+        value("State", lock_label(snapshot.vault.lock)),
+    ];
+    if let Some(found) = &snapshot.vault.profile_mismatch {
+        vault_values.push(value(
+            "Profile",
+            format!(
+                "the custodian holds {}, this resident was started for {}: identity is pending until you switch the profile",
+                found.held, found.wanted
+            ),
+        ));
+    }
     let mut cards = vec![IdentityProjectionCard {
         key: "identity:vault".to_string(),
         card: PortableCardV1 {
             title: "Identity vault".to_string(),
-            values: vec![
-                value("Protection", protection_label(snapshot.vault.protection)),
-                value("State", lock_label(snapshot.vault.lock)),
-                value("SSH agent", listener_label(&snapshot.vault.agent)),
-            ],
+            values: vault_values,
             badges: vec!["Personae".to_string(), "native authority".to_string()],
             media: Vec::new(),
         },
@@ -191,8 +143,6 @@ fn project_cards(snapshot: &IdentitySurfaceSnapshot) -> Vec<IdentityProjectionCa
                     },
                     media: Vec::new(),
                 },
-                // The selected persona gets no action: the only mutation a
-                // profile card offers is becoming the selected one.
                 actions: if profile.selected {
                     Vec::new()
                 } else {
@@ -212,40 +162,6 @@ fn project_cards(snapshot: &IdentitySurfaceSnapshot) -> Vec<IdentityProjectionCa
                 },
             }),
     );
-
-    cards.extend(snapshot.ssh_keys.iter().map(|key| IdentityProjectionCard {
-        key: format!("identity:ssh:{}", key.fingerprint),
-        card: PortableCardV1 {
-            title: if key.comment.is_empty() {
-                "SSH key".to_string()
-            } else {
-                key.comment.clone()
-            },
-            values: vec![
-                value("Fingerprint", &key.fingerprint),
-                value("Unlock", &key.unlock_policy),
-                value("Lineage", &key.lineage),
-                value("Device loss", &key.device_loss_note),
-                value("Public key", &key.public_openssh),
-            ],
-            badges: vec!["SSH".to_string(), "public export".to_string()],
-            media: Vec::new(),
-        },
-        actions: vec![IdentityProjectionAction {
-            intent: SSH_REMOVE_INTENT,
-            schema: SSH_REMOVE_SCHEMA,
-            label: "Remove key…",
-            payload: Some(
-                serde_json::to_value(RemoveSshKeyIntentV1 {
-                    fingerprint: key.fingerprint.clone(),
-                    confirmed: false,
-                })
-                .expect("SSH removal payload is always serializable"),
-            ),
-            native_only: true,
-            input_form: None,
-        }],
-    }));
 
     cards.extend(snapshot.carry.devices.iter().map(|device| {
         let mut badges = vec![device.mode.clone(), device.exposure.clone()];
@@ -333,125 +249,9 @@ fn project_cards(snapshot: &IdentitySurfaceSnapshot) -> Vec<IdentityProjectionCa
         }
     }));
 
-    cards.extend(snapshot.pending_signing.iter().map(|pending| {
-        let payload = SigningDecisionIntentV1 {
-            request_id: pending.request.request_id,
-        };
-        let mut actions = vec![
-            IdentityProjectionAction {
-                intent: SIGNING_APPROVE_ONCE_INTENT,
-                schema: SIGNING_DECISION_SCHEMA,
-                label: "Approve once",
-                payload: Some(
-                    serde_json::to_value(&payload)
-                        .expect("signing decision payload is always serializable"),
-                ),
-                native_only: true,
-                input_form: None,
-            },
-            IdentityProjectionAction {
-                intent: SIGNING_DENY_INTENT,
-                schema: SIGNING_DECISION_SCHEMA,
-                label: "Deny",
-                payload: Some(
-                    serde_json::to_value(&payload)
-                        .expect("signing decision payload is always serializable"),
-                ),
-                native_only: true,
-                input_form: None,
-            },
-        ];
-        if matches!(
-            pending.policy,
-            personae::signing::SigningPolicy::ShortTtl { .. }
-        ) {
-            actions.insert(
-                1,
-                IdentityProjectionAction {
-                    intent: SIGNING_APPROVE_IDLE_INTENT,
-                    schema: SIGNING_DECISION_SCHEMA,
-                    label: "Approve until idle",
-                    payload: Some(
-                        serde_json::to_value(payload)
-                            .expect("signing decision payload is always serializable"),
-                    ),
-                    native_only: true,
-                    input_form: None,
-                },
-            );
-        }
-        IdentityProjectionCard {
-            key: format!("identity:pending:{}", pending.request.request_id),
-            card: PortableCardV1 {
-                title: "Signing approval".to_string(),
-                values: vec![
-                    value("Request", pending.request.request_id.to_string()),
-                    value("Profile", &pending.request.profile),
-                    value("Key", &pending.request.public_key_fingerprint),
-                    value("Operation", &pending.request.operation),
-                    value(
-                        "Requester",
-                        pending
-                            .request
-                            .authenticated_requester
-                            .as_deref()
-                            .unwrap_or("unknown"),
-                    ),
-                    value(
-                        "Process",
-                        pending
-                            .request
-                            .authenticated_process
-                            .as_deref()
-                            .unwrap_or("unknown"),
-                    ),
-                    value(
-                        "Target",
-                        pending
-                            .request
-                            .authenticated_target
-                            .as_deref()
-                            .unwrap_or("unknown"),
-                    ),
-                    value("Payload digest", &pending.request.payload_digest),
-                ],
-                badges: vec!["pending".to_string(), policy_label(pending.policy)],
-                media: Vec::new(),
-            },
-            actions,
-        }
-    }));
-
-    cards.extend(
-        snapshot
-            .signing_history
-            .iter()
-            .rev()
-            .take(20)
-            .map(|record| IdentityProjectionCard {
-                key: format!(
-                    "identity:history:{}:{}",
-                    record.request.request_id, record.completed_at_ms
-                ),
-                card: PortableCardV1 {
-                    title: "Signing history".to_string(),
-                    values: vec![
-                        value("Key", &record.request.public_key_fingerprint),
-                        value("Operation", &record.request.operation),
-                        value("Payload digest", &record.request.payload_digest),
-                        value("Result", format!("{:?}", record.result)),
-                    ],
-                    badges: vec!["completed".to_string()],
-                    media: Vec::new(),
-                },
-                actions: Vec::new(),
-            }),
-    );
-
     cards
 }
 
-/// Render a responsive headed receipt from the same portable card model.
 pub fn render_identity_surface(snapshot: &IdentitySurfaceSnapshot) -> String {
     let cards = project_identity(snapshot);
     let mut html = String::from(
@@ -464,7 +264,7 @@ pub fn render_identity_surface(snapshot: &IdentitySurfaceSnapshot) -> String {
 </style></head><body><main class="shell">
 <p class="eyebrow">Graphshell H4 · Personae</p>
 <h1>Your identities are graph objects.</h1>
-<p class="lede">Public keys, devices, grants, vault posture, and real signing requests share one portable surface. Private material remains inside the native authority.</p>
+<p class="lede">Public keys, devices, grants, vault posture, and and the vault share one portable surface. Private material remains inside the native authority.</p>
 <section class="grid">
 "#,
     );
@@ -507,7 +307,7 @@ pub fn render_identity_surface(snapshot: &IdentitySurfaceSnapshot) -> String {
                 write!(
                     html,
                     "<button class=\"{}\" data-intent=\"{}\" data-schema=\"{}\" data-request-id=\"{}\" data-payload=\"{}\" data-native-only=\"{}\">{}</button>",
-                    if action.intent == SIGNING_DENY_INTENT { "deny" } else { "approve" },
+                    "approve",
                     action.intent,
                     action.schema,
                     request_id,
@@ -555,24 +355,6 @@ fn lock_label(lock: VaultLockView) -> &'static str {
     }
 }
 
-fn listener_label(listener: &AgentListenerView) -> &str {
-    match listener {
-        AgentListenerView::StandaloneRetained => "standalone agent retained",
-        AgentListenerView::ReceiptEndpoint { endpoint }
-        | AgentListenerView::StandardEndpoint { endpoint } => endpoint,
-    }
-}
-
-fn policy_label(policy: personae::signing::SigningPolicy) -> String {
-    match policy {
-        personae::signing::SigningPolicy::Session => "session".to_string(),
-        personae::signing::SigningPolicy::ShortTtl { idle_seconds } => {
-            format!("{idle_seconds}s idle")
-        },
-        personae::signing::SigningPolicy::PerUse => "every use".to_string(),
-    }
-}
-
 fn escape(value: &str) -> String {
     value
         .replace('&', "&amp;")
@@ -583,144 +365,42 @@ fn escape(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use personae::signing::{PendingSigningRequest, SigningPolicy, SigningRequest};
-
     use super::*;
-    use dramatis::view::{
-        CarryView, DeviceGrantView, DeviceView, IdentitySurfaceSnapshot, SshKeyView, VaultView,
-    };
+    use dramatis::view::{CarryView, DeviceGrantView, DeviceView, IdentitySurfaceSnapshot, VaultView};
 
-    fn snapshot(policy: SigningPolicy) -> IdentitySurfaceSnapshot {
-        let request = SigningRequest::new(
-            "research",
-            "SHA256:public",
-            "ssh.sign",
-            b"cleartext-never-projects",
-            "graphshell.ssh",
-        );
+    fn snapshot() -> IdentitySurfaceSnapshot {
         IdentitySurfaceSnapshot {
             vault: VaultView {
                 protection: VaultProtectionView::OsProtected,
                 lock: VaultLockView::Unlocked,
-                agent: AgentListenerView::StandaloneRetained,
+                profile_mismatch: None,
             },
             profiles: Vec::new(),
-            ssh_keys: Vec::new(),
             carry: CarryView::default(),
-            pending_signing: vec![PendingSigningRequest {
-                request,
-                policy,
-                expires_at_ms: 42,
-            }],
-            signing_history: Vec::new(),
         }
     }
 
-    #[test]
-    fn per_use_card_exposes_once_and_deny_but_cannot_widen_approval() {
-        let cards = project_identity(&snapshot(SigningPolicy::PerUse));
-        let pending = cards
-            .iter()
-            .find(|card| card.key.starts_with("identity:pending:"))
-            .unwrap();
-        assert_eq!(pending.actions.len(), 2);
-        assert!(
-            pending
-                .actions
-                .iter()
-                .any(|action| action.intent == SIGNING_APPROVE_ONCE_INTENT)
-        );
-        assert!(
-            pending
-                .actions
-                .iter()
-                .any(|action| action.intent == SIGNING_DENY_INTENT)
-        );
-        assert!(
-            !pending
-                .actions
-                .iter()
-                .any(|action| action.intent == SIGNING_APPROVE_IDLE_INTENT)
-        );
-    }
 
     #[test]
-    fn short_ttl_card_exposes_the_configured_idle_decision() {
-        let cards = project_identity(&snapshot(SigningPolicy::ShortTtl { idle_seconds: 30 }));
-        let pending = cards
-            .iter()
-            .find(|card| card.key.starts_with("identity:pending:"))
-            .unwrap();
-        assert!(
-            pending
-                .actions
-                .iter()
-                .any(|action| action.intent == SIGNING_APPROVE_IDLE_INTENT)
-        );
-    }
-
-    #[test]
-    fn headed_surface_contains_only_the_payload_digest() {
-        let html = render_identity_surface(&snapshot(SigningPolicy::PerUse));
-        assert!(html.contains("Payload digest"));
-        assert!(html.contains("Approve once"));
-        assert!(html.contains("Deny"));
-        assert!(!html.contains("cleartext-never-projects"));
-    }
-
-    #[test]
-    fn key_controls_are_native_only_and_bind_no_private_payload() {
-        let mut snapshot = snapshot(SigningPolicy::PerUse);
-        snapshot.ssh_keys.push(SshKeyView {
-            profile: "research".to_string(),
-            fingerprint: "SHA256:public".to_string(),
-            comment: "workstation".to_string(),
-            public_openssh: "ssh-ed25519 AAAA-public workstation".to_string(),
-            lineage: "locally generated, externally registered".to_string(),
-            device_loss_note: "register a replacement".to_string(),
-            unlock_policy: "every use".to_string(),
-        });
-        let cards = project_identity(&snapshot);
+    fn vault_controls_are_native_or_carry_no_payload() {
+        let cards = project_identity(&snapshot());
         let vault = cards
             .iter()
             .find(|card| card.key == "identity:vault")
             .unwrap();
-        // Generate, import, and (since the keeper founding) create-persona,
-        // all native; then Lock, portable and carrying nothing (ruling 10).
-        assert_eq!(vault.actions.len(), 4);
-        let (native, lock) = vault.actions.split_at(3);
+        assert_eq!(vault.actions.len(), 2);
+        let (native, lock) = vault.actions.split_at(1);
         assert!(native.iter().all(|action| action.native_only));
         assert!(native.iter().all(|action| action.payload.is_none()));
         assert_eq!(lock[0].intent, VAULT_LOCK_INTENT);
         assert!(!lock[0].native_only);
         assert_eq!(lock[0].payload, Some(serde_json::json!({})));
-
-        let key = cards
-            .iter()
-            .find(|card| card.key == "identity:ssh:SHA256:public")
-            .unwrap();
-        let remove = key
-            .actions
-            .iter()
-            .find(|action| action.intent == SSH_REMOVE_INTENT)
-            .unwrap();
-        let payload: RemoveSshKeyIntentV1 =
-            serde_json::from_value(remove.payload.clone().unwrap()).unwrap();
-        assert_eq!(payload.fingerprint, "SHA256:public");
-        assert!(!payload.confirmed);
-        assert!(
-            !serde_json::to_string(remove.payload.as_ref().unwrap())
-                .unwrap()
-                .contains("private")
-        );
     }
 
-    /// Ruling 10: a Locked card offers only the native Unlock, and no other
-    /// card acts while locked.
     #[test]
     fn a_locked_surface_offers_only_the_native_unlock() {
         use dramatis::view::ProfileView;
-        let mut snapshot = snapshot(SigningPolicy::PerUse);
+        let mut snapshot = snapshot();
         snapshot.vault.lock = VaultLockView::Locked;
         snapshot.profiles.push(ProfileView {
             id: "personal".to_string(),
@@ -728,15 +408,6 @@ mod tests {
             selected: false,
             slot_count: 0,
             master_public_fingerprint: "blake3:test".to_string(),
-        });
-        snapshot.ssh_keys.push(SshKeyView {
-            profile: "research".to_string(),
-            fingerprint: "SHA256:public".to_string(),
-            comment: "workstation".to_string(),
-            public_openssh: "ssh-ed25519 AAAA-public workstation".to_string(),
-            lineage: "locally derived".to_string(),
-            device_loss_note: "recoverable".to_string(),
-            unlock_policy: "session".to_string(),
         });
         let cards = project_identity(&snapshot);
         let vault = &cards[0];
@@ -747,17 +418,12 @@ mod tests {
         assert!(vault.actions[0].native_only);
         assert!(vault.actions[0].payload.is_none());
         assert!(cards[1..].iter().all(|card| card.actions.is_empty()));
-        // The public view is still shown.
         assert!(cards.iter().any(|c| c.key == "identity:profile:personal"));
-        assert!(cards.iter().any(|c| c.key == "identity:ssh:SHA256:public"));
     }
 
     #[test]
     fn creating_a_persona_belongs_to_the_vault_not_to_a_persona() {
-        // It is the vault's action, not the action of whoever is in use, so it
-        // rides the vault card beside generate and import rather than being
-        // repeated on every profile.
-        let cards = project_identity(&snapshot(SigningPolicy::PerUse));
+        let cards = project_identity(&snapshot());
         let vault = cards
             .iter()
             .find(|card| card.key == "identity:vault")
@@ -777,7 +443,7 @@ mod tests {
     #[test]
     fn every_persona_but_the_selected_one_offers_the_switch() {
         use dramatis::view::ProfileView;
-        let mut snapshot = snapshot(SigningPolicy::PerUse);
+        let mut snapshot = snapshot();
         for (id, selected) in [("work", true), ("personal", false)] {
             snapshot.profiles.push(ProfileView {
                 id: id.to_string(),
@@ -819,7 +485,7 @@ mod tests {
     #[test]
     fn active_device_advertises_confirmed_revocation_and_revoked_grant_is_inert() {
         let device_id = Uuid::from_u128(0x1234);
-        let mut snapshot = snapshot(SigningPolicy::PerUse);
+        let mut snapshot = snapshot();
         snapshot.carry.devices.push(DeviceView {
             device_id: device_id.to_string(),
             label: "Pocket relay".to_string(),

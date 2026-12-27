@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use kernel::graph::apply::{GraphDelta, apply_graph_delta};
 use kernel::graph::{Field, FieldDefinition, FieldExtent, FieldId, ScalarField, VectorField};
@@ -15,7 +9,7 @@ fn geometry(canvas: &Canvas) -> Vec<(LinkKey, NodeKey, NodeKey, Vec<(f32, f32)>)
         .into_iter()
         .map(|segment| {
             (
-                segment.appearance.key,
+                segment.appearance.key.clone(),
                 segment.appearance.display_from,
                 segment.appearance.display_to,
                 segment
@@ -148,7 +142,6 @@ fn active_global_graph_vector_field_is_evaluated_from_its_graph_identity() {
 fn unsupported_graph_fields_refuse_and_retain_exact_rest_geometry() {
     let (canvas, id) = field_canvas();
     let mut scalar = canvas;
-    // Replace the active vector with a scalar definition under the same identity.
     add_field(
         &mut scalar,
         Field::new(id, FieldDefinition::Scalar(ScalarField::Const(1.0))),

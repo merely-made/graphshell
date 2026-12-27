@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::{CarrierOutput, CarrierRequest, CarrierRequestBody, CarrierResponse};
 
@@ -73,6 +67,29 @@ fn an_indefinite_length_or_stray_break_is_refused() {
 }
 
 #[test]
+fn an_item_past_the_limit_is_refused_before_it_arrives() {
+    let whole = Value::from(vec![7u8; 100]).encode();
+    let mut items = ItemAssembler::limited(whole.len());
+    items.push(&whole);
+    assert_eq!(items.next_item().unwrap(), Some(whole.clone()));
+    let most = whole.len() - 1;
+    let heads: [&[u8]; 4] = [
+        &whole[..2],
+        &[0x5b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff],
+        &[0x9b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff],
+        &[0x82, 0x9b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff],
+    ];
+    for head in heads {
+        let mut items = ItemAssembler::limited(most);
+        items.push(head);
+        assert_eq!(items.next_item(), Err(WireError::TooLarge(most)), "{head:02x?}");
+    }
+    let mut many = ItemAssembler::limited(8);
+    many.push(&[0x88, 1, 2, 3, 4, 5, 6, 7, 8]);
+    assert_eq!(many.next_item(), Err(WireError::TooLarge(8)));
+}
+
+#[test]
 fn the_unfinished_tail_is_named_at_end_of_stream() {
     let item = request(1);
     let mut items = ItemAssembler::default();
@@ -98,7 +115,6 @@ fn a_value_round_trips_through_one_item() {
 fn non_canonical_trailing_or_foreign_bytes_are_refused() {
     let item = request(23);
     assert!(decode::<CarrierRequest>(&item).is_ok(), "control");
-    // id 23 is written inline as 0x17; a one-byte argument is not shortest.
     let at = item.iter().position(|byte| *byte == 0x17).unwrap();
     let mut longer = item[..at].to_vec();
     longer.extend([0x18, 0x17]);
@@ -180,7 +196,6 @@ fn a_snapshot_on_the_wire_is_its_envelope_and_nothing_else() {
     let body = &Value::decode(&item).unwrap()["body"]["Ok"]["Snapshot"];
     let envelope = crate::Envelope::read(body.as_bytes().unwrap()).unwrap();
     assert_eq!(envelope.kind, crate::EnvelopeKind::Keyframe);
-    // The same response with the snapshot written plainly is refused.
     let CarrierOutput::Response(CarrierResponse {
         body: Ok(crate::CarrierResponseBody::Snapshot(snapshot)),
         ..

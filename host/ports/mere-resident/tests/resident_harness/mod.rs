@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! djinn's side of the shared harness: the binaries, the owner's settings,
-//! pairing through the ordinary commands, and the directory and ticket read
-//! the way djinn serves them. Everything else is `djinn_testkit`.
-
 #![allow(dead_code)]
 
 use std::collections::BTreeSet;
@@ -20,23 +10,19 @@ use transport::PeerAddr;
 
 pub const DJINN: &str = env!("CARGO_BIN_EXE_djinn");
 pub const DEVICES: &str = env!("CARGO_BIN_EXE_djinn-devices");
-/// Spawn to ready, under other sessions' builds.
 pub const READY: Duration = Duration::from_secs(180);
-/// A graceful stop, to process exit.
 pub const STOP: Duration = Duration::from_secs(60);
 
 pub fn begin(plan: &str, test: &str) -> Run {
     Run::begin(RunConfig::new(plan, test, DJINN)).expect("the run begins")
 }
 
-/// A resident with its own profile, unlocked by passphrase.
 pub fn resident(run: &Run, name: &str, profile: &str, passphrase: &str) -> Resident {
     run.resident(name)
         .profile(profile)
         .unlock(Unlock::Passphrase(passphrase.into()))
 }
 
-/// The owner's statement: personal sync on one named graph, reservoir off.
 pub fn configure(resident: &Resident, profile: &str, graph: &str) {
     let path = mere_resident::settings::settings_path(&resident.app_dir(), &ProfileId(profile.into()));
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -47,7 +33,6 @@ pub fn configure(resident: &Resident, profile: &str, graph: &str) {
     .unwrap();
 }
 
-/// `(node_id, root)` from `--pairing-facts`.
 pub fn facts(resident: &Resident) -> (String, String) {
     let facts = resident.djinn(&["--pairing-facts"]);
     let field = |name: &str| {
@@ -72,8 +57,6 @@ pub fn pair(resident: &Resident, node: &str, root: &str, label: &str) {
     assert!(said.starts_with("paired "), "{said}");
 }
 
-/// The directory as `djinn-devices --json` prints it, over this resident's
-/// app door.
 pub fn directory(resident: &Resident) -> Option<DeviceDirectoryV1> {
     let output = resident
         .output(std::path::Path::new(DEVICES), &["--json".to_string()])
@@ -96,7 +79,6 @@ pub fn sees(resident: &Resident, node: &str) -> Option<PairedDeviceV1> {
         .find(|device| device.node_id == node)
 }
 
-/// The start's own ticket, from its status route.
 pub fn ticket(status: &ResidentStatus) -> String {
     status
         .sync
@@ -106,7 +88,6 @@ pub fn ticket(status: &ResidentStatus) -> String {
         .clone()
 }
 
-/// The ports a start listens on, from the ticket its status reports.
 pub fn listening_ports(status: &ResidentStatus) -> BTreeSet<u16> {
     let (_, addrs) = transport::decode_peer_ticket(&ticket(status)).unwrap();
     addrs

@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Link-key hit testing and compatibility behavior for exact directed filters.
-
 use super::*;
 
 #[test]
@@ -501,8 +493,6 @@ fn legacy_directed_filter_hides_only_that_member_under_one_link() {
 
 #[test]
 fn unrelate_is_symmetric_with_relate_on_a_two_node_selection() {
-    // `>unrelate` mirrors `>relate`: the same two-node selection that related a
-    // pair also unrelates it, without having to click the edge.
     let mut canvas = Canvas::new();
     let a = canvas.open_member_as_new_node(None, "https://a.test");
     let b = canvas.open_member_as_new_node(None, "https://b.test");
@@ -518,7 +508,6 @@ fn unrelate_is_symmetric_with_relate_on_a_two_node_selection() {
     ));
     assert_eq!(canvas.graph().relations().count(), base + 1, "related");
 
-    // No edge selected — the two-node selection alone retracts the relation.
     assert!(canvas.selected_link_keys().is_empty());
     assert_eq!(
         canvas.retract_selected_relation(),

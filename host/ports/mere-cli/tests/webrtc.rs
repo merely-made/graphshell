@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A browser-shaped reader, played by str0m: it fetches the invite and the
-//! query from the CLI's signaling, posts its offer, joins through the door,
-//! and pages the granted query's rows. Everything a browser does, minus the
-//! browser (graphshell:mere-cli D11, D18).
 #![cfg(all(feature = "webrtc", feature = "test-identity"))]
 
 use std::path::Path;

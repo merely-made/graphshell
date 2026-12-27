@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -21,14 +15,11 @@ fn revision_advances_on_structural_change_only() {
         "a second node advances it again"
     );
 
-    // A new edge (relation) is structural.
     let before_edge = graph.revision();
     graph.assert_relation(a, b, hyperlink());
     let after_edge = graph.revision();
     assert!(after_edge > before_edge, "a new edge advances the revision");
 
-    // A content edit (the node url) is not structural: the revision holds, so a structural cache
-    // is not needlessly invalidated by navigation/renames.
     graph.update_node_url(a, "https://a2.example".to_string());
     assert_eq!(
         graph.revision(),
@@ -55,7 +46,6 @@ fn revision_advances_on_structural_change_only() {
         "a port is part of Canvas's site authority grouping"
     );
 
-    // Removing a node is structural.
     graph.remove_node(b);
     assert!(
         graph.revision() > after_edge,
@@ -72,20 +62,16 @@ fn content_revision_advances_on_node_text_and_membership_only() {
     let added = graph.content_revision();
     assert!(added >= 2, "each added node is new text");
 
-    // An edge is structure: the structural revision moves, content holds
-    // (and the structural counter moving shows the edge registered).
     let structure = graph.revision();
     graph.assert_relation(a, b, hyperlink());
     assert!(graph.revision() > structure, "the edge is structure");
     assert_eq!(graph.content_revision(), added, "an edge is not content");
 
-    // A title edit is content, and leaves structure alone.
     let structure = graph.revision();
     assert!(graph.set_node_title(a, "Saturn's rings".to_string()));
     let titled = graph.content_revision();
     assert!(titled > added, "a title edit is content");
     assert_eq!(graph.revision(), structure, "a title edit is not structure");
-    // The same title again changes nothing.
     assert!(!graph.set_node_title(a, "Saturn's rings".to_string()));
     assert_eq!(
         graph.content_revision(),
@@ -93,7 +79,6 @@ fn content_revision_advances_on_node_text_and_membership_only() {
         "an unchanged title is not an edit"
     );
 
-    // A primary URL move is content; the same URL again is not.
     graph.update_node_url(b, "https://b.example/page".to_string());
     let moved = graph.content_revision();
     assert!(moved > titled, "a URL move is content");
@@ -104,11 +89,9 @@ fn content_revision_advances_on_node_text_and_membership_only() {
         "the same URL is not a move"
     );
 
-    // Tags are not the text the revision covers.
     assert!(graph.insert_node_tag(a, "astronomy".to_string()));
     assert_eq!(graph.content_revision(), moved, "a tag is not title or URL");
 
-    // A node leaving takes its text with it.
     graph.remove_node(b);
     assert!(
         graph.content_revision() > moved,
@@ -125,25 +108,20 @@ fn visit_revision_advances_on_visit_history_only() {
     let added = graph.visit_revision();
     assert!(added >= 2, "each added node's creation visit is a visit");
 
-    // A visit moves it, and neither structure nor text.
     let (structure, content) = (graph.revision(), graph.content_revision());
     assert!(graph.set_node_last_visited_at_ms(a, 1_000));
     let visited = graph.visit_revision();
     assert!(visited > added, "a visit is a visit");
     assert_eq!(graph.revision(), structure, "a visit is not structure");
     assert_eq!(graph.content_revision(), content, "a visit is not text");
-    // The same timestamp again changes nothing.
     assert!(!graph.set_node_last_visited_at_ms(a, 1_000));
     assert_eq!(graph.visit_revision(), visited, "an unchanged visit");
 
-    // Structure, text and other facets leave it alone.
     graph.assert_relation(a, b, hyperlink());
     assert!(graph.set_node_title(a, "Saturn".to_string()));
     assert!(graph.insert_node_tag(a, "astronomy".to_string()));
     assert_eq!(graph.visit_revision(), visited, "not a visit");
 
-    // The replay delta and a generic facet delta naming visit history both
-    // move it; a generic delta naming another facet does not.
     let node_id = graph.get_node(b).unwrap().id;
     apply_graph_delta(
         &mut graph,
@@ -182,7 +160,44 @@ fn visit_revision_advances_on_visit_history_only() {
         "the generic write is the one the reader sees"
     );
 
-    // Mutable facet access may touch visits, so it counts as one.
     let _ = graph.facets_mut();
     assert!(graph.visit_revision() > generic, "raw facet access");
+}
+
+#[test]
+fn description_key_advances_on_type_tag_and_property_edits() {
+    use crate::graph::apply::{GraphDelta, apply_graph_delta};
+    use crate::graph::node_facets::{SEMANTIC_CLASSIFICATIONS, SEMANTIC_PROPERTIES};
+    let mut graph = Graph::new();
+    let page = graph.add_node("https://a.example".to_string(), Point2D::new(0.0, 0.0));
+    let mut held = graph.description_input_key();
+    assert!(graph.set_node_title(page, "Saturn".to_string()));
+    assert!(graph.set_node_last_visited_at_ms(page, 1_000));
+    assert_eq!(graph.description_input_key(), held, "a title or a visit");
+
+    let mut moved = |graph: &Graph, what: &str| {
+        let now = graph.description_input_key();
+        assert_ne!(now, held, "{what} describes the page");
+        held = now;
+    };
+    assert!(graph.set_node_mime_hint(page, Some("text/gemini".to_string())));
+    moved(&graph, "a media type");
+    assert!(graph.legacy_insert_node_tag(page, "astronomy".to_string()));
+    moved(&graph, "a tag");
+    assert!(graph.legacy_remove_node_tag(page, "astronomy"));
+    moved(&graph, "a removed tag");
+    for facet in [SEMANTIC_PROPERTIES, SEMANTIC_CLASSIFICATIONS] {
+        apply_graph_delta(
+            &mut graph,
+            GraphDelta::SetNodeFacet {
+                key: page,
+                facet: facet.to_string(),
+                value: serde_json::json!([]),
+            },
+        );
+        moved(&graph, facet);
+    }
+    let settled = graph.description_input_key();
+    assert!(!graph.set_node_mime_hint(page, Some("text/gemini".to_string())));
+    assert_eq!(graph.description_input_key(), settled, "nothing changed");
 }

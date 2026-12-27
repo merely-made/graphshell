@@ -1,14 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
 fn properties_round_trip_via_the_property_bag() {
-    // A non-curated literal survives ingest → graph property bag → export.
     let doc =
         br#"{"@id":"https://a.test","https://schema.org/datePublished":[{"@value":"2026-06-02"}]}"#;
     let contribution = from_jsonld(doc).expect("parse");
@@ -100,8 +93,6 @@ fn typed_and_language_tagged_properties_round_trip_via_the_property_bag() {
 
 #[test]
 fn type_round_trips_via_rdf_type_classification() {
-    // @type → node types on ingest, applied as an `rdf:type` classification,
-    // re-exported as @type.
     let doc = br#"{"@id":"https://a.test","@type":["https://schema.org/Article"]}"#;
     let contribution = from_jsonld(doc).expect("parse");
     let node = contribution
@@ -126,8 +117,6 @@ fn type_round_trips_via_rdf_type_classification() {
 #[test]
 fn compact_export_uses_terms_and_keeps_raw_iris() {
     let compact = to_jsonld_compact(&seed());
-    // A recognized relation + the curated literals are short terms backed by
-    // the inline context.
     assert_eq!(
         compact["@context"]["cites"],
         json!("https://mere.computer/ns/rel#cites")
@@ -144,7 +133,6 @@ fn compact_export_uses_terms_and_keeps_raw_iris() {
         .expect("node a");
     assert_eq!(a["name"], json!("Article A"));
     assert_eq!(a["cites"], json!({ "@id": "https://b.test" }));
-    // The raw predicate keeps its full IRI as the key, not a context term.
     assert_eq!(
         a["https://schema.org/citation"],
         json!({ "@id": "https://c.test" })
@@ -166,19 +154,6 @@ fn compact_export_round_trips_through_ingest() {
     assert_round_trip(&from_jsonld(&doc).expect("round-trip parse"), &graph);
 }
 
-/// Both export forms must ingest back to the same logical content: A's curated
-/// literals, the recognized `cites` edge (canonical IRI), and the raw
-/// `schema:citation` edge.
-/// THE Phase 2 losslessness gate (petgraph-RDF plan): a graph exercising
-/// the full profile construct matrix — typed + language-tagged literals,
-/// named graph scopes, statement metadata (label / provenance / assertion
-/// time via RDF 1.2 reifiers), two asserters of one triple term and
-/// two differently-scoped statements on one
-/// pair, a recognized (CiTO-mapped) and a raw predicate, `rdf:type`,
-/// curated title/tags — projects to quads, re-ingests through the quad
-/// path into a FRESH graph, and projects identically: a normalized
-/// (sorted N-Quads) dataset compare, id-stable through the reifier
-/// handles. "Lossless under the profile" as a checked property.
 #[test]
 fn dataset_round_trip_is_lossless_under_the_profile() {
     use crate::graph::SemanticStatementSpec;
@@ -190,12 +165,9 @@ fn dataset_round_trip_is_lossless_under_the_profile() {
     let b = graph.add_node("https://b.test".to_string(), Default::default());
     let c = graph.add_node("https://c.test".to_string(), Default::default());
 
-    // Curated fast-path literals.
     graph.get_node_mut(a).expect("a").title = "Article A".to_string();
     assert!(graph.insert_node_tags(a, vec!["research".into()]));
 
-    // A recognized predicate with full statement metadata, plus a second
-    // statement on the SAME pair in a different named graph.
     graph
         .assert_semantic_statement(
             a,
@@ -221,7 +193,6 @@ fn dataset_round_trip_is_lossless_under_the_profile() {
             },
         )
         .expect("source-scoped statement");
-    // A raw (unrecognized) predicate.
     graph
         .assert_semantic_statement(
             a,
@@ -234,8 +205,6 @@ fn dataset_round_trip_is_lossless_under_the_profile() {
         )
         .expect("raw predicate statement");
 
-    // The same triple term and scope has two independently attributable
-    // assertion handles; neither reifier may overwrite the other.
     graph
         .assert_semantic_statement(
             a,
@@ -251,7 +220,6 @@ fn dataset_round_trip_is_lossless_under_the_profile() {
         )
         .expect("second asserter statement");
 
-    // Typed + language-tagged + scoped literals with metadata.
     let mut published = NodeProperty::new(
         "https://schema.org/datePublished".to_string(),
         "2026-07-04".to_string(),
@@ -280,7 +248,6 @@ fn dataset_round_trip_is_lossless_under_the_profile() {
         },
     );
 
-    // rdf:type via classification (through the delta, the public write).
     let _ = crate::graph::apply::apply_graph_delta(
         &mut graph,
         crate::graph::apply::GraphDelta::AddNodeClassification {

@@ -1,36 +1,19 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Conway's Game of Life ambient backdrop. (Physics scenes P5; see [`crate::canvas::ambient`].)
-
 use paint_list_api::{ColorF, CommonPlacement, LayoutPoint, LayoutRect, PaintCmd, RectItem};
 
 use super::{AmbientSim, Tincture, xorshift};
 
-/// Conway's Game of Life on a wrapped (toroidal) grid: the first ambient backdrop. The grid is
-/// resolution-fixed (the host stretches it across the viewport at paint time); generations advance a
-/// few a second behind the graph, and a thinning field reseeds so it never goes permanently dead.
 pub struct GameOfLife {
     width: usize,
     height: usize,
     cells: Vec<bool>,
-    /// Double-buffer scratch for a step (swapped in, not reallocated each generation).
     scratch: Vec<bool>,
-    /// xorshift state for the random soup (deterministic from the seed, reproducible headless).
     rng: u32,
-    /// Cached live-cell count (kept in step / reseed so the host can cheaply test for a dead field).
     alive: usize,
-    /// Generations elapsed (drives the periodic reseed in [`Self::step_living`]).
     generation: u32,
-    /// Seconds accumulated toward the next generation ([`AmbientSim::advance`] paces the rate).
     accum: f32,
 }
 
 impl GameOfLife {
-    /// A `width` x `height` grid seeded with a deterministic random soup (~30% alive) from `seed`.
     pub fn seeded(width: usize, height: usize, seed: u32) -> Self {
         let mut gol = Self::empty(width, height);
         gol.rng = seed | 1;
@@ -38,8 +21,6 @@ impl GameOfLife {
         gol
     }
 
-    /// An empty (all-dead) `width` x `height` grid - the base for seeding explicit patterns (a
-    /// glider gun, a test blinker). Use [`set_cell`](Self::set_cell) to populate it.
     pub fn empty(width: usize, height: usize) -> Self {
         let (w, h) = (width.max(1), height.max(1));
         Self {
@@ -54,8 +35,6 @@ impl GameOfLife {
         }
     }
 
-    /// Re-fill the grid with a random soup (~30% alive). Called at construction and by
-    /// [`step_living`](Self::step_living) when the field thins out, so the backdrop stays lively.
     pub fn reseed(&mut self) {
         self.alive = 0;
         for cell in self.cells.iter_mut() {
@@ -73,12 +52,10 @@ impl GameOfLife {
         self.height
     }
 
-    /// The number of live cells (cached; updated each step / reseed).
     pub fn alive_count(&self) -> usize {
         self.alive
     }
 
-    /// Whether the cell at `(col, row)` is alive. Out-of-range reads as dead.
     pub fn cell(&self, col: usize, row: usize) -> bool {
         if col >= self.width || row >= self.height {
             return false;
@@ -86,7 +63,6 @@ impl GameOfLife {
         self.cells[row * self.width + col]
     }
 
-    /// Set a cell alive / dead (for seeding explicit patterns). Out-of-range is ignored.
     pub fn set_cell(&mut self, col: usize, row: usize, alive: bool) {
         if col >= self.width || row >= self.height {
             return;
@@ -102,13 +78,10 @@ impl GameOfLife {
         }
     }
 
-    /// Advance one Conway generation (B3/S23) on the toroidal grid. Pure: no reseed, so a pattern
-    /// (blinker, glider) evolves exactly. (Use [`step_living`](Self::step_living) for the backdrop.)
     pub fn step(&mut self) {
         let (w, h) = (self.width, self.height);
         let mut alive = 0;
         for row in 0..h {
-            // Toroidal row neighbours via modular offsets (h - 1 == -1 mod h), avoiding signed math.
             let up = (row + h - 1) % h;
             let down = (row + 1) % h;
             for col in 0..w {
@@ -132,9 +105,6 @@ impl GameOfLife {
         self.alive = alive;
     }
 
-    /// Step one generation, then reseed if the field has died out (`alive == 0`) or every
-    /// `reseed_every` generations (`0` disables the periodic reseed) - so the backdrop keeps living
-    /// rather than freezing into still-lifes.
     pub fn step_living(&mut self, reseed_every: u32) {
         self.step();
         self.generation = self.generation.wrapping_add(1);
@@ -146,7 +116,6 @@ impl GameOfLife {
 
 impl AmbientSim for GameOfLife {
     fn advance(&mut self, dt: f32) {
-        // ~8 generations a second (a watchable pace), reseeding periodically for endless variety.
         const GEN_INTERVAL: f32 = 1.0 / 8.0;
         const RESEED_GENS: u32 = 600;
         self.accum += dt;
@@ -163,7 +132,6 @@ impl AmbientSim for GameOfLife {
         }
         let cw = w / self.width as f32;
         let ch = h / self.height as f32;
-        // Merge each row's live cells into runs (one rect per run) to keep the command count low.
         for row in 0..self.height {
             let mut col = 0;
             while col < self.width {
@@ -188,9 +156,6 @@ impl AmbientSim for GameOfLife {
     }
 
     fn default_tincture(&self) -> Tincture {
-        // A phosphor green at a moderate alpha: vivid enough that the hue reads over the dark
-        // backdrop (a low alpha washes any colour to grey), still translucent so the graph stays the
-        // foreground. (Tincture pass.)
         ColorF::new(0.26, 0.92, 0.50, 0.40)
     }
 }
@@ -199,7 +164,6 @@ impl AmbientSim for GameOfLife {
 mod tests {
     use super::*;
 
-    /// The live cells as a sorted `(col, row)` set, for comparing generations.
     fn live_set(gol: &GameOfLife) -> Vec<(usize, usize)> {
         let mut v = Vec::new();
         for row in 0..gol.height() {
@@ -214,7 +178,6 @@ mod tests {
 
     #[test]
     fn blinker_oscillates_with_period_two() {
-        // A horizontal blinker (three in a row) flips to vertical and back. (B3/S23.)
         let mut gol = GameOfLife::empty(5, 5);
         gol.set_cell(1, 2, true);
         gol.set_cell(2, 2, true);
@@ -270,16 +233,13 @@ mod tests {
 
     #[test]
     fn advance_paces_generations_and_reseeds_a_dead_field() {
-        // A dead field revives once `advance` accumulates a generation's worth of time.
         let mut gol = GameOfLife::empty(20, 20);
-        gol.advance(0.2); // > one 1/8s generation interval
+        gol.advance(0.2);
         assert!(
             gol.alive_count() > 0,
             "advance steps a generation and revives a dead field"
         );
 
-        // A short dt under the interval accumulates without stepping (no panic, still empty pattern
-        // semantics): start from a known blinker and confirm a tiny advance does not yet flip it.
         let mut blink = GameOfLife::empty(5, 5);
         blink.set_cell(1, 2, true);
         blink.set_cell(2, 2, true);

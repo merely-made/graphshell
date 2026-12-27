@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Reservoir plan V2, the two-process receipt.
-//!
-//! Two applications, running as two processes attached through djinn's door
-//! to one session of one mere, each see the other's edit through a revision
-//! bell, with no stale copy left behind. The parent serves the door, as djinn
-//! does, with the reservoir route and the mere routes over one catalog; the
-//! two applications are this test binary re-run as children, so each holds
-//! its own connection in its own address space, as Turnstone and the Knot
-//! editor would.
-
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
@@ -81,7 +65,6 @@ fn resident_host() -> Arc<PersonaeHost<InMemoryStorage>> {
     ))
 }
 
-/// Start this test binary as the child for `app`, its stdout read line by line.
 fn spawn_child(endpoint: &str, app: &str, role: &str) -> (Child, Receiver<String>) {
     let mut child = Command::new(std::env::current_exe().expect("the test binary knows its path"))
         .args(["--exact", CHILD_TEST, "--ignored", "--nocapture"])
@@ -103,7 +86,6 @@ fn spawn_child(endpoint: &str, app: &str, role: &str) -> (Child, Receiver<String
     (child, receiver)
 }
 
-/// Collect the child's lines until one contains `marker`, or fail at patience.
 fn read_until(lines: &Receiver<String>, marker: &str, seen: &mut Vec<String>) {
     loop {
         let line = lines
@@ -176,7 +158,6 @@ async fn start_fixture(root: tempfile::TempDir, handlers: HandlerRegistry) -> Ru
         .await
         .unwrap();
 
-    // The mere, ensured through the reservoir route: its own route opens.
     let context = AdmittedEndpointContext::new(ProjectionSession("v2:receipt".into()), [0x2b; 32])
         .with_application("turnstone");
     let mut door = catalog
@@ -212,7 +193,6 @@ async fn start_fixture(root: tempfile::TempDir, handlers: HandlerRegistry) -> Ru
             .await;
         })
     };
-    // Wait for the door on the mere's own route.
     let route = AppRouteId::new(mere_route_id(DOMAIN)).unwrap();
     let mut probe = None;
     for _ in 0..100 {
@@ -245,7 +225,6 @@ async fn two_processes_edit_one_session_through_djinn_and_hear_each_other() {
     let RunningFixture { root, reservoir, catalog, endpoint, server } =
         start_fixture(tempfile::tempdir().unwrap(), HandlerRegistry::default()).await;
 
-    // The Knot editor attaches and waits for a bell; then Turnstone edits.
     let (knot, knot_lines) = spawn_child(&endpoint, "knot-editor", "wait-then-edit");
     let mut knot_seen = Vec::new();
     read_until(&knot_lines, "READY", &mut knot_seen);
@@ -260,7 +239,6 @@ async fn two_processes_edit_one_session_through_djinn_and_hear_each_other() {
         );
     }
 
-    // The stored changes name both applications, as the door admitted them.
     let mere = reservoir.meres().await.unwrap().remove(0);
     server.abort();
     let _ = server.await;
@@ -280,7 +258,6 @@ async fn two_processes_edit_one_session_through_djinn_and_hear_each_other() {
 }
 
 fn nodes(snapshot: &ProjectionSnapshot) -> usize {
-    // Every item but the session item, which keeps instance 0.
     snapshot.scene.active_items_in_order().len() - 1
 }
 
@@ -311,7 +288,6 @@ async fn apply_edits(client: &mut AppBrokerClient, snapshot: &ProjectionSnapshot
     );
 }
 
-/// One application. It runs only when the parent above starts it.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "runs only as a child process of the two-process receipt"]
 async fn child_edits_the_shared_session() {

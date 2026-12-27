@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A board scene: what a host knows of a scene that is not a graph, painted
-//! where a [`PhysicsBoard`] holds its items.
-//!
-//! A remote projection arrives as cards at score slots, each with a
-//! footprint, over backdrops. The host describes that once as a
-//! [`BoardScene`]; the board moves the cards (the slots are anchors, never
-//! written back), and [`BoardScene::paint`] draws them at the board's
-//! positions, fitted into the host's viewport by a [`BoardFit`]. The same
-//! description gives the board its items ([`BoardScene::items`]) and counts
-//! overlapping footprints ([`BoardScene::overlaps`]).
-
 use netrender::Scene;
 use paint_list_api::{
     ColorF, CommonPlacement, DeviceIntSize, LayoutPoint, LayoutRect, PaintCmd, PaintList, RectItem,
@@ -24,12 +7,9 @@ use paint_list_render::{CompositeLayer, composite_paint_layers};
 use crate::canvas::build::qual;
 
 use crate::canvas::board_relations::{BoardRelation, Edge};
-use crate::canvas::physics_board::{BoardItem, PhysicsBoard};
+use crate::canvas::card_motion::{BoardItem, CardMotion};
 
-/// The board's ground, behind every backdrop.
 pub const BOARD_GROUND: [f32; 4] = [0.025, 0.045, 0.057, 1.0];
-/// The size, in viewport px, a card whose footprint is not a rectangle is
-/// drawn at.
 pub const UNSIZED_CARD: (f32, f32) = (120.0, 80.0);
 const LEAD_CARD: [f32; 4] = [0.16, 0.31, 0.35, 1.0];
 const CARD: [f32; 4] = [0.23, 0.28, 0.38, 1.0];
@@ -37,7 +17,6 @@ const HELD_EDGE: [f32; 4] = [0.85, 0.72, 0.35, 1.0];
 const SHADOW: [f32; 4] = [0.01, 0.02, 0.025, 0.45];
 const COLLIDABLE_EDGE: [f32; 4] = [0.78, 0.61, 0.31, 0.9];
 
-/// An axis-aligned rectangle: its top-left corner and its size.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct BoardRect {
     pub x: f32,
@@ -57,18 +36,13 @@ impl BoardRect {
     }
 }
 
-/// A card's footprint, centred on its position.
 #[derive(Clone, Debug, PartialEq)]
 pub enum BoardFootprint {
-    /// A rectangle in score units.
     Rect { width: f32, height: f32 },
-    /// Any other shape: drawn at [`UNSIZED_CARD`], measured by its local
-    /// bounds when it has an extent.
     Other { bounds: Option<BoardRect> },
 }
 
 impl BoardFootprint {
-    /// Local bounds in score units, for overlap.
     pub fn bounds(&self) -> Option<BoardRect> {
         match self {
             BoardFootprint::Rect { width, height } => {
@@ -95,29 +69,18 @@ impl From<&sceno::Footprint> for BoardFootprint {
     }
 }
 
-/// One card: its stable id, its title, its slot (the score position), its
-/// site (the grouping the Kinds law reads), its footprint, whether a person
-/// holds it where it is, and whether it is the lead card.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BoardCard {
     pub id: String,
-    /// What the card is called: painted in it, and its accessible name.
     pub title: String,
     pub slot: (f32, f32),
     pub site: String,
     pub footprint: BoardFootprint,
-    /// Drawn with a held edge, so a placed card does not look like one the
-    /// arrangement happened to put there.
     pub pinned: bool,
-    /// Drawn in the lead tone.
     pub lead: bool,
-    /// How many other cards a fold hides behind this one: its title carries
-    /// "+N" when there are any.
     pub folded: usize,
 }
 
-/// A region behind the cards. `kind` is open; it picks a stable fallback
-/// paint ([`backdrop_color`]). A collidable backdrop gets an edge.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BoardBackdrop {
     pub rect: BoardRect,
@@ -125,42 +88,23 @@ pub struct BoardBackdrop {
     pub collidable: bool,
 }
 
-/// A board's cards and backdrops in score units, with the bounds the fit
-/// frames.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BoardScene {
     pub bounds: BoardRect,
     pub backdrops: Vec<BoardBackdrop>,
     pub cards: Vec<BoardCard>,
-    /// Edges between cards, drawn under them ([`BoardRelation`]).
     pub relations: Vec<BoardRelation>,
 }
 
-/// How a board is fitted into a viewport: margins in viewport px. The board
-/// is centred across the space the side margins leave and hangs from the top
-/// margin; it is never scaled above 1.
-///
-/// The fit is also the board's camera (stack-lift D3): `zoom` and `pan` move
-/// the view about the viewport's centre, and with `card_scale` set the cards
-/// keep that size whatever the camera does, the camera framing where the
-/// board holds the cards rather than their slots. Without it, cards scale
-/// with the view, as a fitted score always has.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BoardFit {
     pub left: f32,
     pub right: f32,
     pub top: f32,
     pub bottom: f32,
-    /// Frame the cards' edges ([`BoardScene::frame`]), so the margins are
-    /// measured from them; `false` frames the scene's bounds alone, which for
-    /// a scene whose bounds cover card centres lets cards cross the margins.
     pub frame_edges: bool,
-    /// The camera's zoom over the fit, about the viewport's centre.
     pub zoom: f32,
-    /// The camera's pan, in viewport px, after the zoom.
     pub pan: (f32, f32),
-    /// Cards drawn at their footprint times this, whatever the camera's
-    /// scale; `None` scales them with it.
     pub card_scale: Option<f32>,
 }
 
@@ -178,49 +122,55 @@ impl BoardFit {
         }
     }
 
-    /// Cards keep their footprint times `scale` while the camera moves.
     pub fn fixed_cards(mut self, scale: f32) -> Self {
         self.card_scale = Some(scale);
         self
     }
 
-    /// The camera at `zoom` over the fit, panned by `pan` viewport px.
     pub fn camera(mut self, zoom: f32, pan: (f32, f32)) -> Self {
         self.zoom = zoom;
         self.pan = pan;
         self
     }
 
-    /// The scene's bounds alone are framed; see [`frame_edges`](Self::frame_edges).
     pub fn framing_bounds(mut self) -> Self {
         self.frame_edges = false;
         self
     }
 
-    /// Score units to viewport px for `bounds` in a `width` × `height`
-    /// viewport.
     pub fn transform(&self, bounds: BoardRect, width: f32, height: f32) -> BoardTransform {
-        let scale = ((width - self.left - self.right) / bounds.width.max(1.0))
-            .min((height - self.top - self.bottom) / bounds.height.max(1.0))
-            .min(1.0);
-        let origin = (
-            self.left + (width - self.left - self.right - bounds.width * scale) * 0.5
-                - bounds.x * scale,
-            self.top - bounds.y * scale,
+        let mut camera = self.fitted(bounds, width, height);
+        camera.zoom_about(
+            sceno::Vec2::new(width * 0.5, height * 0.5),
+            camera.zoom * self.zoom,
         );
-        // The camera zooms about the viewport's centre, then pans.
-        let (cx, cy) = (width * 0.5, height * 0.5);
+        camera.pan(sceno::Vec2::new(self.pan.0, self.pan.1));
         BoardTransform {
-            scale: scale * self.zoom,
-            origin: (
-                cx + (origin.0 - cx) * self.zoom + self.pan.0,
-                cy + (origin.1 - cy) * self.zoom + self.pan.1,
-            ),
+            scale: camera.zoom,
+            origin: (camera.offset.x, camera.offset.y),
         }
+    }
+
+    fn fitted(&self, bounds: BoardRect, width: f32, height: f32) -> scenery::Camera {
+        let settings = scenery::FitSettings::board(scenery::Insets {
+            left: self.left,
+            right: self.right,
+            top: self.top,
+            bottom: self.bottom,
+        });
+        scenery::fit_rect(
+            &scenery::Camera::default(),
+            sceno::Size2::new(width, height),
+            sceno::Rect::new(
+                sceno::Vec2::new(bounds.x, bounds.y),
+                sceno::Size2::new(bounds.width, bounds.height),
+            ),
+            &settings,
+        )
+        .unwrap_or_default()
     }
 }
 
-/// A uniform scale and an offset, score units to viewport px.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BoardTransform {
     pub scale: f32,
@@ -237,7 +187,6 @@ impl BoardTransform {
 }
 
 impl BoardScene {
-    /// The board's items: one per card, at its slot.
     pub fn items(&self) -> Vec<BoardItem> {
         self.cards
             .iter()
@@ -249,15 +198,11 @@ impl BoardScene {
             .collect()
     }
 
-    /// Where the board put the card, or its slot if the board has not seen
-    /// it yet.
-    pub fn position(&self, card: &BoardCard, board: &PhysicsBoard) -> (f32, f32) {
+    pub fn position(&self, card: &BoardCard, board: &CardMotion) -> (f32, f32) {
         board.position(&card.id).unwrap_or(card.slot)
     }
 
-    /// Pairs of cards whose footprints share positive area at the board's
-    /// positions. Touching edges are adjacent, not overlapping.
-    pub fn overlaps(&self, board: &PhysicsBoard) -> usize {
+    pub fn overlaps(&self, board: &CardMotion) -> usize {
         let bounds: Vec<(f32, f32, f32, f32)> = self
             .cards
             .iter()
@@ -289,9 +234,6 @@ impl BoardScene {
             .sum()
     }
 
-    /// The region the fit frames: the scene's bounds, grown to take in every
-    /// card's footprint at its slot, so a margin is a margin from the cards'
-    /// edges rather than from their centres.
     pub fn frame(&self) -> BoardRect {
         let mut extents = self
             .cards
@@ -320,7 +262,7 @@ impl BoardScene {
         BoardRect::new(x0, y0, x1 - x0, y1 - y0)
     }
 
-    pub(crate) fn framed(&self, fit: BoardFit, board: &PhysicsBoard) -> BoardRect {
+    pub(crate) fn framed(&self, fit: BoardFit, board: &CardMotion) -> BoardRect {
         if fit.card_scale.is_some() {
             return self.held_frame(board);
         }
@@ -331,12 +273,19 @@ impl BoardScene {
         }
     }
 
-    /// Each card's body in viewport px, at the board's positions, in card
-    /// order: its id, its title and its rectangle. What a host names in its
-    /// accessibility tree, and where the titles are painted.
+    pub fn view_transform(
+        &self,
+        board: &CardMotion,
+        width: f32,
+        height: f32,
+        fit: BoardFit,
+    ) -> BoardTransform {
+        fit.transform(self.framed(fit, board), width, height)
+    }
+
     pub fn card_rects(
         &self,
-        board: &PhysicsBoard,
+        board: &CardMotion,
         width: u32,
         height: u32,
         fit: BoardFit,
@@ -348,20 +297,20 @@ impl BoardScene {
 
     fn card_placements<'a>(
         &'a self,
-        board: &'a PhysicsBoard,
+        board: &'a CardMotion,
         width: u32,
         height: u32,
         fit: BoardFit,
     ) -> impl Iterator<Item = (&'a BoardCard, BoardRect)> + 'a {
-        let transform = fit.transform(self.framed(fit, board), width as f32, height as f32);
+        let frame = self.present(board, width, height, fit);
         self.cards
             .iter()
-            .map(move |card| (card, self.card_placement(board, card, fit, transform)))
+            .filter_map(move |card| Some((card, frame.rect(&card.id)?)))
     }
 
     fn card_placement(
         &self,
-        board: &PhysicsBoard,
+        board: &CardMotion,
         card: &BoardCard,
         fit: BoardFit,
         transform: BoardTransform,
@@ -376,11 +325,9 @@ impl BoardScene {
         )
     }
 
-    /// Whether a card's title would pass the same viewport cull as paint.
-    /// `transform` is the viewport transform of the current fit and frame.
     pub fn title_intersects_viewport(
         &self,
-        board: &PhysicsBoard,
+        board: &CardMotion,
         card: &BoardCard,
         (width, height): (u32, u32),
         fit: BoardFit,
@@ -390,16 +337,7 @@ impl BoardScene {
         text::title_intersects_viewport(rect, width, height)
     }
 
-    /// The ground, the backdrops and the cards as filled rectangles in
-    /// viewport px, back to front.
-    fn fills(&self, board: &PhysicsBoard, width: u32, height: u32, fit: BoardFit) -> Vec<Fill> {
-        let mut fills = self.ground(board, width, height, fit);
-        fills.extend(self.card_fills(board, width, height, fit));
-        fills
-    }
-
-    /// The ground and the backdrops, which the edges are drawn over.
-    fn ground(&self, board: &PhysicsBoard, width: u32, height: u32, fit: BoardFit) -> Vec<Fill> {
+    fn ground(&self, board: &CardMotion, width: u32, height: u32, fit: BoardFit) -> Vec<Fill> {
         let mut fills = vec![Fill([0.0, 0.0, width as f32, height as f32], BOARD_GROUND)];
         if self.cards.is_empty() && self.backdrops.is_empty() {
             return fills;
@@ -423,10 +361,9 @@ impl BoardScene {
         fills
     }
 
-    /// The cards, over the edges.
     fn card_fills<'a>(
         &'a self,
-        board: &'a PhysicsBoard,
+        board: &'a CardMotion,
         width: u32,
         height: u32,
         fit: BoardFit,
@@ -435,8 +372,6 @@ impl BoardScene {
             .flat_map(|(card, rect)| {
                 let (left, top) = (rect.x, rect.y);
                 let (right, bottom) = (rect.x + rect.width, rect.y + rect.height);
-                // Outside the card, so it reads as something done to the
-                // item rather than part of it.
                 let held = card.pinned.then_some(Fill(
                     [left - 3.0, top - 3.0, right + 3.0, bottom + 3.0],
                     HELD_EDGE,
@@ -451,9 +386,7 @@ impl BoardScene {
             .filter(move |fill| fill.intersects_viewport(width, height))
     }
 
-    /// Paint the ground, the backdrops and the cards at the board's
-    /// positions into a `width` × `height` viewport.
-    pub fn paint(&self, board: &PhysicsBoard, width: u32, height: u32, fit: BoardFit) -> Scene {
+    pub fn paint(&self, board: &CardMotion, width: u32, height: u32, fit: BoardFit) -> Scene {
         let mut scene = Scene::new(width, height);
         for Fill([x0, y0, x1, y1], color) in self.ground(board, width, height, fit) {
             scene.push_rect(x0, y0, x1, y1, color);
@@ -467,11 +400,9 @@ impl BoardScene {
         scene
     }
 
-    /// [`paint`](Self::paint), with each card's title set in the card in
-    /// `text`'s faces.
     pub fn paint_titled(
         &self,
-        board: &PhysicsBoard,
+        board: &CardMotion,
         width: u32,
         height: u32,
         fit: BoardFit,
@@ -516,8 +447,6 @@ impl BoardScene {
 }
 
 impl BoardCard {
-    /// The title as painted and named: with "+N" when a fold hides others
-    /// behind this card.
     pub fn labelled(&self) -> String {
         if self.folded == 0 {
             self.title.clone()
@@ -527,7 +456,6 @@ impl BoardCard {
     }
 }
 
-/// A card's drawn size: its footprint scaled, or the unsized default.
 pub(crate) fn card_size(card: &BoardCard, scale: f32) -> (f32, f32) {
     match card.footprint {
         BoardFootprint::Rect { width, height } => (width * scale, height * scale),
@@ -535,14 +463,11 @@ pub(crate) fn card_size(card: &BoardCard, scale: f32) -> (f32, f32) {
     }
 }
 
-/// One filled rectangle, `[x0, y0, x1, y1]` in viewport px, and its colour.
 pub(crate) struct Fill([f32; 4], [f32; 4]);
 
 impl Fill {
     fn intersects_viewport(&self, width: u32, height: u32) -> bool {
         let [x0, y0, x1, y1] = self.0;
-        // Keep a pixel for antialiasing at the viewport edge and let the
-        // renderer continue to handle nonfinite geometry.
         !self.0.iter().all(|value| value.is_finite())
             || (x0.min(x1) <= width as f32 + 1.0
                 && x0.max(x1) >= -1.0
@@ -551,8 +476,6 @@ impl Fill {
     }
 }
 
-/// The faces a board sets its card titles in, and the retained shaping state.
-/// A browser lends no system faces, so a host registers the ones it ships.
 pub struct BoardText {
     text: genet_livery::TextSystem,
     generation: u64,
@@ -565,9 +488,6 @@ impl Default for BoardText {
     }
 }
 
-/// A stable fallback paint for an open backdrop kind: an unfamiliar scene
-/// still gets a distinct, deterministic face from its own data. Hosts with
-/// native art can paint over it.
 pub fn backdrop_color(kind: &str) -> [f32; 4] {
     const PALETTE: [[f32; 4]; 5] = [
         [0.10, 0.19, 0.22, 1.0],

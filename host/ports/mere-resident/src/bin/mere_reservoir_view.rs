@@ -1,7 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Reopen a named linked-data view through an admitted native resident connection.
 use mere_ontology::{CITATION, WEB_ANNOTATION};
 use mere_overmap::saved_views::SavedViewsClient;
 use ostiary::{

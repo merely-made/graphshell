@@ -1,27 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use crate::forme::MemberId;
 use crate::forme::subgraph::SubgraphId;
 use crate::forme::lens::ProjectionLens;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
-/// The tree's parent-child structure, derived from graph edges.
-/// This is NOT spatial layout — it's semantic grouping.
-///
-/// Placement rules:
-/// - Traversal: child of source node ("opened B from A" -> B is child of A)
-/// - Manual add: sibling of connection point (same parent as the node
-///   you were looking at when you added it)
-/// - Derived (subgraph computation): sibling of connection point,
-///   or child of subgraph anchor if no specific connection
-/// - AgentDerived: sibling of source, pending user accept
-/// - Anchor: root
-/// - Restored: original position from persistence
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(bound = "")]
 pub struct TreeTopology<N: MemberId> {
@@ -47,9 +29,6 @@ impl<N: MemberId> TreeTopology<N> {
         }
     }
 
-    /// Attach a member as a child of the given parent.
-    /// Returns `false` (no-op) if child == parent, child is already placed,
-    /// or **parent does not exist in the topology**.
     pub fn attach_child(&mut self, child: N, parent: &N) -> bool {
         if child == *parent || self.contains(&child) || !self.contains(parent) {
             return false;
@@ -65,9 +44,6 @@ impl<N: MemberId> TreeTopology<N> {
         true
     }
 
-    /// Attach a member as a sibling of the given node (same parent).
-    /// If `sibling_of` is a root, the new member becomes a root too.
-    /// Returns `false` (no-op) if `sibling_of` does not exist in the topology.
     pub fn attach_sibling(&mut self, member: N, sibling_of: &N) -> bool {
         if !self.contains(sibling_of) {
             return false;
@@ -75,12 +51,10 @@ impl<N: MemberId> TreeTopology<N> {
         if let Some(parent) = self.parent.get(sibling_of).cloned() {
             self.attach_child(member, &parent)
         } else {
-            // sibling_of is a root — new member also becomes a root
             self.attach_root(member)
         }
     }
 
-    /// Attach a member as a root node. No-op if already in the topology.
     pub fn attach_root(&mut self, member: N) -> bool {
         if self.contains(&member) {
             return false;
@@ -90,10 +64,6 @@ impl<N: MemberId> TreeTopology<N> {
         true
     }
 
-    /// Move a member to be a child of a new parent.
-    /// Returns `false` (no-op) if the move would create a cycle
-    /// (new_parent is a descendant of member), member == new_parent,
-    /// or either node does not exist in the topology.
     pub fn reparent(&mut self, member: &N, new_parent: &N) -> bool {
         if member == new_parent {
             return false;
@@ -101,7 +71,6 @@ impl<N: MemberId> TreeTopology<N> {
         if !self.contains(member) || !self.contains(new_parent) {
             return false;
         }
-        // Cycle check: new_parent must not be a descendant of member.
         if self.is_ancestor_of(member, new_parent) {
             return false;
         }
@@ -114,8 +83,6 @@ impl<N: MemberId> TreeTopology<N> {
         true
     }
 
-    /// Detach a member and its subtree from the topology.
-    /// Returns the detached subtree members (depth-first order).
     pub fn detach(&mut self, member: &N) -> Vec<N> {
         let subtree = self.descendants_inclusive(member);
         self.detach_from_parent(member);
@@ -129,75 +96,49 @@ impl<N: MemberId> TreeTopology<N> {
         subtree
     }
 
-    /// Re-attach an existing topology member as a child of a new parent.
-    /// Unlike `attach_child`, this does not require the child to be absent
-    /// from the topology — it's used after `detach_single` to reconnect
-    /// orphaned children to a new parent. The child's subtree is preserved.
     pub fn reattach_child(&mut self, child: N, parent: &N) {
-        // Set parent pointer.
         self.parent.insert(child.clone(), parent.clone());
-        // Add to parent's children list.
         self.children
             .entry(parent.clone())
             .or_default()
             .push(child.clone());
-        // Ensure the child is in insertion_order (it should already be).
         if !self.insertion_order.contains(&child) {
             self.insertion_order.push(child);
         }
     }
 
-    /// Detach a single node from the topology WITHOUT removing its subtree.
-    /// Children of the detached node become disconnected from their parent
-    /// but remain in the topology's children/parent maps — the caller is
-    /// responsible for reparenting or promoting them.
     pub fn detach_single(&mut self, member: &N) {
-        // Remove parent pointer and unlink from parent's children list.
         self.detach_from_parent(member);
-        // Remove from insertion_order.
         self.insertion_order.retain(|n| n != member);
-        // Clear this node's children list (children keep their parent pointers
-        // which now point to a removed node — caller must fix them).
         if let Some(children) = self.children.remove(member) {
-            // Clear the dangling parent pointers on the children.
             for child in &children {
                 self.parent.remove(child);
             }
         }
     }
 
-    /// Promote a member to root status. Used after `detach_single` removes
-    /// a parent — the orphaned child needs to become a root.
-    ///
-    /// No-op if the member is already a root or doesn't exist in the topology.
     pub fn promote_to_root(&mut self, member: &N) {
         if !self.insertion_order.contains(member) {
             return;
         }
-        // Remove existing parent pointer if any.
         if let Some(parent) = self.parent.remove(member) {
             if let Some(siblings) = self.children.get_mut(&parent) {
                 siblings.retain(|n| n != member);
             }
         }
-        // Add to roots if not already there.
         if !self.roots.contains(member) {
             self.roots.push(member.clone());
         }
     }
 
-    /// Reorder children of a parent node.
     pub fn reorder_children(&mut self, parent: &N, new_order: Vec<N>) {
         if let Some(children) = self.children.get_mut(parent) {
-            // Only keep children that are actually children of this parent
             let valid: std::collections::HashSet<&N> = children.iter().collect();
             let mut reordered: Vec<N> = new_order
                 .into_iter()
                 .filter(|n| valid.contains(n))
                 .collect();
 
-            // Re-add any active children that were omitted from `new_order`
-            // to ensure we never orphan members from the topology.
             let explicit: std::collections::HashSet<N> = reordered.iter().cloned().collect();
             for child in children.iter() {
                 if !explicit.contains(child) {
@@ -209,12 +150,10 @@ impl<N: MemberId> TreeTopology<N> {
         }
     }
 
-    /// Get the parent of a member, if any.
     pub fn parent_of(&self, member: &N) -> Option<&N> {
         self.parent.get(member)
     }
 
-    /// Get children of a member.
     pub fn children_of(&self, member: &N) -> &[N] {
         self.children
             .get(member)
@@ -222,27 +161,22 @@ impl<N: MemberId> TreeTopology<N> {
             .unwrap_or(&[])
     }
 
-    /// Get root nodes.
     pub fn roots(&self) -> &[N] {
         &self.roots
     }
 
-    /// Get insertion order.
     pub fn insertion_order(&self) -> &[N] {
         &self.insertion_order
     }
 
-    /// Check if a member exists in the topology.
     pub fn contains(&self, member: &N) -> bool {
         self.roots.contains(member) || self.parent.contains_key(member)
     }
 
-    /// Returns true if the member has children.
     pub fn has_children(&self, member: &N) -> bool {
         self.children.get(member).is_some_and(|c| !c.is_empty())
     }
 
-    /// Depth of a member (0 for roots).
     pub fn depth_of(&self, member: &N) -> usize {
         let mut depth = 0;
         let mut current = member;
@@ -253,14 +187,12 @@ impl<N: MemberId> TreeTopology<N> {
         depth
     }
 
-    /// All descendants of a member (not including the member itself).
     pub fn descendants(&self, member: &N) -> Vec<N> {
         let mut result = Vec::new();
         self.collect_descendants(member, &mut result);
         result
     }
 
-    /// All ancestors of a member (parent, grandparent, ..., root).
     pub fn ancestors(&self, member: &N) -> Vec<N> {
         let mut result = Vec::new();
         let mut current = member;
@@ -271,7 +203,6 @@ impl<N: MemberId> TreeTopology<N> {
         result
     }
 
-    /// Siblings of a member (same parent, excluding self).
     pub fn siblings(&self, member: &N) -> Vec<N> {
         if let Some(parent) = self.parent.get(member) {
             self.children_of(parent)
@@ -280,7 +211,6 @@ impl<N: MemberId> TreeTopology<N> {
                 .cloned()
                 .collect()
         } else {
-            // Root siblings
             self.roots
                 .iter()
                 .filter(|n| *n != member)
@@ -289,7 +219,6 @@ impl<N: MemberId> TreeTopology<N> {
         }
     }
 
-    /// Depth-first walk respecting expansion state.
     pub fn visible_walk<'a>(
         &'a self,
         expanded: &'a HashSet<N>,
@@ -302,17 +231,13 @@ impl<N: MemberId> TreeTopology<N> {
         rows
     }
 
-    /// Total number of members in the topology.
     pub fn len(&self) -> usize {
-        // Roots that also appear as children are counted once via insertion_order
         self.insertion_order.len()
     }
 
     pub fn is_empty(&self) -> bool {
         self.insertion_order.is_empty()
     }
-
-    // --- Private helpers ---
 
     fn detach_from_parent(&mut self, member: &N) {
         if let Some(parent) = self.parent.remove(member) {
@@ -356,7 +281,7 @@ impl<N: MemberId> TreeTopology<N> {
             is_expanded: is_expanded && has_children,
             has_children,
             is_last_sibling: is_last,
-            subgraph_id: None, // Filled in by GraphTree when walking
+            subgraph_id: None,
         });
 
         if has_children && is_expanded {
@@ -374,8 +299,6 @@ impl<N: MemberId> TreeTopology<N> {
         }
     }
 
-    /// Returns true if `ancestor` is an ancestor of `descendant`
-    /// (or if they are the same node).
     fn is_ancestor_of(&self, ancestor: &N, descendant: &N) -> bool {
         if ancestor == descendant {
             return true;
@@ -390,10 +313,7 @@ impl<N: MemberId> TreeTopology<N> {
         false
     }
 
-    /// Debug-mode invariant check. Panics if the topology is inconsistent.
-    /// Call after mutations in tests or with `debug_assert!`.
     pub fn assert_invariants(&self) {
-        // 1. Every child's parent pointer matches the children map
         for (child, parent) in &self.parent {
             let children = self.children_of(parent);
             assert!(
@@ -404,7 +324,6 @@ impl<N: MemberId> TreeTopology<N> {
             );
         }
 
-        // 2. Every entry in children maps has a matching parent pointer
         for (parent, children) in &self.children {
             for child in children {
                 assert_eq!(
@@ -418,7 +337,6 @@ impl<N: MemberId> TreeTopology<N> {
             }
         }
 
-        // 3. Roots have no parent
         for root in &self.roots {
             assert!(
                 !self.parent.contains_key(root),
@@ -427,7 +345,6 @@ impl<N: MemberId> TreeTopology<N> {
             );
         }
 
-        // 4. Every member without a parent should be a root
         for node in &self.insertion_order {
             if !self.parent.contains_key(node) {
                 assert!(
@@ -438,7 +355,6 @@ impl<N: MemberId> TreeTopology<N> {
             }
         }
 
-        // 5. No duplicate children
         for (parent, children) in &self.children {
             let unique: HashSet<&N> = children.iter().collect();
             assert_eq!(
@@ -449,11 +365,9 @@ impl<N: MemberId> TreeTopology<N> {
             );
         }
 
-        // 6. No duplicate roots
         let unique_roots: HashSet<&N> = self.roots.iter().collect();
         assert_eq!(unique_roots.len(), self.roots.len(), "duplicate roots");
 
-        // 7. Every node in insertion_order is reachable from a root
         let reachable = self.all_reachable_from_roots();
         for node in &self.insertion_order {
             assert!(
@@ -463,7 +377,6 @@ impl<N: MemberId> TreeTopology<N> {
             );
         }
 
-        // 8. Every reachable node is in insertion_order
         for node in &reachable {
             assert!(
                 self.insertion_order.contains(node),
@@ -473,7 +386,6 @@ impl<N: MemberId> TreeTopology<N> {
         }
     }
 
-    /// Collect all nodes reachable from roots via depth-first traversal.
     fn all_reachable_from_roots(&self) -> HashSet<N> {
         let mut reachable = HashSet::new();
         for root in &self.roots {
@@ -484,7 +396,7 @@ impl<N: MemberId> TreeTopology<N> {
 
     fn collect_reachable(&self, node: &N, reachable: &mut HashSet<N>) {
         if !reachable.insert(node.clone()) {
-            return; // already visited
+            return;
         }
         if let Some(children) = self.children.get(node) {
             for child in children {
@@ -494,7 +406,6 @@ impl<N: MemberId> TreeTopology<N> {
     }
 }
 
-/// A row in the visible tree walk.
 #[derive(Clone, Debug)]
 pub struct TreeRow<'a, N: MemberId> {
     pub member: &'a N,
@@ -505,23 +416,13 @@ pub struct TreeRow<'a, N: MemberId> {
     pub subgraph_id: Option<SubgraphId>,
 }
 
-/// How derived members are placed in the topology.
 #[derive(Clone, Debug)]
 pub enum PlacementPolicy {
-    /// Child of the node they're connected to.
     ChildOfConnection,
-    /// Sibling of the node they're connected to (same parent).
     SiblingOfConnection,
-    /// Child of the subgraph anchor.
     ChildOfAnchor,
 }
 
-/// Derive a `TreeTopology` from a petgraph graph by walking selected edges
-/// outward from the given root nodes (BFS). Only edges accepted by `selector`
-/// are followed. Each discovered node is placed according to `policy`.
-///
-/// Nodes reachable from multiple roots are assigned to whichever root's BFS
-/// reaches them first. Unreachable nodes are ignored.
 pub fn derive_topology<N, E, Ix>(
     graph: &petgraph::Graph<N, E, petgraph::Directed, Ix>,
     roots: &[petgraph::graph::NodeIndex<Ix>],
@@ -538,12 +439,10 @@ where
     let mut topo = TreeTopology::new();
     let mut visited: HashSet<petgraph::graph::NodeIndex<Ix>> = HashSet::new();
 
-    // Map from NodeIndex to the node weight (our MemberId)
     let weight = |idx: petgraph::graph::NodeIndex<Ix>| -> &N { &graph[idx] };
 
     let mut queue: VecDeque<petgraph::graph::NodeIndex<Ix>> = VecDeque::new();
 
-    // Seed with roots
     for &root_idx in roots {
         if visited.insert(root_idx) {
             topo.attach_root(weight(root_idx).clone());
@@ -551,7 +450,6 @@ where
         }
     }
 
-    // BFS
     while let Some(current_idx) = queue.pop_front() {
         for edge in graph.edges(current_idx) {
             if !selector(edge.weight()) {
@@ -573,7 +471,6 @@ where
                     topo.attach_sibling(target, &current);
                 },
                 PlacementPolicy::ChildOfAnchor => {
-                    // Find the root ancestor of current, attach as child of that
                     let mut ancestor = current.clone();
                     while let Some(p) = topo.parent_of(&ancestor) {
                         ancestor = p.clone();

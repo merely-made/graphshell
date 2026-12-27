@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Reservoir plan V1, the two-process receipt.
-//!
-//! While one process owns a persona's reservoir, a second *process* that
-//! tries to own it is refused at once rather than left waiting on the lock.
-//! Once the first lets go, the second opens it and ensures a mere through the
-//! admitted route, and the next owner finds that mere. The second process is
-//! this test binary re-run by the parent, so the two reservoir handles live in
-//! separate address spaces, as they would for djinn and a stray second
-//! resident.
-
 use std::path::Path;
 use std::process::{Command, Output};
 use std::time::{Duration, Instant};
@@ -37,7 +21,6 @@ fn persona() -> PersonaId {
     PersonaId::from_uuid(Uuid::from_u128(0x5e5e_7e7e))
 }
 
-/// Re-run this test binary as a separate process, running only the child.
 fn run_child(root: &Path, expect: &str) -> Output {
     Command::new(std::env::current_exe().expect("the test binary knows its own path"))
         .args(["--exact", CHILD_TEST, "--ignored", "--nocapture"])
@@ -48,9 +31,7 @@ fn run_child(root: &Path, expect: &str) -> Output {
         .expect("the child process starts")
 }
 
-/// Echo the child's receipt lines so a `--nocapture` run shows them.
 fn echo_receipt(output: &Output) {
-    // libtest prints its own "test name ... " prefix on the same line.
     for line in String::from_utf8_lossy(&output.stdout).lines() {
         if let Some(at) = line.find("RECEIPT") {
             println!("child {}", &line[at..]);
@@ -84,8 +65,6 @@ async fn a_second_process_is_refused_while_the_first_owns_the_reservoir() {
         "{}",
         describe(&refused)
     );
-    // Spawning a process costs seconds at most; a refusal that waited on the
-    // lock would not come back at all.
     assert!(
         waited < Duration::from_secs(60),
         "the refusal took {waited:?}"
@@ -101,7 +80,6 @@ async fn a_second_process_is_refused_while_the_first_owns_the_reservoir() {
         describe(&opened)
     );
 
-    // What the second process wrote is there for the next owner.
     let next = ResidentReservoir::open_fixture(root.path(), persona())
         .await
         .unwrap();
@@ -114,7 +92,6 @@ async fn a_second_process_is_refused_while_the_first_owns_the_reservoir() {
     assert_eq!(domains, ["fixture-domain"]);
 }
 
-/// The second process. It runs only when the parent above starts it.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "runs only as the child process of the two-process receipt"]
 async fn child_attempts_to_own_the_reservoir() {

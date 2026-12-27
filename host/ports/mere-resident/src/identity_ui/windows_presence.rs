@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Desktop Hello requires an HWND owned by the resident. Keep its parent
-//! responsive on a dedicated UI thread while Castellan verifies consent.
-
 use std::sync::{OnceLock, mpsc};
 use std::thread::JoinHandle;
 
@@ -89,8 +80,6 @@ impl Parent {
                     },
                 };
                 unsafe {
-                    // Native consent must be visible even when the resident
-                    // was started with a hidden-window launch state.
                     let _ = SetWindowPos(
                         hwnd,
                         None,

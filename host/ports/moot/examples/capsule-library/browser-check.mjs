@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-// Real Chromium execution; no stubbed Wasm exports, fetch, crypto or IndexedDB.
-// `node browser-check.mjs <served-site-url> <proof-root>`
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -25,14 +17,17 @@ try {
   assert.equal(await page.evaluate(() => window.__capsuleProof.error), undefined);
   assert.equal(await page.evaluate(() => window.__capsuleProof.component_hash), null, 'No component execution before review');
   const negative = await page.evaluate(async () => {
-    const { verifyPack, verifyPart, fetchBytes } = await import('./verify.mjs');
+    const { openPack, verifyPart, fetchBytes } = await import('./verify.mjs');
     const fixture = await (await fetch('fixture.json')).json();
     const results = {};
-    const broken = structuredClone(fixture.app); broken.manifest.requested_scopes.push('power:session');
-    try { await verifyPack(broken); results.widened_ask_refused = false; } catch { results.widened_ask_refused = true; }
+    const app = await openPack(Uint8Array.from(fixture.app));
+    const ask = [...new TextEncoder().encode('power:navigate')];
+    const at = fixture.app.findIndex((_, i) => ask.every((byte, j) => fixture.app[i + j] === byte));
+    const broken = Uint8Array.from(fixture.app); broken.set(new TextEncoder().encode('power:sessions'), at);
+    try { await openPack(broken); results.widened_ask_refused = false; } catch { results.widened_ask_refused = true; }
     const original = await fetchBytes('library.wasm'); const corrupt = original.slice(); corrupt[100] ^= 1;
-    try { verifyPart(fixture.app.manifest.parts[0], corrupt); results.changed_component_refused = false; } catch { results.changed_component_refused = true; }
-    try { await verifyPack(fixture.capsule_packs[0], fixture.capsule_packs[1].manifest.author); results.foreign_contributor_refused = false; }
+    try { verifyPart(app.parts[0], corrupt); results.changed_component_refused = false; } catch { results.changed_component_refused = true; }
+    try { await openPack(Uint8Array.from(fixture.capsule_packs[0]), app.author); results.foreign_contributor_refused = false; }
     catch { results.foreign_contributor_refused = true; }
     return results;
   });
@@ -70,7 +65,6 @@ try {
   assert.equal(await page.locator('#storage').textContent(), 'No capsule files saved on this device.');
   await page.locator('#keep').click();
   await page.waitForFunction(() => window.__capsuleProof.saved.length === 1);
-  // Fresh page reopen proves persistence; an offline read then uses real IDB.
   await page.reload();
   await page.waitForFunction(() => window.__capsuleProof?.ready);
   assert.equal(await page.locator('#storage').textContent(), '1 kept capsule revision on this device.');

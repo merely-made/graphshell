@@ -1,21 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The Meaning channel's sentence model, pinned (dynamics grammar plan, G2,
-//! F56 and F58): which model, at which published revision, under which
-//! licence, with the pooling and prefix its card asks for, and every
-//! artifact's size and hashes. The manifest is ESP's, the one copy of the
-//! pin (F89, "One manifest in ESP"): `esp::embed::MEANING_MODEL_MANIFEST`,
-//! in the shape of distillery's `decoder-model.json`.
-//!
-//! The weights stay outside the tree, in a models directory the host names;
-//! loading checks each artifact is present at its pinned size. The hashes
-//! were matched to the revision's published listing when the pin was made
-//! (the manifest's `matched`), and a receipt rechecks them.
-
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -33,14 +15,11 @@ struct Manifest {
     model: MeaningModel,
 }
 
-/// One pinned artifact.
 #[derive(Clone, Debug, Deserialize)]
 pub struct ModelArtifact {
     pub file: String,
     pub bytes: u64,
     pub sha256: String,
-    /// The file's git blob id, the hash Hugging Face lists for files kept
-    /// outside LFS.
     #[serde(default)]
     pub git_blob: Option<String>,
 }
@@ -52,26 +31,21 @@ pub struct ModelArtifacts {
     pub weights: ModelArtifact,
 }
 
-/// The pinned model, as the manifest records it.
 #[derive(Clone, Debug, Deserialize)]
 pub struct MeaningModel {
     pub model_id: String,
     pub revision: String,
     pub card: String,
     pub license: String,
-    /// The model's directory under the host's models directory.
     pub directory: String,
     pub architecture: String,
-    /// `mean` or `cls`.
     pub pooling: String,
-    /// Prepended to every text before it is embedded.
     pub prefix: String,
     pub dimensions: usize,
     pub artifacts: ModelArtifacts,
 }
 
 impl MeaningModel {
-    /// The model the Meaning channel runs (F56).
     pub fn pinned() -> &'static MeaningModel {
         static PINNED: OnceLock<MeaningModel> = OnceLock::new();
         PINNED.get_or_init(|| {
@@ -101,8 +75,6 @@ impl MeaningModel {
         }
     }
 
-    /// The model's directory under `models`, once every artifact is there at
-    /// its pinned size.
     pub fn check(&self, models: impl AsRef<Path>) -> Result<PathBuf, EmbedError> {
         let dir = models.as_ref().join(&self.directory);
         for artifact in self.artifacts() {
@@ -129,7 +101,6 @@ impl MeaningModel {
         Ok(dir)
     }
 
-    /// The model on the CPU, with its pooling, prefix and the model tuning.
     pub fn load_cpu(&self, models: impl AsRef<Path>) -> Result<ProviderMeaning, EmbedError> {
         let dir = self.check(models)?;
         let provider = esp::embed::bert::BertEmbeddingProvider::load(

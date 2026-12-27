@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Mosaic on the canvas (graph grammar, DECISIONS 2026-10-16; Mark: "mosaic
-//! shouldn't be limited to the viewport, but should exist on an infinite
-//! canvas too. Same behavior, just pannable, organizable, resizable").
-//!
-//! Tiles group by site and size by weight; selection lifts a tile's outline
-//! but never reflows the mosaic. The person organises it: dropping a tile on
-//! another moves it into that group just before it, dropping it on a group
-//! appends it there, dragging a group's label band onto another group moves
-//! the group before it, and a tile can grow or shrink. That arrangement is
-//! view-local and survives re-projection; a new graph clears it.
-
 use std::collections::HashMap;
 
 use crate::adapters::{MosaicAdapter, channels_read};
@@ -26,20 +9,15 @@ use super::Canvas;
 use super::cartography_scene::CartographySceneOptions;
 use crate::signals::ChannelRegistry;
 
-/// The canvas strategy id.
 pub const MOSAIC_ARRANGEMENT: &str = MosaicAdapter::PROJECTION_ID;
-/// The smallest and largest size factor a tile can take.
 pub const TILE_SCALE_RANGE: (f32, f32) = (0.25, 8.0);
 
-/// The person's arrangement of the mosaic.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MosaicState {
-    /// Nodes moved out of their site's group.
     pub group_of: HashMap<NodeKey, String>,
     pub group_order: Vec<String>,
     pub member_order: Vec<NodeKey>,
     pub scale: HashMap<NodeKey, f32>,
-    /// A group whose label band is being dragged.
     pub(crate) group_press: Option<String>,
 }
 
@@ -51,16 +29,12 @@ impl MosaicState {
     }
 }
 
-/// Where a tile goes when it is dropped.
 #[derive(Clone, Debug, PartialEq)]
 pub enum MosaicTarget {
-    /// Just before this member, in its group.
     Tile(uuid::Uuid),
-    /// At the end of this group.
     Group(String),
 }
 
-/// Project the mosaic under `state` at `(width, height)`.
 pub fn project_mosaic(
     registry: &mut ChannelRegistry,
     graph: &Graph,
@@ -100,7 +74,6 @@ pub fn project_mosaic(
     .project(&request)
 }
 
-/// A region's axis-aligned bounds: tiles and groups are rectangles.
 fn bounds(region: &ProjectedRegion) -> (f32, f32, f32, f32) {
     region.contour.iter().fold(
         (
@@ -127,7 +100,6 @@ impl Canvas {
         &self.mosaic
     }
 
-    /// The tile under world point `at`, other than `except`.
     fn tile_at(&self, at: PortablePoint, except: Option<NodeKey>) -> Option<NodeKey> {
         self.strategy_regions
             .iter()
@@ -136,7 +108,6 @@ impl Canvas {
             .find(|key| Some(*key) != except)
     }
 
-    /// The group under world point `at`; with `band`, only its label band.
     fn group_at(&self, at: PortablePoint, band: bool) -> Option<String> {
         let header = sceno::Mosaic::default().header;
         self.strategy_regions
@@ -153,7 +124,6 @@ impl Canvas {
             .and_then(|r| r.label.clone())
     }
 
-    /// Move `member`'s tile to `target`. Returns whether anything moved.
     pub fn mosaic_move_member(&mut self, member: uuid::Uuid, target: MosaicTarget) -> bool {
         let Some(key) = self.graph.get_node_key_by_id(member) else {
             return false;
@@ -177,7 +147,6 @@ impl Canvas {
 
     fn place_in_mosaic(&mut self, key: NodeKey, group: String, before: Option<NodeKey>) {
         self.mosaic.group_of.insert(key, group);
-        // The whole current order, so a move is relative to what is drawn.
         if self.mosaic.member_order.is_empty() {
             self.mosaic.member_order = self
                 .strategy_regions
@@ -193,7 +162,6 @@ impl Canvas {
         self.mosaic.member_order.insert(at, key);
     }
 
-    /// Move `group` just before `before` in the mosaic's group order.
     pub fn mosaic_move_group(&mut self, group: &str, before: &str) -> bool {
         if group == before {
             return false;
@@ -220,8 +188,6 @@ impl Canvas {
         true
     }
 
-    /// Grow (`factor` > 1) or shrink every selected tile. Returns whether
-    /// anything was selected.
     pub fn resize_selected_tiles(&mut self, factor: f32) -> bool {
         if self.selected.is_empty() || !factor.is_finite() || factor <= 0.0 {
             return false;
@@ -235,7 +201,6 @@ impl Canvas {
         true
     }
 
-    /// A dragged tile was released: file it where it landed, or snap it back.
     pub(crate) fn mosaic_drop(&mut self, key: NodeKey) {
         if !self.mosaic_active() {
             return;
@@ -252,7 +217,6 @@ impl Canvas {
         self.rearrange_mosaic();
     }
 
-    /// A press on a group's label band starts moving the group.
     pub(crate) fn begin_mosaic_group_press(&mut self) -> bool {
         if !self.mosaic_active() {
             return false;
@@ -262,7 +226,6 @@ impl Canvas {
         self.mosaic.group_press.is_some()
     }
 
-    /// End a group press: move the group before the one it was dropped on.
     pub(crate) fn end_mosaic_group_press(&mut self) -> bool {
         let Some(group) = self.mosaic.group_press.take() else {
             return false;
@@ -274,7 +237,6 @@ impl Canvas {
         true
     }
 
-    /// Re-project the mosaic in place under the person's arrangement.
     fn rearrange_mosaic(&mut self) {
         if !self.mosaic_active() {
             return;

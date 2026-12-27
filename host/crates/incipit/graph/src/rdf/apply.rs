@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 #[cfg(not(target_arch = "wasm32"))]
 use crate::graph::apply::{self as graph_apply, GraphDelta, GraphDeltaResult, apply_graph_delta};
 #[cfg(not(target_arch = "wasm32"))]
@@ -25,35 +19,19 @@ use mere::{GraphContribution, ImportEnvelope, NodeContribution, SubjectIdentity}
 #[path = "exact.rs"]
 mod exact;
 
-/// What [`apply_contribution`] did.
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ApplyOutcome {
     pub nodes_created: usize,
     pub edges_asserted: usize,
-    /// Edges whose subject or object node could not be resolved (should be zero
-    /// for a self-contained contribution).
     pub edges_skipped: usize,
 }
 
-/// Materialize a [`GraphContribution`] into `graph`: a node per subject/object
-/// (reused if matched by URL, else created), and one `Semantic` edge per edge —
-/// recognized predicate → typed sub-kind + canonical IRI; unrecognized → open
-/// predicate via [`Graph::assert_semantic_predicate`]. Curated literals
-/// (`title` / `tags`) are written onto the node; `@type` becomes a classification.
-/// Generic RDF binds new subjects to exact-IRI resources. Page extraction uses
-/// [`apply_contribution_with_identity`] to identify its page subjects explicitly.
-///
-/// `not(wasm32)`: `add_node` mints a UUID. A wasm host materializes from the same
-/// contribution using `add_node_with_id` with a host-provided UUID.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn apply_contribution(graph: &mut Graph, contribution: &GraphContribution) -> ApplyOutcome {
     apply_contribution_with_identity(graph, contribution, |_| SubjectIdentity::ExactIri)
 }
 
-/// Apply mixed RDF subjects with caller-owned resource identity intent.
-/// The callback identifies pages explicitly; RDF types and the parse base do not.
-/// Existing shown bindings and resource records are preserved.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn apply_contribution_with_identity(
     graph: &mut Graph,
@@ -63,13 +41,11 @@ pub fn apply_contribution_with_identity(
     apply_inner(graph, contribution, identity, None)
 }
 
-/// Import a parsed RDF profile without inventing assertions for its definitions.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn apply_import(graph: &mut Graph, envelope: &ImportEnvelope) -> ApplyOutcome {
     apply_import_with_identity(graph, envelope, |_| SubjectIdentity::ExactIri)
 }
 
-/// Import with explicit page identity intent and the original parser evidence.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn apply_import_with_identity(
     graph: &mut Graph,
@@ -114,8 +90,6 @@ fn apply_suppressed(
 ) -> ApplyOutcome {
     use std::collections::HashMap;
 
-    /// An ingested `@type` IRI as a classification under the `rdf:type` scheme
-    /// (the full type IRI is the value — lossless).
     fn rdf_type_classification(type_iri: &str) -> NodeClassification {
         NodeClassification {
             scheme: ClassificationScheme::Custom("rdf:type".to_string()),
@@ -138,15 +112,11 @@ fn apply_suppressed(
             .get_node_by_url(&node.id)
             .map(|(key, _)| key)
             .unwrap_or_else(|| {
-                // The `@id` is the node's identity here, so mint a deterministic
-                // UUIDv5 from it: two hosts ingesting the same document agree on
-                // node ids, so a federated merge needs no reconciliation.
                 let id = Graph::node_namespace_id(&node.id);
                 if subject_identity == SubjectIdentity::Page {
                     outcome.nodes_created += 1;
                     graph_apply::add_node(graph, Some(id), node.id.clone(), Default::default())
                 } else {
-                    // The legacy Add grammar leaves binding to the exact typed captures below.
                     match apply_graph_delta(
                         graph,
                         GraphDelta::ReplayAddNodeWithIdIfMissing {
@@ -201,13 +171,6 @@ fn apply_suppressed(
                 },
             );
         }
-        // Batched rather than one delta per item: each single-item write
-        // reserializes the node's whole facet array, so a document with P
-        // properties on a node cost Theta(P^2) JSON work. The batch entry
-        // points read each facet once and record the same per-item captured
-        // deltas the `GraphDelta` path would have, so the journal is unchanged
-        // — which is also why they must not be wrapped in `apply_graph_delta`.
-        // Imported curated tags belong to the explicit agent, else their RDF source.
         let attributed: std::collections::BTreeSet<_> = contribution
             .edges
             .iter()
@@ -262,10 +225,9 @@ fn apply_suppressed(
         let (carried, plain): (Vec<_>, Vec<_>) = properties.into_iter().partition(|property| {
             evidence.is_some_and(|evidence| evidence.is_carried_property(&node.id, property))
         });
-        let _ = graph.append_node_properties(key, plain);
+        let _ = graph.append_shown_properties(key, plain);
         let _ = exact::import_properties(graph, key, &carried);
-        // `@type` IRIs become `rdf:type` classifications (kernel dedups them).
-        let _ = graph.add_node_classifications(
+        let _ = graph.add_shown_classifications(
             key,
             node.types
                 .iter()
@@ -275,8 +237,6 @@ fn apply_suppressed(
                 .map(|type_iri| rdf_type_classification(type_iri))
                 .collect(),
         );
-        // Interpret only the complete, unambiguous SKOS tag profile. Foreign partial
-        // descriptions remain ordinary RDF properties and edges.
         if evidence.is_none()
             && node
                 .types
@@ -360,10 +320,6 @@ fn apply_suppressed(
             || edge.withdrawn.is_some()
             || edge.basis != Default::default();
         if has_statement_metadata {
-            // A reified statement: write it statement-aware so the fact handle
-            // and metadata survive (the Phase 2 round-trip contract). A carried
-            // id is preserved verbatim; a foreign reifier's fact gets a fresh
-            // kernel-minted id.
             let asserted = match &edge.statement_id {
                 Some(id) => graph
                     .assert_persisted_semantic_statement(
@@ -402,7 +358,6 @@ fn apply_suppressed(
             }
             continue;
         }
-        // A statement of the predicate, recognized or open, in the supplied scope.
         let asserted = graph_apply::assert_semantic_predicate_in_scope(
             graph,
             from,
@@ -411,11 +366,6 @@ fn apply_suppressed(
             edge.graph_scope.clone(),
         )
         .is_some();
-        // A harvested hyperlink also records derivation provenance on the
-        // target: it was `ExtractedFrom` the source page (capture plan C3).
-        // Recorded as a node derivation (like cross-graph `CopiedFrom`), so it
-        // feeds the provenance trail without polluting the link graph's
-        // out-edges — a channel distinct from the `Hyperlink` semantic edge.
         if hyperlink && let Some(source_node) = graph.get_node(from).map(|n| n.id.to_string()) {
             let _ = apply_graph_delta(
                 graph,

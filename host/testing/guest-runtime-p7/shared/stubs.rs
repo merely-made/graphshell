@@ -1,38 +1,16 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The WASI a wasip2 guest's standard library reaches for, as little of it as
-//! the test guests import (guest runtime plan, P7). `wasmtime-wasi` does not
-//! build for `wasm32-unknown-unknown`, so the page's host supplies these
-//! itself through the `Linker`, as `wasi-stubs.js` does for D1's route. Nothing
-//! here grants the guest anything: no files, no network, no environment, no
-//! clock (both clocks answer zero), and the standard streams are a buffer the
-//! host reads. Each function counts its calls so a run can say which of them
-//! the guest used.
-//!
-//! The functions are defined with dynamic values (`Linker::func_new`), so one
-//! table serves every signature and no WASI bindings are generated.
-
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use wasmtime::component::{Linker, Resource, ResourceType, Val};
 use wasmtime::{Result, StoreContextMut, format_err};
 
-/// The version of WASI the guests were built against (Rust 1.100's wasip2).
 const WASI: &str = "0.2.12";
 
-/// Standard stream numbers, carried as the resource representation.
 const STDIN: u32 = 0;
 const STDOUT: u32 = 1;
 const STDERR: u32 = 2;
-/// What `check-write` offers: the room the stub buffer always has.
 const WRITE_ROOM: u64 = 4096;
 
-// Markers that tell the engine which resource a handle is.
 struct PollableRep;
 struct ErrorRep;
 struct InputRep;
@@ -40,7 +18,6 @@ struct OutputRep;
 struct TerminalInputRep;
 struct TerminalOutputRep;
 
-/// What the stubs gathered: the guest's output and which functions it called.
 #[derive(Clone, Default)]
 pub struct StubOutput {
     streams: Arc<Mutex<[String; 3]>>,
@@ -52,7 +29,6 @@ impl StubOutput {
         self.streams.lock().unwrap()[STDERR as usize].clone()
     }
 
-    /// Each WASI function the guest called, with its count.
     pub fn calls(&self) -> BTreeMap<&'static str, u32> {
         self.calls.lock().unwrap().clone()
     }
@@ -87,7 +63,6 @@ fn own<T: 'static, D>(store: &mut StoreContextMut<'_, D>, rep: u32) -> Result<Va
     ))
 }
 
-/// The rep of a borrowed resource argument.
 fn rep_of<T: 'static, D>(store: &mut StoreContextMut<'_, D>, arg: &Val) -> Result<u32> {
     match arg {
         Val::Resource(any) => Ok(Resource::<T>::try_from_resource_any(*any, store)?.rep()),
@@ -95,7 +70,6 @@ fn rep_of<T: 'static, D>(store: &mut StoreContextMut<'_, D>, arg: &Val) -> Resul
     }
 }
 
-/// Links the WASI floor a std guest needs and returns what it gathers.
 pub fn add_wasi_stubs<D: 'static>(linker: &mut Linker<D>) -> Result<StubOutput> {
     let out = StubOutput::default();
     let name = |interface: &str| format!("wasi:{interface}@{WASI}");
@@ -112,7 +86,6 @@ pub fn add_wasi_stubs<D: 'static>(linker: &mut Linker<D>) -> Result<StubOutput> 
     let o = out.clone();
     poll.func_new("poll", move |_, _, args, results| {
         o.count("poll.poll");
-        // Everything is ready at once.
         let ready = match &args[0] {
             Val::List(list) => (0..list.len() as u32).map(Val::U32).collect(),
             _ => Vec::new(),
@@ -281,7 +254,6 @@ pub fn add_wasi_stubs<D: 'static>(linker: &mut Linker<D>) -> Result<StubOutput> 
     ] {
         let mut terminal = linker.instance(&name(interface))?;
         let o = out.clone();
-        // No terminal: the guest sees a pipe.
         terminal.func_new(getter, move |_, _, _, results| {
             o.count(counted);
             results[0] = Val::Option(None);

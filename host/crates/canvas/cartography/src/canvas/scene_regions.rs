@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The regions a bounded arrangement draws beneath its nodes: Partition's
-//! group enclosures and remainder, Sets' circles and cores. They arrive with
-//! the arrangement ([`super::physics_controls::apply_arrangement`]) and leave
-//! with it.
-
 use crate::ProjectedRegion;
 use paint_list_api::{
     ColorF, CommonPlacement, DashPattern, LayoutPoint, LayoutRect, PaintCmd, PathCommand, PathData,
@@ -17,19 +6,14 @@ use paint_list_api::{
 
 use super::Canvas;
 
-/// The lift accent: the grammar's ochre.
 const LIFT: ColorF = ColorF {
     r: 0.78,
     g: 0.53,
     b: 0.23,
     a: 1.0,
 };
-/// How far a lifted tile stands out, in screen px.
 const LIFT_PX: f32 = 4.0;
 
-/// How a region reads: fill alpha, line alpha, line width, dashed. A share
-/// fills, a core and the hatched-in-spirit remainder dash, a Mosaic tile (no
-/// label) is a faint pane.
 fn treatment(region: &ProjectedRegion) -> (Option<f32>, f32, f32, bool) {
     match region.label.as_deref() {
         Some("remainder") => (Some(0.04), 0.35, 1.0, true),
@@ -40,7 +24,6 @@ fn treatment(region: &ProjectedRegion) -> (Option<f32>, f32, f32, bool) {
 }
 
 impl Canvas {
-    /// The active arrangement's regions, replacing the last set.
     pub fn set_strategy_regions(&mut self, regions: Vec<ProjectedRegion>) {
         self.strategy_regions = regions;
     }
@@ -49,8 +32,6 @@ impl Canvas {
         &self.strategy_regions
     }
 
-    /// A Mosaic tile whose node is selected stands out of the mosaic: an ochre
-    /// outline a little larger, drawn last. Its neighbours do not move.
     fn lifted(&self, region: &ProjectedRegion) -> bool {
         region.label.is_none()
             && !region.members.is_empty()
@@ -125,7 +106,6 @@ impl Canvas {
     }
 }
 
-/// Push every point `LIFT_PX` further from the region's centre on each axis.
 fn lift(points: &mut [LayoutPoint]) {
     let (x0, y0, x1, y1) = points.iter().fold(
         (

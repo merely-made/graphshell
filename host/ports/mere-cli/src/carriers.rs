@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The carriers, each behind its own feature (graphshell:mere-cli D16), all
-//! through graphshell-host: the owner serves a [`query_host`] with
-//! `accept_one`, and a reader dials with `dial_projection_session_bound` and
-//! pages its rows over a [`NetworkCarrier`].
-//!
-//! [`query_host`]: graphshell_host::query_host::query_host
-
 use std::net::SocketAddr;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -44,12 +31,9 @@ pub fn now_ms() -> u64 {
         .as_millis() as u64
 }
 
-/// Where the owner listens, per carrier.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Listen {
-    /// Reticulum's TCP server address.
     pub listen: Option<SocketAddr>,
-    /// The loopback I2P SAM bridge.
     pub sam: Option<SocketAddr>,
 }
 
@@ -60,18 +44,16 @@ fn refused(via: Via) -> anyhow::Error {
     )
 }
 
-/// Bind `via` as `identity`, hand its ticket to `ready`, then admit readers
-/// until the process stops.
 pub async fn serve(
     via: Via,
     identity: &Identity,
     listen: Listen,
     host: &mut ResidentProjectionHost,
-    ready: impl FnOnce(String) -> Result<()>,
+    ready: impl FnOnce(String, Option<String>) -> Result<()>,
 ) -> Result<()> {
     let key = identity
-        .derived_keypair(TERMS.salt)
-        .map_err(|error| anyhow::anyhow!("derive the transport key: {error}"))?;
+        .carrier(TERMS.label)
+        .map_err(|error| anyhow::anyhow!("this device's carrier: {error}"))?;
     let alpn = graphshell_host::carrier::projection_alpn();
     let _ = (&key, &alpn, &listen);
     match via {
@@ -81,13 +63,13 @@ pub async fn serve(
                 .alpns(vec![alpn])
                 .bind()
                 .await?;
-            ready(t.ticket().await?)?;
+            ready(t.ticket().await?, None)?;
             accept_forever(host, &t).await
         },
         #[cfg(feature = "i2p")]
         Via::I2p => {
             let t = transport::i2p_transport::I2pTransport::new(i2p_session(listen.sam, true).await?, &key, vec![alpn]);
-            ready(t.ticket()?)?;
+            ready(t.ticket()?, None)?;
             accept_forever(host, &t).await
         },
         #[cfg(feature = "reticulum")]
@@ -100,7 +82,7 @@ pub async fn serve(
                 "--listen needs a reachable IP and a nonzero port"
             );
             let t = reticulum(&key, transport::ReticulumInterface::TcpServer { bind: address }).await?;
-            ready(address.to_string())?;
+            ready(address.to_string(), Some(t.route().to_string()))?;
             accept_forever(host, &t).await
         },
         #[allow(unreachable_patterns)]
@@ -124,16 +106,27 @@ async fn accept_forever<T: Transport>(host: &mut ResidentProjectionHost, t: &T) 
     }
 }
 
-/// Dial the owner `invite` names and read every row of `query`.
-pub async fn ask(identity: &Identity, invite: &InviteFile, query: String, sam: Option<SocketAddr>) -> Result<Vec<QueryRow>> {
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Reach {
+    pub sam: Option<SocketAddr>,
+    pub connect: Option<SocketAddr>,
+}
+
+pub async fn ask(identity: &Identity, invite: &InviteFile, query: String, reach: Reach) -> Result<Vec<QueryRow>> {
     invite.check()?;
     ensure!(
-        identity.master_public_key().to_bytes() == invite.invitation.guest.root(),
+        reach.connect.is_none() || invite.via == Via::Reticulum,
+        "--connect joins a Reticulum network; this invitation is over {:?}",
+        invite.via
+    );
+    let sam = reach.sam;
+    ensure!(
+        identity.persona_public_key().to_bytes() == invite.invitation.guest.persona_key(),
         "this invitation was issued to another persona"
     );
     let key = identity
-        .derived_keypair(TERMS.salt)
-        .map_err(|error| anyhow::anyhow!("derive the transport key: {error}"))?;
+        .carrier(TERMS.label)
+        .map_err(|error| anyhow::anyhow!("this device's carrier: {error}"))?;
     let owner = PeerID::from_bytes(&invite.card.owner.peer())?;
     let alpn = graphshell_host::carrier::projection_alpn();
     let _ = (&key, &alpn, &owner, &sam);
@@ -156,8 +149,14 @@ pub async fn ask(identity: &Identity, invite: &InviteFile, query: String, sam: O
         },
         #[cfg(feature = "reticulum")]
         Via::Reticulum => {
-            let addr: SocketAddr = invite.card.ticket.parse().context("the card's Reticulum address")?;
+            let addr: SocketAddr = match reach.connect {
+                Some(addr) => addr,
+                None => invite.card.ticket.parse().context("the card's Reticulum address")?,
+            };
             let t = reticulum(&key, transport::ReticulumInterface::TcpClient { addr }).await?;
+            if let Some(route) = invite.rns_route()? {
+                ensure!(t.add_route(&route)? == owner, "the route names another peer");
+            }
             dial_and_read(&t, owner, identity, invite, query).await
         },
         #[allow(unreachable_patterns)]
@@ -244,7 +243,7 @@ async fn i2p_session(sam: Option<SocketAddr>, publish: bool) -> Result<transport
 
 #[cfg(feature = "reticulum")]
 async fn reticulum(
-    key: &personae::DerivedKeypair,
+    key: &personae::DeviceKeypair,
     interface: transport::ReticulumInterface,
 ) -> Result<transport::ReticulumTransport> {
     use std::time::Duration;

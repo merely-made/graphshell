@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Current resting geometry with canonical source references for host inspection.
-
 use scenograph::link::LinkPairReading;
 
 use super::{Canvas, EvaluatedLinkPath, LinkPathSourceRef, SourceBucketRef, edge_cells};
@@ -14,7 +7,6 @@ pub(super) fn base_paths(
     segments: &[edge_cells::LinkAppearanceSegment],
     readings: &[LinkPairReading],
 ) -> Vec<EvaluatedLinkPath> {
-    // Index source correspondence once; paint/picking never build this report.
     let mut sources = std::collections::HashMap::new();
     for (reading_index, reading) in readings.iter().enumerate() {
         for (link_index, link) in reading.links.iter().enumerate() {

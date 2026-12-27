@@ -1,28 +1,13 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Address-access facts over incipit-graph. The records, their schema and
-//! their Eidetic lane are pandect's and re-exported; the three reads and
-//! writes of a node's access history are copied from pandect's `access.rs`
-//! (Mere 36a13570b) over this crate's graph.
-
 pub use pandect::access::*;
 
 use eidetic::PrivacyClass;
 use kernel::graph::apply::{GraphDelta, GraphDeltaResult, apply_graph_delta};
 use kernel::graph::{Graph, NodeKey};
-use portolan::FacetId;
+use periplus::FacetId;
 use uuid::Uuid;
 
-/// An access history whose records carry only persona, device, time and
-/// handler, before access records had ids (long-runs D88, B-G2).
 pub const ACCESS_BEFORE_RECORD_IDS: &str = "an access history before record ids";
 
-/// Whether `value` has the old history's shape: records holding exactly
-/// persona, device, at_ms and handler.
 fn is_old_history(value: &serde_json::Value) -> bool {
     const OLD: [&str; 4] = ["at_ms", "device", "handler", "persona"];
     let Some(records) = value.get("records").and_then(|records| records.as_array()) else {
@@ -37,8 +22,6 @@ fn is_old_history(value: &serde_json::Value) -> bool {
         })
 }
 
-/// Read one node's access history. An absent facet is an empty history; one
-/// in the old form is refused by name.
 pub fn access_history(graph: &Graph, key: NodeKey) -> Result<AccessHistory, AccessError> {
     let node = graph.get_node(key).ok_or(AccessError::UnknownNode)?;
     let Some(value) = graph
@@ -60,7 +43,6 @@ pub fn access_history(graph: &Graph, key: NodeKey) -> Result<AccessHistory, Acce
     })
 }
 
-/// Append an access through the host extension gate.
 pub fn record_access(
     graph: &mut Graph,
     key: NodeKey,
@@ -90,22 +72,29 @@ pub fn record_access(
     .map(|_| ())
 }
 
-/// Append one complete observation to the derived node cache. Duplicate stable
-/// record ids are idempotent. The caller separately saves the same record as
-/// the append-only Eidetic authority.
 pub fn record_observation(
     graph: &mut Graph,
     key: NodeKey,
     observation: &AccessObservation,
 ) -> Result<(AccessRecord, bool), AccessError> {
-    let node_id = graph
-        .get_node(key)
-        .map(|node| node.id)
-        .ok_or(AccessError::UnknownNode)?;
     let address = graph
         .get_node(key)
         .map(|node| node.url().to_string())
         .ok_or(AccessError::UnknownNode)?;
+    record_observation_at(graph, key, observation, &address)
+}
+
+pub fn record_observation_at(
+    graph: &mut Graph,
+    key: NodeKey,
+    observation: &AccessObservation,
+    address: &str,
+) -> Result<(AccessRecord, bool), AccessError> {
+    let node_id = graph
+        .get_node(key)
+        .map(|node| node.id)
+        .ok_or(AccessError::UnknownNode)?;
+    let address = address.to_string();
     let mut history = access_history(graph, key)?;
     let record = AccessRecord {
         record_id: observation.record_id,
@@ -163,8 +152,6 @@ mod tests {
         );
     }
 
-    /// Long-runs D88 (B-G2): the history before record ids is refused by
-    /// name and left as it is; a current history is the control.
     #[test]
     fn an_access_history_before_record_ids_is_refused_by_name() {
         let mut graph = Graph::new();

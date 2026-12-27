@@ -34,6 +34,21 @@ mere query --graph paper-authors.trig --query paper-authors.rq
 ```
 
 Rows print as JSON arrays in column order, `null` where a variable is unbound.
+The arrays hold the text of each value. A `CONSTRUCT` or a `DESCRIBE` prints
+Turtle.
+
+`--format` prints a W3C format instead, row by row as the answer comes, and
+keeps the type and the language of each value (CSV has no place for them):
+
+| Query | `--format` |
+|---|---|
+| `SELECT` | `json`, `xml`, `csv`, `tsv` |
+| `ASK` | `json`, `xml` |
+| `CONSTRUCT`, `DESCRIBE` | `turtle`, `trig`, `ntriples`, `nquads`, `jsonld`, `rdfxml` |
+
+```sh
+mere query --graph paper-authors.trig --query paper-authors.rq --format csv
+```
 
 ## Invite a reader
 
@@ -65,6 +80,9 @@ thirty).
    ```sh
    mere query --invite paper.invite --query paper-authors.rq
    ```
+
+   The answer to a reader is the text of each value, so `--format` is only for
+   files on this machine, and a query that gives a graph is refused.
 
 Reticulum needs `--listen <reachable-IP:port>` on the owner. I2P uses the SAM
 bridge at `127.0.0.1:7656` unless `--sam` names another loopback address.

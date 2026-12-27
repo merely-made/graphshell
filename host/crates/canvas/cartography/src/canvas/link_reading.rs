@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Shared read adapter from the kernel's current relation stores to the
-//! portable Scenograph link reading.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use kernel::graph::RelationRef;
@@ -32,8 +23,6 @@ fn scope(scope: &GraphScope) -> LinkGraphScope {
     }
 }
 
-/// The name a legacy member gives its family: the family's pack label
-/// (D29), the names older engines wrote.
 fn family_name(family: mere::profile::intern::TermId) -> String {
     kernel::workspace::family_label(family)
         .unwrap_or("unknown")
@@ -55,8 +44,6 @@ fn family(
     });
 }
 
-// Every relation family now has exact records. Traversal remains an event
-// rollup and is the sole compatibility member/summary in this adapter.
 fn legacy_data(
     payload: RelationRef<'_>,
     include_summaries: bool,
@@ -90,8 +77,6 @@ fn legacy_data(
     (members, out)
 }
 
-/// The compatibility name a core semantic predicate was read by before L7
-/// (`same-entity-as` as `SameEntityAs`); none for any other relation.
 fn recognized_kind(predicate: &str) -> Option<String> {
     let terms = mere::profile::core::terms();
     if terms.family(predicate) != Some(mere::profile::core::ids::FAMILY_SEMANTIC) {
@@ -157,16 +142,9 @@ fn projected_endpoint_id(endpoint: &LinkEndpoint, stratum: LinkStratum) -> Strin
     }
 }
 
-/// Read every directed bucket contributing to the pair, preserving parallel
-/// buckets and the identity of the owning stratum. Source authority is always
-/// supplied by the caller; no public source or revision is inferred here.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LinkReadOptions {
-    /// Default public reads expose held assertions. History is opt-in and means
-    /// retained lifecycle records in this supplied graph snapshot.
     pub scope: LinkReadScope,
-    /// Include the transitional raw family summaries required by Graphshell's
-    /// current inspector output. PairInputs should use the summary-free default.
     pub include_legacy_summaries: bool,
 }
 
@@ -186,8 +164,6 @@ pub fn read_link(
     read_link_with_options(graph, first, second, source, LinkReadOptions::default())
 }
 
-/// Explicitly include retained held and withdrawn assertion lifecycle records.
-/// This reads the supplied graph snapshot; it does not replay a journal.
 pub fn read_link_history(
     graph: &Graph,
     first: Uuid,

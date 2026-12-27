@@ -1,9 +1,4 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
+use super::answers::rows;
 use crate::graph::{Graph, SemanticStatement};
 use crate::types::{AssertionWithdrawal, GraphScope};
 use mere::query::{sparql, sparql_with_history};
@@ -40,13 +35,13 @@ fn history_requires_an_explicit_projection_and_named_graph_query() {
         mere::ASSERTION_HISTORY_GRAPH_IRI
     );
     assert_eq!(
-        sparql(&graph, &history_query).unwrap().rows,
-        vec![vec![Some("false".into())]],
+        rows(sparql(&graph, &history_query)),
+        [[Some("false".into())]],
         "default SPARQL sees the held projection only"
     );
     assert_eq!(
-        sparql_with_history(&graph, &history_query).unwrap().rows,
-        vec![vec![Some("true".into())]],
+        rows(sparql_with_history(&graph, &history_query)),
+        [[Some("true".into())]],
         "history is visible only by selecting the explicit projection and graph"
     );
 }

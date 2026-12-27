@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use incipit_session::{IncipitSession, IncipitSessions};
 use std::time::SystemTime;
 
@@ -63,8 +57,6 @@ fn report_keeps_its_evidence_and_stale_actions_fail_after_a_durable_edit() {
             Err(PinnedValidationError::Stale { .. })
         ));
 
-        // Deliberately change this capture's live facet through the journal to
-        // exercise the action fence with genuinely different source evidence.
         let resource_id = ResourceNode::for_term(source.as_str()).id();
         let mut record = session.graph().resource_record(resource_id).unwrap();
         let replacement = KeptPageClaims::new(source.clone(), &replacement);

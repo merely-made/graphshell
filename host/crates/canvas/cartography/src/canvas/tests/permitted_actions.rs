@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Permitted actions (dynamics grammar plan, G9): drag and pin are
-//! chirograph `AdvertisedAction`s with the Curation effect on the canvas and
-//! the board, each explanation says what the gesture then does and it does
-//! it, and a withdrawn action refuses its gesture (the positive control),
-//! ending a drag already under way.
-
 use super::*;
 use crate::canvas::{
     AdvertisedAction, ArrangementAction, DRAG_INTENT, IntentEffect, PIN_INTENT, PermittedActions,
@@ -35,7 +23,6 @@ fn distance(a: PortablePoint, b: PortablePoint) -> f32 {
     (a.x - b.x).hypot(a.y - b.y)
 }
 
-/// Four nodes in a row, an arrangement placing each, paused.
 fn row() -> (Canvas, Vec<NodeKey>, Vec<PortablePoint>) {
     let mut graph = Graph::new();
     let keys: Vec<_> = (0..4)
@@ -66,8 +53,6 @@ fn member(canvas: &Canvas, key: NodeKey) -> uuid::Uuid {
     canvas.graph().get_node(key).unwrap().id
 }
 
-/// Press `key`, move the pointer by screen `(dx, dy)` in ten steps, a frame
-/// each, and release. Returns where the item was at the last move.
 fn gesture(canvas: &mut Canvas, key: NodeKey, dx: f32, dy: f32) -> PortablePoint {
     let start = canvas.screen_position_of(key).expect("on screen");
     canvas.pointer_down(PointerButton::Left, start.0, start.1);
@@ -89,15 +74,12 @@ fn card(id: &str, x: f32, y: f32) -> BoardItem {
     }
 }
 
-fn tick(board: &mut PhysicsBoard, frames: u32) {
+fn tick(board: &mut CardMotion, frames: u32) {
     for _ in 0..frames {
         board.tick();
     }
 }
 
-/// S3's done-condition: every item's drag and pin are advertised with the
-/// Curation effect, the label, schema and explanation filled. The board's
-/// pinned card leaves drag out, its refusal (F47) being what it advertises.
 #[test]
 fn drag_and_pin_advertise_as_curation_on_both_surfaces() {
     let (canvas, keys, _) = row();
@@ -117,7 +99,7 @@ fn drag_and_pin_advertise_as_curation_on_both_surfaces() {
         "an unknown member advertises nothing"
     );
 
-    let mut board = PhysicsBoard::new();
+    let mut board = CardMotion::new();
     board.sync(vec![card("s", 0.0, 0.0), card("p", 120.0, 0.0)]);
     assert!(board.set_item_role("p", Some(Role::Pinned)));
     assert_eq!(
@@ -135,10 +117,6 @@ fn drag_and_pin_advertise_as_curation_on_both_surfaces() {
     assert!(board.advertised_actions("missing").is_empty());
 }
 
-/// On the canvas, each role's drag says what a release does, and it does
-/// it (F19, F47): a seeded drop becomes the item's position, an anchored
-/// item jumps back with physics off, and a pinned item's pin moves to the
-/// drop. An explicit pin advertises the pinned drag.
 #[test]
 fn the_canvas_advertises_what_each_roles_drag_does() {
     for (role, says) in [
@@ -187,11 +165,6 @@ fn the_canvas_advertises_what_each_roles_drag_does() {
     assert!(explanation(&actions, ArrangementAction::Drag).contains("pin"));
 }
 
-/// The positive control on the canvas: with drag withdrawn the item
-/// advertises pin alone, a pointer drag leaves it exactly where it was (the
-/// press stays a click and selects it), and a nudge is refused; restored,
-/// the same gesture moves it. With pin withdrawn, neither the explicit pin
-/// nor the item's pinned role is taken, while other roles still are.
 #[test]
 fn a_withdrawn_action_refuses_its_gesture_on_the_canvas() {
     let (mut canvas, keys, homes) = row();
@@ -239,10 +212,6 @@ fn a_withdrawn_action_refuses_its_gesture_on_the_canvas() {
     assert_eq!(canvas.arrangement_role_of(keys[2]), Role::Pinned);
 }
 
-/// A drag withdrawn while under way ends at once, as a release by its
-/// role: on the canvas an anchored item jumps back with physics off and the
-/// pointer no longer moves it; on the board a card pinned mid-drag returns
-/// to its position, and a withdrawn drag ends until it is restored.
 #[test]
 fn a_drag_withdrawn_mid_drag_ends_as_a_release() {
     let (mut canvas, keys, homes) = row();
@@ -270,7 +239,7 @@ fn a_drag_withdrawn_mid_drag_ends_as_a_release() {
     );
     canvas.pointer_up(PointerButton::Left, start.0, start.1 + 300.0);
 
-    let mut board = PhysicsBoard::new();
+    let mut board = CardMotion::new();
     board.sync(vec![card("s", 0.0, 0.0), card("t", 300.0, 0.0)]);
     assert!(board.drag_start("s"));
     assert!(board.drag_move(-200.0, 90.0));
@@ -297,25 +266,13 @@ fn a_drag_withdrawn_mid_drag_ends_as_a_release() {
     assert!(board.drag_end());
 }
 
-/// On the board, each drag says what a release does, and it does it: a
-/// pinned card refuses (F47), a seeded card is not returned, an anchored
-/// card comes home, and on the practice board's encoded axes the drag names
-/// the axes that return to their values, which they do exactly (F28). The
-/// positive control: a seeded card whose drag is withdrawn refuses it, and
-/// a withdrawn pin refuses the pinned role.
 #[test]
 fn the_board_advertises_what_its_drags_do() {
-    let drag_text = |board: &PhysicsBoard, id: &str| {
+    let drag_text = |board: &CardMotion, id: &str| {
         explanation(&board.advertised_actions(id), ArrangementAction::Drag).to_string()
     };
-    // At the board's own gentle stiffness and at the canvas's. At the gentle
-    // one the settle budget can end while the cards still move, so the
-    // at-rest glide never starts and the card stops short of home, at the
-    // canvas's too while another card moves
-    // (`Code/testing/mere/grammar-g9/board-return-probe.log`); it still
-    // returns most of the way.
     for stiffness in [None, Some(seiche::DEFAULT_ANCHOR_STIFFNESS)] {
-        let mut board = PhysicsBoard::new();
+        let mut board = CardMotion::new();
         if let Some(stiffness) = stiffness {
             board.set_anchor_stiffness(stiffness);
         }
@@ -369,7 +326,7 @@ fn the_board_advertises_what_its_drags_do() {
         (Axes { x: true, y: false }, "x returns to its value"),
         (Axes::BOTH, "x and y return to their values"),
     ] {
-        let mut practice = PhysicsBoard::new();
+        let mut practice = CardMotion::new();
         practice.set_encoded_axes(axes);
         practice.sync(vec![card("c", 100.0, 40.0), card("d", 400.0, 300.0)]);
         tick(&mut practice, SETTLE_TICKS);
@@ -389,7 +346,7 @@ fn the_board_advertises_what_its_drags_do() {
         }
     }
 
-    let mut control = PhysicsBoard::new();
+    let mut control = CardMotion::new();
     control.sync(vec![card("s", 0.0, 0.0)]);
     control.set_permitted_actions(PermittedActions::without(ArrangementAction::Drag));
     assert_eq!(intents(&control.advertised_actions("s")), [PIN_INTENT]);

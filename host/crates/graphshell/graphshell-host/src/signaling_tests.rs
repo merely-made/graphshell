@@ -20,12 +20,10 @@ fn profile() -> ProfileRef {
     }
 }
 
-/// One HTTP request over a bare socket: the status line and the body.
 async fn http(addr: SocketAddr, method: &str, path: &str, body: &str) -> (String, String) {
     declared(addr, method, path, body.len(), body).await
 }
 
-/// A request whose Content-Length is `length`, whatever the body is.
 async fn declared(
     addr: SocketAddr,
     method: &str,
@@ -75,14 +73,11 @@ async fn the_routes_answer_and_an_oversized_offer_is_refused() {
     assert_eq!(http(addr, "POST", "/nudge", "").await.1, "2", "a product route");
     assert!(http(addr, "GET", "/elsewhere", "").await.0.contains("404"));
     assert!(http(addr, "OPTIONS", "/offer", "").await.0.contains("204"));
-    // Refused on the declared length, before any of the body is read.
     let refused = declared(addr, "POST", "/offer", MAX_OFFER_BYTES + 1, "").await;
     assert!(refused.0.contains("413"), "{refused:?}");
     assert!(http(addr, "POST", "/offer", "").await.0.contains("400"));
 }
 
-/// A browser-shaped peer posts its offer through the module and joins
-/// through the door over the channel the answer opened.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_peer_signals_through_the_module_and_joins_through_the_door() {
     let outcome = tokio::time::timeout(Duration::from_secs(30), async {

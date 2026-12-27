@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Count allocations on the calling thread, excluding fixture construction.
-//! This detects cache/map copying even when timing on a shared host is noisy.
 use chirograph::*;
 use graphshell_client::ClientState;
 use sceno::*;

@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Content-addressed, producer-owned recipes for reopening a curated live view.
-//!
-//! A live-view record names source truth by an opaque producer identifier plus
-//! its cursor. It carries only the existing per-pane [`ViewIntent`] curation;
-//! it does not contain graph truth, Canvas physics, or a Scenotime revision.
-//! The source owner resolves the reference when a recipient opens the record,
-//! and reports a missing source, stale cursor, or denied disclosure explicitly.
-//!
-//! Moved from pandect to the host behind the `live-view` feature (engine split
-//! D86); the schema id is unchanged.
-
 use eidetic::{
     BlobSource, Error, ManifestId, NoFetcher, PayloadSealer, PrivacyClass, ProvenanceOrigin,
     ProvenanceRecord, Result, SchemaRef, Store, Timestamp, TrustEnvelope, TypedPayload,
@@ -25,34 +8,21 @@ use serde::{Deserialize, Serialize};
 
 use incipit::view::ViewIntent;
 
-/// First durable wire shape for a producer-owned live-view record.
 pub const LIVE_VIEW_RECORD_VERSION: u16 = 1;
-/// Schema identity bytes for [`LiveViewRecord`].
 pub const LIVE_VIEW_RECORD_SCHEMA_ID: &[u8] = b"mere.live-view/v1";
 
-/// Content-addressed schema reference for [`LiveViewRecord`].
 pub fn live_view_schema_ref() -> SchemaRef {
     SchemaRef::from_id(ManifestId::of_blob(LIVE_VIEW_RECORD_SCHEMA_ID))
 }
 
-/// One source-owned source-time position. The cursor is intentionally opaque:
-/// a journal may use a sequence while a Git authority may use a commit id.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LiveViewCursor {
-    /// Follow the source's current truth when the recipient is authorized to
-    /// read it.
     #[default]
     Live,
-    /// Reproduce one source-owned historical checkpoint exactly.
     Historical { cursor: String },
 }
 
-/// A source reference owned by the producer, never an authority grant.
-///
-/// `provider` selects the source adapter and `scope` selects its graph or
-/// projection. The same record can be carried through a remote host, but only
-/// that source owner decides whether its scope and cursor can be disclosed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LiveViewSource {
     pub provider: String,
@@ -61,10 +31,6 @@ pub struct LiveViewSource {
     pub cursor: LiveViewCursor,
 }
 
-/// A versioned recipe for reopening one live source with durable local
-/// curation. The record itself is an Eidetic `LocalOnly` object; it is not a
-/// URL encoding and may therefore carry a private source reference behind the
-/// caller's disclosure boundary.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LiveViewRecord {
     pub version: u16,
@@ -78,8 +44,6 @@ impl TypedPayload for LiveViewRecord {
     }
 }
 
-/// A malformed or unsupported live-view recipe. These failures happen before
-/// a source adapter receives the record, so they never invite a partial view.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LiveViewRecordError {
     UnsupportedVersion {
@@ -132,8 +96,6 @@ impl std::fmt::Display for LiveViewRecordError {
 impl std::error::Error for LiveViewRecordError {}
 
 impl LiveViewRecord {
-    /// Reject a record that would be ambiguous or could reapply a fold to a
-    /// different source. Graph membership remains the source adapter's check.
     pub fn validate(&self) -> std::result::Result<(), LiveViewRecordError> {
         if self.version != LIVE_VIEW_RECORD_VERSION {
             return Err(LiveViewRecordError::UnsupportedVersion {
@@ -170,8 +132,6 @@ impl LiveViewRecord {
     }
 }
 
-/// The only answers a source owner may give when opening a shared recipe.
-/// None of them means "show a redacted empty graph".
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LiveViewSourceError {
     MissingSource,
@@ -203,7 +163,6 @@ impl std::fmt::Display for LiveViewSourceError {
 
 impl std::error::Error for LiveViewSourceError {}
 
-/// A producer's authority boundary for resolving a live-view source reference.
 pub trait LiveViewSourceResolver {
     type Snapshot;
 
@@ -213,7 +172,6 @@ pub trait LiveViewSourceResolver {
     ) -> std::result::Result<Self::Snapshot, LiveViewSourceError>;
 }
 
-/// Save a validated local live-view record, returning its content address.
 pub async fn save_live_view_record(
     store: &mut dyn Store,
     record: &LiveViewRecord,
@@ -222,8 +180,6 @@ pub async fn save_live_view_record(
     save_live_view_record_sealed(store, None, record, created_at).await
 }
 
-/// As [`save_live_view_record`], but seal local curation at rest when the
-/// caller has a persona payload sealer. Disclosure remains a separate choice.
 pub async fn save_live_view_record_sealed(
     store: &mut dyn Store,
     sealer: Option<&dyn PayloadSealer>,
@@ -251,8 +207,6 @@ pub async fn save_live_view_record_sealed(
     .await
 }
 
-/// Load a local live-view record and validate it before exposing it to a
-/// source resolver. `Ok(None)` means the record itself is absent.
 pub async fn load_live_view_record(
     store: &mut dyn Store,
     id: ManifestId,
@@ -260,7 +214,6 @@ pub async fn load_live_view_record(
     load_live_view_record_sealed(store, None, id).await
 }
 
-/// As [`load_live_view_record`], but unseals local curation with `sealer`.
 pub async fn load_live_view_record_sealed(
     store: &mut dyn Store,
     sealer: Option<&dyn PayloadSealer>,
@@ -276,8 +229,6 @@ pub async fn load_live_view_record_sealed(
     Ok(record)
 }
 
-/// Load a record and ask its source owner for the selected truth. The caller
-/// receives the source owner's explicit refusal unchanged.
 pub async fn open_live_view_record<R: LiveViewSourceResolver>(
     store: &mut dyn Store,
     id: ManifestId,

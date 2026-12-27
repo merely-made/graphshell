@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use kernel::geometry::PortablePoint;
 use kernel::graph::fixtures::GraphFixtures;
@@ -137,8 +131,6 @@ fn project_spiral_uses_the_portable_score_solver() {
 
 #[test]
 fn kanban_community_groups_each_cluster_into_its_own_column() {
-    // Two triangles {0,1,2} and {3,4,5} joined by one bridge edge => two Louvain communities,
-    // so the cluster-kanban board lays them out as two columns.
     let mut graph = Graph::new();
     let n: Vec<NodeKey> = (0..6)
         .map(|i| graph.add_node(format!("test://{i}"), PortablePoint::new(i as f32, 0.0)))
@@ -177,7 +169,6 @@ fn kanban_community_groups_each_cluster_into_its_own_column() {
 #[test]
 fn project_canvas_strategy_radial_centers_on_focus_and_no_ops_without_one() {
     let (graph, [a, _, _]) = triangle_graph();
-    // With a focus, radial lays out the whole graph (focus at center).
     let with_focus = project_canvas_strategy(
         &mut ChannelRegistry::new(),
         "radial.default",
@@ -199,7 +190,6 @@ fn project_canvas_strategy_radial_centers_on_focus_and_no_ops_without_one() {
         focus_pos.x.abs() < 0.001 && focus_pos.y.abs() < 0.001,
         "the focus sits at the radial center"
     );
-    // Without a focus there is nothing to center on, so it leaves the layout alone.
     let no_focus = project_canvas_strategy(
         &mut ChannelRegistry::new(),
         "radial.default",
@@ -255,8 +245,6 @@ fn signal_overlays_empty_without_signals() {
 
 #[test]
 fn project_canvas_lens_carries_the_community_halos() {
-    // Two triangles + a bridge: the lens projection carries the two community halos on the
-    // overlay channel, so the gloss can paint the clusters at its own (spectral) positions.
     let mut graph = Graph::new();
     let n: Vec<NodeKey> = (0..6)
         .map(|i| graph.add_node(format!("test://{i}"), PortablePoint::new(i as f32, 0.0)))
@@ -282,7 +270,6 @@ fn project_canvas_lens_carries_the_community_halos() {
         .filter(|o| matches!(o, crate::Overlay::ClusterHalo { .. }))
         .count();
     assert_eq!(halos, 2, "two communities => two halos ride the projection");
-    // The positions-only path is unchanged (it drops the overlays).
     let positions = project_canvas_strategy(
         &mut ChannelRegistry::new(),
         "spectral.default",
@@ -303,8 +290,6 @@ fn project_canvas_lens_carries_the_community_halos() {
 
 #[test]
 fn project_canvas_subgraph_lays_out_only_the_scope() {
-    // Path a-b-c-d; scope to {a, b}. The subgraph projection returns positions only for the
-    // scoped nodes, keyed by the ORIGINAL graph's keys (remapped via stable id). (P6c.)
     let mut graph = Graph::new();
     let n: Vec<NodeKey> = (0..4)
         .map(|i| graph.add_node(format!("test://{i}"), PortablePoint::new(i as f32, 0.0)))

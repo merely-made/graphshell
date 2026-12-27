@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! G2b's done-condition on the canvas (dynamics grammar plan, G2b): with
-//! every registry fact's arrangement and its physics and view readers live,
-//! the registry computes each once; a change of its key computes it once more,
-//! and nothing else.
-
 use crate::canvas::tests::ThroughView;
 use kernel::graph::apply::{GraphDelta, apply_graph_delta};
 use kernel::graph::fixtures::GraphFixtures;
@@ -27,9 +16,6 @@ const ARRANGEMENTS: [&str; 6] = [
     "radial.default",
 ];
 
-/// Every reader, three times over: each arrangement both ways, the channels
-/// no canvas arrangement reads, and frames (the rings, the gloss, size by
-/// importance and recency, the affinity force, the law).
 fn read_everything(canvas: &mut Canvas) {
     for _ in 0..3 {
         for id in ARRANGEMENTS {
@@ -85,10 +71,8 @@ fn every_fact_runs_once_with_its_readers_live_and_once_more_when_its_key_moves()
     read_everything(&mut canvas);
     let once = RegistryRuns {
         community: 1,
-        // Betweenness brokers, for the rings and `groups.bridges` alike (F85).
         bridges: 1,
         affinity: 1,
-        // Degree for size and the gloss, betweenness read once.
         importance: 2,
         recency: 1,
         enumeration: 1,
@@ -103,7 +87,6 @@ fn every_fact_runs_once_with_its_readers_live_and_once_more_when_its_key_moves()
         "each fact once, however often read"
     );
 
-    // A visit moves recency's key and nothing else.
     let visited = canvas.graph().get_node(keys[5]).unwrap().id;
     canvas.ingest_graph(|g| {
         apply_graph_delta(
@@ -122,8 +105,6 @@ fn every_fact_runs_once_with_its_readers_live_and_once_more_when_its_key_moves()
         "a visit reruns recency alone"
     );
 
-    // An edge moves structure: every fact keyed to it runs once more, with
-    // its readers live again.
     canvas.ingest_graph(|g| {
         g.assert_semantic_predicate(keys[0], keys[31], "links".to_string());
         true

@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Wire fixtures written by the kernel before the engine split's model seam
-//! (P5 L3): the journal's `AttributedDelta` stream (JSON, postcard, rkyv), the
-//! authority-guest candidate `mere.graph-snapshot-and-facets/json`, and the
-//! rkyv graph archive. Each decodes and re-encodes to identical bytes, so a
-//! type that moves between crates is proved shape-neutral.
-//!
-//! Regenerate only on a deliberate format change:
-//! `MERE_WRITE_WIRE_FIXTURES=1 cargo test -p incipit-graph --test wire_fixtures -- --ignored write_wire_fixtures`
-
 #![cfg(not(target_arch = "wasm32"))]
 
 use std::path::PathBuf;
@@ -29,7 +14,6 @@ use uuid::Uuid;
 
 const WRITE_ENV: &str = "MERE_WRITE_WIRE_FIXTURES";
 
-/// The authority-guest candidate shape (Cleromancy `authority-guest`).
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Candidate {
     snapshot: GraphSnapshot,
@@ -72,7 +56,6 @@ fn spec(predicate: &str, asserter: &str, at: u64, note: &str) -> SemanticStateme
     }
 }
 
-/// A graph exercising both strata, and the attributed deltas it recorded.
 fn scenario() -> (Graph, Vec<AttributedDelta>) {
     let mut graph = Graph::new();
     let captured: Arc<Mutex<Vec<CapturedDelta>>> = Arc::default();
@@ -125,7 +108,6 @@ fn scenario() -> (Graph, Vec<AttributedDelta>) {
         },
     );
 
-    // Surface reason between surfaces.
     let surface_predicate = "urn:fixture:surface-reason";
     graph
         .declare_predicate(surface_predicate, GraphStratum::Surface)
@@ -138,7 +120,6 @@ fn scenario() -> (Graph, Vec<AttributedDelta>) {
         )
         .unwrap();
 
-    // Resource statements: two asserters on one pair, one withdrawn, one reconfirmed.
     let ra = graph.shown_resource_id(a).expect("a shows a resource");
     let rb = graph.shown_resource_id(b).expect("b shows a resource");
     let rc = graph.shown_resource_id(c).expect("c shows a resource");
@@ -387,9 +368,6 @@ fn snapshot_rkyv_reencodes_byte_identical_and_restores_the_graph() {
 
 #[test]
 fn the_engine_journal_replays_the_fixture_to_the_candidate_graph() {
-    // The kernel's journal is the engine's over the kernel graph (engine
-    // split D249, D251): whole replay, a checked prefix and a replay point all
-    // reach the candidate the fixture was written from.
     let entries: Vec<AttributedDelta> = serde_json::from_slice(&read("journal.json")).unwrap();
     let candidate: Candidate = serde_json::from_slice(&read("candidate.json")).unwrap();
     let mut journal = kernel::graph::GraphJournal::new();
@@ -419,7 +397,6 @@ fn the_engine_journal_replays_the_fixture_to_the_candidate_graph() {
             serde_json::to_value(&candidate.facets).unwrap()
         );
     }
-    // Control: the prefix before the last entry is a different graph.
     let short = journal
         .snapshot_at(muniment::Seq(live.0 - 1))
         .unwrap()

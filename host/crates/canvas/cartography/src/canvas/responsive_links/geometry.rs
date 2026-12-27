@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//!
-//! Bounded presentation geometry for evaluated responsive paths.
-
 use euclid::default::Point2D;
 use kernel::geometry::PortablePoint;
 
@@ -24,7 +16,6 @@ const OFFSET_TOLERANCE: f32 = 1.0e-3;
 const ANCHOR_TOLERANCE: f32 = 1.0e-2;
 const MIN_TAPER_LENGTH: f32 = 1.0;
 
-/// Attach ordinary paths and responsive fallbacks through the same paint/pick geometry.
 pub(super) fn attach_resting_paths(
     canvas: &Canvas,
     segments: &mut [LinkAppearanceSegment],
@@ -57,7 +48,7 @@ pub(super) fn attach_resting_paths(
             let body = canvas.node_billboard(key)?;
             body.silhouette.outline()?;
             if (body.center.y - body.ground_anchor.y).abs() >= 0.5 {
-                return None; // Raised links attach to the stem foot.
+                return None;
             }
             body.segment_interior_interval(start, end)
                 .map(|(_, exit)| interpolate(start, end, exit))
@@ -65,7 +56,6 @@ pub(super) fn attach_resting_paths(
         };
         let start = clip(from, a, b);
         let end = clip(to, b, a);
-        // Overlapping bodies can leave no exposed interval.
         let (start, end) = if let (Some(start), Some(end)) = (start, end)
             && (end - start).dot(b - a) <= 0.0
         {
@@ -86,10 +76,6 @@ pub(super) fn attach_resting_paths(
     self_fallbacks
 }
 
-/// Smooth and attach one evaluated polyline to the rendered endpoint bodies.
-/// Evaluator samples and the stratum translation are world-space; smoothing,
-/// silhouette clipping, and the lifted-node stem policy are screen-space.
-/// `None` means the caller retains its resting path for this appearance.
 pub(super) fn responsive_path_geometry(
     samples: &[(f32, f32)],
     resting: &LinkAppearanceSegment,
@@ -193,8 +179,6 @@ pub(super) fn responsive_path_geometry(
         return None;
     }
 
-    // Raised gnodes visibly connect through their stem feet. Flat endpoints
-    // attach to their actual rounded-square billboard silhouette.
     if from_stem {
         if !safe_stem_attachment(&points, from_body) {
             return None;
@@ -306,9 +290,6 @@ fn clip_to_body(points: &mut Vec<Point2D<f32>>, body: NodeBillboard) -> bool {
     !has_strict_body_reentry(points, body, 1)
 }
 
-/// Keep the ground-anchor endpoint for nodes with a rendered stem. If the foot
-/// lies inside the raised body, allow its initial hidden run to exit the body;
-/// any later strict reentry makes the candidate unsafe and falls back to rest.
 fn safe_stem_attachment(points: &[Point2D<f32>], body: NodeBillboard) -> bool {
     if points.len() < 2 {
         return false;
@@ -329,8 +310,6 @@ fn safe_stem_attachment(points: &[Point2D<f32>], body: NodeBillboard) -> bool {
     !has_strict_body_reentry(points, body, skip)
 }
 
-/// Inspect segment interiors after `skip` leading segments. Boundary contact
-/// and a zero-width tangent do not count as entering the painted silhouette.
 fn has_strict_body_reentry(points: &[Point2D<f32>], body: NodeBillboard, skip: usize) -> bool {
     points
         .windows(2)

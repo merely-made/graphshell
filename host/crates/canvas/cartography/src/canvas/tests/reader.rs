@@ -1,17 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! What a screen reader is told of the canvas, and the keyboard move
-//! (dynamics grammar plan, G9: F67).
-
 use super::*;
 use crate::canvas::{ArrangementAction, DRAG_INTENT, PIN_INTENT, PermittedActions};
 use seiche::Role;
 
-/// `n` nodes in a row 160 apart with an arrangement placing each, paused.
 fn row(n: usize) -> (Canvas, Vec<NodeKey>, Vec<PortablePoint>) {
     let mut graph = Graph::new();
     let keys: Vec<_> = (0..n)
@@ -46,15 +36,14 @@ fn member(canvas: &Canvas, key: NodeKey) -> uuid::Uuid {
 fn child_lifetimes_are_authored_before_reads_and_withdrawn_between_reads() {
     let (mut canvas, keys, _) = row(2);
     let id = member(&canvas, keys[0]);
-    // Construction has assigned every live member a key, without a reader.
-    let original = canvas.described_keys.by_member[&id];
-    let untouched = canvas.described_keys.by_member[&member(&canvas, keys[1])];
-    let before = canvas.described_keys.by_member.clone();
+    let original = canvas.member_actions()[&id];
+    let untouched = canvas.member_actions()[&member(&canvas, keys[1])];
+    let before = canvas.member_actions();
     let description = canvas.describe_items(DESCRIBED_ITEMS);
     canvas.describe_items(1);
     canvas.describe_items(DESCRIBED_ITEMS);
     assert_eq!(
-        canvas.described_keys.by_member, before,
+        canvas.member_actions(), before,
         "reads never author routes"
     );
     assert!(description.items.iter().any(|item| item.key == original));
@@ -65,20 +54,19 @@ fn child_lifetimes_are_authored_before_reads_and_withdrawn_between_reads() {
         graph.add_node_with_id(id, "https://restored.example".into(), PortablePoint::zero());
         true
     }));
-    // No description occurred during removal/restoration of the SAME UUID.
-    let restored = canvas.described_keys.by_member[&id];
+    let restored = canvas.member_actions()[&id];
     assert_ne!(restored, original);
     assert_eq!(canvas.member_of_described(original), None);
     assert_eq!(canvas.member_of_described(restored), Some(id));
     assert_eq!(
-        canvas.described_keys.by_member[&member(&canvas, keys[1])],
+        canvas.member_actions()[&member(&canvas, keys[1])],
         untouched
     );
 
     let same_graph = canvas.graph().clone();
     assert!(canvas.refresh_same_topology_graph(&same_graph).is_ok());
     assert_eq!(
-        canvas.described_keys.by_member[&id], restored,
+        canvas.member_actions()[&id], restored,
         "metadata refresh keeps the life"
     );
     canvas.set_graph(same_graph.clone());
@@ -87,17 +75,14 @@ fn child_lifetimes_are_authored_before_reads_and_withdrawn_between_reads() {
         None,
         "graph switch ends the life"
     );
-    assert_ne!(canvas.described_keys.by_member[&id], restored);
+    assert_ne!(canvas.member_actions()[&id], restored);
     let other = Canvas::with_graph(same_graph);
     assert_ne!(
-        other.described_keys.by_member[&id],
-        canvas.described_keys.by_member[&id]
+        other.member_actions()[&id],
+        canvas.member_actions()[&id]
     );
 }
 
-/// Every item on screen is described, named by its caption's label, placed
-/// where it is drawn, with drag and pin; the slot says "N of M shown".
-/// Panned off, an item leaves the description; the focused one stays.
 #[test]
 fn the_canvas_describes_its_items_on_screen_with_their_actions() {
     let (mut canvas, keys, _) = row(4);
@@ -117,8 +102,6 @@ fn the_canvas_describes_its_items_on_screen_with_their_actions() {
         assert!(rw > 0.0 && rh > 0.0);
     }
 
-    // Pan the first item off screen: it leaves the description, unless it
-    // is the focused one.
     let (x, _) = canvas.screen_position_of(keys[0]).unwrap();
     canvas.camera.offset.0 -= x + 200.0;
     let panned = canvas.describe_items(DESCRIBED_ITEMS);
@@ -139,8 +122,6 @@ fn the_canvas_describes_its_items_on_screen_with_their_actions() {
     assert!(first.focused);
 }
 
-/// The cap: at most `cap` items, in graph order, the focused one always
-/// among them, taking the last place when the cap would leave it out.
 #[test]
 fn the_description_is_capped_and_keeps_the_focused_item() {
     let (mut canvas, keys, _) = row(12);
@@ -160,8 +141,6 @@ fn the_description_is_capped_and_keeps_the_focused_item() {
     assert_eq!(members, expected, "the focused item takes the last place");
 }
 
-/// A pin by member holds the item where it is, as the explicit pin does,
-/// and is refused with pin withdrawn (the control).
 #[test]
 fn a_pin_by_member_holds_the_item_and_is_refused_when_withdrawn() {
     let (mut canvas, keys, _) = row(4);
@@ -174,11 +153,6 @@ fn a_pin_by_member_holds_the_item_and_is_refused_when_withdrawn() {
     assert_eq!(canvas.arrangement_role_of(keys[1]), Role::Pinned);
 }
 
-/// The keyboard move: started on an item that advertises drag, the arrows
-/// nudge it by screen px, Enter drops it by its role (a seeded drop becomes
-/// its position; an anchored item jumps back with physics off), and Escape
-/// puts it back where the move began. Refused with drag withdrawn (the
-/// control), and a withdrawal under way ends it as a release.
 #[test]
 fn a_keyboard_move_nudges_drops_by_role_and_escapes_back() {
     let (mut canvas, keys, homes) = row(4);
@@ -221,7 +195,6 @@ fn a_keyboard_move_nudges_drops_by_role_and_escapes_back() {
         "its new position"
     );
 
-    // Escape puts it back where this move began.
     assert!(canvas.begin_key_move(seeded));
     assert!(canvas.key_move_by(0.0, 84.0));
     assert!(canvas.end_key_move(false), "Escape");
@@ -230,7 +203,6 @@ fn a_keyboard_move_nudges_drops_by_role_and_escapes_back() {
     }
     assert_eq!(canvas.view.position_of(keys[1]), Some(moved), "back");
 
-    // An anchored item, dropped with physics off, jumps back home.
     let anchored = member(&canvas, keys[2]);
     assert!(canvas.set_member_role(anchored, Some(Role::Anchored)));
     assert!(canvas.begin_key_move(anchored));
@@ -242,7 +214,6 @@ fn a_keyboard_move_nudges_drops_by_role_and_escapes_back() {
         "jumped back"
     );
 
-    // Withdrawn under way, the move ends as a release.
     assert!(canvas.begin_key_move(seeded));
     canvas.set_permitted_actions(PermittedActions::without(ArrangementAction::Drag));
     assert_eq!(canvas.key_moving(), None, "the move ended");
@@ -257,11 +228,9 @@ fn card(id: &str, x: f32, y: f32) -> BoardItem {
     }
 }
 
-/// The board's keyboard move: a drag the arrows steer, refused for a pinned
-/// card, Enter dropping it, Escape putting it back.
 #[test]
 fn the_boards_keyboard_move_nudges_drops_and_escapes_back() {
-    let mut board = PhysicsBoard::new();
+    let mut board = CardMotion::new();
     board.sync(vec![card("s", 0.0, 0.0), card("p", 300.0, 0.0)]);
     assert!(board.set_item_role("p", Some(Role::Pinned)));
     assert!(!board.begin_key_move("p"), "a pinned card refuses");
@@ -287,7 +256,7 @@ fn the_boards_keyboard_move_nudges_drops_and_escapes_back() {
 fn same_call_recreation_retires_only_that_members_actions_and_ordinary_edits_keep_keys() {
     let (mut canvas, keys, _) = row(3);
     let ids: Vec<_> = keys.iter().map(|key| member(&canvas, *key)).collect();
-    let old = canvas.described_keys.by_member.clone();
+    let old = canvas.member_actions();
     assert!(canvas.ingest_graph(|graph| {
         graph.set_node_title(keys[1], "Ordinary title edit".into());
         graph.assert_relation(keys[1], keys[2], crate::canvas::build::hyperlink());
@@ -299,11 +268,11 @@ fn same_call_recreation_retires_only_that_members_actions_and_ordinary_edits_kee
         );
         true
     }));
-    let recreated = canvas.described_keys.by_member[&ids[0]];
+    let recreated = canvas.member_actions()[&ids[0]];
     assert_ne!(recreated, old[&ids[0]]);
     assert_eq!(canvas.member_of_described(old[&ids[0]]), None);
     for id in &ids[1..] {
-        assert_eq!(canvas.described_keys.by_member[id], old[id]);
+        assert_eq!(canvas.member_actions()[id], old[id]);
     }
     assert!(canvas.ingest_graph(|graph| {
         graph.add_node_with_id(
@@ -314,22 +283,22 @@ fn same_call_recreation_retires_only_that_members_actions_and_ordinary_edits_kee
         true
     }));
     assert_eq!(
-        canvas.described_keys.by_member[&ids[0]], recreated,
+        canvas.member_actions()[&ids[0]], recreated,
         "upserts keep live membership"
     );
     let mut owner = canvas.graph().clone();
     owner.set_node_title(keys[1], "Accepted owner metadata".into());
     assert!(canvas.refresh_same_topology_graph(&owner).is_ok());
-    assert_eq!(canvas.described_keys.by_member[&ids[0]], recreated);
+    assert_eq!(canvas.member_actions()[&ids[0]], recreated);
     for id in &ids[1..] {
-        assert_eq!(canvas.described_keys.by_member[id], old[id]);
+        assert_eq!(canvas.member_actions()[id], old[id]);
     }
-    let stable = canvas.described_keys.by_member.clone();
+    let stable = canvas.member_actions();
     for _ in 0..3 {
         canvas.describe_items(DESCRIBED_ITEMS);
     }
     assert_eq!(
-        canvas.described_keys.by_member, stable,
+        canvas.member_actions(), stable,
         "reads cannot mint lives"
     );
 }
@@ -338,7 +307,7 @@ fn same_call_recreation_retires_only_that_members_actions_and_ordinary_edits_kee
 fn false_mutation_report_cannot_hide_same_call_recreation() {
     let (mut canvas, keys, _) = row(2);
     let id = member(&canvas, keys[0]);
-    let old = canvas.described_keys.by_member[&id];
+    let old = canvas.member_actions()[&id];
     assert!(
         canvas.ingest_graph(|graph| {
             assert!(graph.remove_node(keys[0]));
@@ -352,7 +321,7 @@ fn false_mutation_report_cannot_hide_same_call_recreation() {
         "kernel mutation wins over the callback's report"
     );
     assert_eq!(canvas.member_of_described(old), None);
-    assert_ne!(canvas.described_keys.by_member[&id], old);
+    assert_ne!(canvas.member_actions()[&id], old);
     assert!(!canvas.ingest_graph(|_| false));
 }
 
@@ -361,8 +330,8 @@ fn same_topology_refresh_refuses_recreated_members_and_structural_ingest_receive
     let (mut canvas, keys, _) = row(2);
     let id = member(&canvas, keys[0]);
     let other = member(&canvas, keys[1]);
-    let old = canvas.described_keys.by_member[&id];
-    let untouched = canvas.described_keys.by_member[&other];
+    let old = canvas.member_actions()[&id];
+    let untouched = canvas.member_actions()[&other];
     let mut owner = canvas.graph().clone();
     assert!(owner.remove_node(keys[0]));
     let reused = owner.add_node_with_id(
@@ -376,7 +345,7 @@ fn same_topology_refresh_refuses_recreated_members_and_structural_ingest_receive
         "same UUID/slot cannot claim metadata-only continuity"
     );
     assert_eq!(
-        canvas.described_keys.by_member[&id], old,
+        canvas.member_actions()[&id], old,
         "refusal is atomic"
     );
     assert!(canvas.ingest_graph(|graph| {
@@ -384,6 +353,6 @@ fn same_topology_refresh_refuses_recreated_members_and_structural_ingest_receive
         true
     }));
     assert_eq!(canvas.member_of_described(old), None);
-    assert_ne!(canvas.described_keys.by_member[&id], old);
-    assert_eq!(canvas.described_keys.by_member[&other], untouched);
+    assert_ne!(canvas.member_actions()[&id], old);
+    assert_eq!(canvas.member_actions()[&other], untouched);
 }

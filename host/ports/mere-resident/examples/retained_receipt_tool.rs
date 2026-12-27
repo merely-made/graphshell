@@ -1,13 +1,3 @@
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Helper for the native retained-text receipt, on an isolated Djinn only.
-//!
-//! `grants` prints the owner grants the receipt writes into the isolated
-//! profile's settings, which stand for the owner's yes: Graphshell's own
-//! declaration, and a lock-only helper. `lock` locks the vault through the
-//! custody door as that helper, the way a person's lock action would.
 use castellan_client::custody_client::CustodyClient;
 use mere_resident::applications::grant_for;
 use ostiary::app_admission::AppId;

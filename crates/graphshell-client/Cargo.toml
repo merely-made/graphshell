@@ -14,12 +14,10 @@ sceno.workspace = true
 scenotime.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+uuid = { version = "1", features = ["serde", "v4", "js"] }
 tokio = { version = "1", features = ["io-util"], optional = true }
 
 [features]
-# The native stream-to-items pump (`pump`): an admitted Tokio stream as CBOR
-# Sequence items for the item-driven sessions (transport agnosticism note, T3). Off by
-# default, so the client keeps no runtime and stays wasm-clean.
 pump = ["dep:tokio"]
 
 [dev-dependencies]

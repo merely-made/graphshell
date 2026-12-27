@@ -1,7 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Each phase runs a fresh resident with its own authenticated app connections.
 #![cfg(feature = "saved-views")]
 
 use castellan::{
@@ -98,7 +94,6 @@ fn source(id: &str, revision: &str, address: &str) -> SourceMaterial {
     }
 }
 
-/// The app door, named by the parent-owned root so every phase reaches the same one.
 fn endpoint(root: &Path) -> String {
     let name = root.file_name().unwrap().to_string_lossy();
     #[cfg(windows)]
@@ -401,8 +396,6 @@ fn resident_view_child() {
     });
 }
 
-/// Isolated owner for cross-binary product qualification. Only the parent harness
-/// reads readiness and requests shutdown. Both apps reach records through their doors.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "started explicitly by the native Turnstone-to-reservoir qualification"]
 async fn serve_turnstone_view_fixture() {

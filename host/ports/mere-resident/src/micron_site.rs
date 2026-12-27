@@ -1,35 +1,15 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Native NomadNet transport for the governed Micron endpoint. The host owns
-//! interface admission, sessions, identity and shutdown; Retinue owns framing,
-//! endpoint cryptography and the request/Resource wire exchange.
-
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NomadNetListenerPolicyV1 {
-    /// Loopback-only TCP Reticulum interface; zero selects an available port.
     pub port: u16,
-    /// Accepted TCP interfaces, including those without an established link.
     pub max_connections: u16,
-    /// Admitted resource-capable links and host-owned session tasks.
     pub max_sessions: u16,
-    /// Whole session lifetime, including reused requests.
     pub session_timeout_ms: u64,
-    /// Whole request receive/reply deadline; local synchronous owner I/O
-    /// cannot be preempted by this asynchronous deadline.
     pub request_timeout_ms: u64,
     pub shutdown_grace_ms: u64,
-    /// Inbound packed requests. Retinue ignores oversized request packets and
-    /// rejects oversized request Resources before application dispatch.
     pub max_request_bytes: usize,
-    /// Inbound Resource reassembly only. Outgoing saved pages retain the
-    /// shared site's MAX_PAGE_BYTES bound and are not capped by this setting.
     pub max_resource_bytes: usize,
     pub resume_on_restart: bool,
 }
@@ -291,8 +271,6 @@ mod native {
         loop {
             let exchange = async {
                 let request = session.receive_raw_request().await?;
-                // Retinue's byte profile accepts nil/empty binary, rejects maps.
-                // Its existing trailing-byte tolerance remains supplier-owned.
                 let body = if ready.load(Ordering::Acquire) {
                     match Request::unpack(&request.packed) {
                         Ok(request) => reply(&request),
@@ -305,8 +283,6 @@ mod native {
                     refuse("Publication not committed");
                     Vec::new()
                 };
-                // Once a successful response starts, a wire failure closes this
-                // session; never append an empty fallback after partial output.
                 session.respond_auto(request.request_id, body).await?;
                 Ok::<_, std::io::Error>(())
             };
@@ -392,8 +368,6 @@ mod native {
                     drop(endpoint);
                     report
                 });
-                // Retinue tracks internal transport tasks. Dropping this dedicated
-                // runtime waits for their cancellation before OS worker completion.
                 drop(runtime);
                 report
             }

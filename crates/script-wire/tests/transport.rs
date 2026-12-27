@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Both transports carry whole frames, end cleanly when the consumer hangs
-//! up, and refuse a frame over their cap.
-
 use std::io;
 
 use script_wire::{Serve, Transport};
@@ -55,7 +46,6 @@ mod ipc {
         exercise(client, server, 1 << 16);
     }
 
-    /// N1 hands a provider its end over a channel: the passed end serves.
     #[test]
     fn a_passed_end_serves() {
         let (client, server) = pair(1 << 16).unwrap();

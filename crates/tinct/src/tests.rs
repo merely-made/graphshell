@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -75,16 +69,12 @@ fn derived_light_inverts_and_stays_readable() {
 
 #[test]
 fn four_canonical_modes_derive_distinct_wider_hc_palettes() {
-    // One seed set, four mode profiles (theme-modes plan T1): each derives
-    // a distinct palette; both hc modes clear the WCAG 7:1 floor on body
-    // text and are measurably wider than their normal-contrast counterpart.
     let seeds = slate_dark();
     let light = derive_palette_with(&seeds, ModeProfile::LIGHT);
     let dark = derive_palette_with(&seeds, ModeProfile::DARK);
     let hc_light = derive_palette_with(&seeds, ModeProfile::HC_LIGHT);
     let hc_dark = derive_palette_with(&seeds, ModeProfile::HC_DARK);
 
-    // Distinct surfaces across all four.
     let surfaces = [
         light.surface,
         dark.surface,
@@ -100,11 +90,9 @@ fn four_canonical_modes_derive_distinct_wider_hc_palettes() {
         }
     }
 
-    // Ladder direction: dark modes darker than light modes.
     assert!(relative_luminance(dark.surface) < relative_luminance(light.surface));
     assert!(relative_luminance(hc_dark.surface) < relative_luminance(hc_light.surface));
 
-    // All modes readable; hc clears 7:1 and widens on its counterpart.
     for (label, p) in [("light", &light), ("dark", &dark)] {
         assert!(contrast(p.text, p.surface) >= 4.5, "{label} text/surface");
     }
@@ -119,14 +107,12 @@ fn four_canonical_modes_derive_distinct_wider_hc_palettes() {
             hc_ratio > normal_ratio,
             "{label} {hc_ratio:.2} not wider than normal {normal_ratio:.2}"
         );
-        // Dim text stays proportionally closer to the body tier in hc.
         assert!(
             contrast(hc.text_dim, hc.surface) > contrast(normal.text_dim, normal.surface),
             "{label} dim tier"
         );
     }
 
-    // The degenerate two-mode path still matches its profile equivalent.
     assert_eq!(derive_palette(&seeds), dark);
 }
 
@@ -136,7 +122,6 @@ fn text_body_override_cascades_to_dim_and_disabled() {
     seeds.text_body = Some(Srgb::rgb(0xCC, 0xDD, 0xEE));
     let p = derive_palette(&seeds);
     assert_eq!(p.text, Srgb::rgb(0xCC, 0xDD, 0xEE));
-    // dim / disabled blend the override toward the surface → between the two.
     let surf = relative_luminance(p.surface);
     let body = relative_luminance(p.text);
     let dim = relative_luminance(p.text_dim);

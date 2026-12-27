@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::persistence::{PersistedEdge, PersistedSemanticEdgeData, PersistedSemanticStatement};
 use crate::types::{AssertionBasis, GraphScope};
@@ -146,7 +140,6 @@ fn canonical_schema_requires_assertions_and_valid_surface_endpoints() {
         Err(ResourceSnapshotError::MissingSurface { .. })
     ));
 
-    // Schema zero, once the permissive Surface load, is refused by name.
     let mut legacy_orphan = orphan;
     legacy_orphan.assertion_schema = 0;
     assert_eq!(
@@ -157,8 +150,6 @@ fn canonical_schema_requires_assertions_and_valid_surface_endpoints() {
     );
 }
 
-/// Long-runs D88 (B-G1): each old snapshot form is refused by name, by both
-/// loads, and the snapshot is left as it is; the current form is the control.
 #[test]
 fn each_old_snapshot_form_is_refused_by_name() {
     use crate::old_form::*;

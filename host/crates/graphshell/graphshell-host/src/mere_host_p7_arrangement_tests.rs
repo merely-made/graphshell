@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! P7's arrangement half through Graphshell's editor and Mere's ordinary RDF
-//! export/import path. The engine stores assertions; the host authors them.
-
 use super::*;
 use crate::mere_host::{FIXTURE_DEVICE_TWO_ADDRESS, FIXTURE_PERSONA_ADDRESS, fixture_handlers};
 use incipit_session::access::AccessContext;
@@ -290,8 +281,6 @@ fn graphshell_arrangement_round_trips_through_engine_trig_and_fresh_import() {
         dataset(before).len()
     );
 
-    // Loss control: remove one authored frame membership, then exercise the same
-    // engine export and fresh-import path. The exact directed row must be lost.
     let mut lossy = before.clone();
     let root = key(&lossy, 1);
     let left = key(&lossy, 2);

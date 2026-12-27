@@ -1,0 +1,22 @@
+[package]
+name = "sheet-leaf"
+version = "0.0.1"
+description = "The host's painter for a guest's vector sheet, as a sprigging leaf."
+edition.workspace = true
+rust-version = "1.97.1"
+license = "MPL-2.0"
+repository.workspace = true
+publish = false
+
+[features]
+default = []
+surface-theme = ["dep:cartography", "dep:tabard"]
+
+[dependencies]
+sprigging.workspace = true
+vector-sheet.workspace = true
+cartography = { workspace = true, features = ["canvas"], optional = true }
+tabard = { workspace = true, optional = true }
+
+[lints]
+workspace = true

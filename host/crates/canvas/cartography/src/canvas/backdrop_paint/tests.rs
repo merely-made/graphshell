@@ -204,7 +204,6 @@ fn camera_motion_and_same_cell_node_motion_reuse_decoded_wash() {
 #[test]
 fn zoom_hysteresis_switches_once_and_reuses_both_decoded_arms() {
     fn detail_at(canvas: &mut Canvas, height: f32) -> bool {
-        // The one held cell's digest adds a cell on each side.
         canvas.set_camera(CameraView {
             offset: (0.0, 0.0),
             zoom: height / (3 * LATTICE) as f32,
@@ -482,7 +481,6 @@ fn cpu_raster_shows_a_soft_wash_on_light_and_dark_grounds() {
         let (scene, _) = canvas.frame(320, 320);
         let pixmap = cpu.render(&scene).unwrap();
         let pixels = pixmap.data_as_u8_slice();
-        // The held anchor falls in cell (1, 1). Its snapped centre is (96, 96).
         let sample = |x: usize, y: usize| -> u8 { pixels[(y * 320 + x) * 4] };
         let clear = sample(170, 96);
         let delta = |x| sample(x, 96).abs_diff(clear);

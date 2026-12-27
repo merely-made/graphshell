@@ -26,7 +26,7 @@ node detail. Three primitive kinds, all first-class:
   metrics, **visible and hidden** alike. Edge data is stored node-associated,
   but the roster surfaces relations **systemically** (enumerate all edges).
 - **Fields** — the aether couplings: definition (AST), response, which
-  nodes/edges they couple, Rhai/Burn params.
+  nodes/edges they couple, Lua/Burn params.
 
 "Equivalent scope to content" (Mark): the roster is a first-class view, like a
 database/table view sitting beside the spatial graph, not a peripheral strip.
@@ -61,6 +61,23 @@ drives **two** things:
 
 So content type becomes a shared attribute the roster sorts by and the orrery
 shapes by — one source, two surfaces.
+
+### 2.1 Named collections (2026-12-24)
+
+A named collection is an ordinary page of the graph (`incipit::collections`,
+feature `graph`). Its address is `mere://collection/<id>`, its class facet
+(`chartulary.class`) is `graphshell.collection`, and its title is its name. A page
+is in a collection through the relation `containment.collection-member`, which runs
+from the collection to the page. So a page can be in several collections, and it
+stays in the graph when it is taken out of one. Nothing else is stored: a pack makes
+a collection with the same edits to the graph.
+
+A page that contains others through this relation counts as a collection without the
+class too, and is listed under its own title. A collection can hold other collections,
+never itself, not even by way of another.
+
+`CollectionIndex` keeps the list for one graph, sorted by name. After an edit it reads
+again only the pages whose links, title or class changed.
 
 ---
 
@@ -235,3 +252,13 @@ window-level pane tree; `platen` stays the workbench's internal tile tree.
   concern, not hardcoded.
 - **Selection sharing** — roster ↔ orrery ↔ gloss shared selection (lean: shared,
   consistent with the gloss doc).
+
+## 9. Carried from the pane UX design pass (2026-12-06)
+
+The 2026-05-11 pane UX brief was archived in `archive_docs/2026-12-06/` (a gpui-era snapshot; most of it shipped as frame-tree panes, the shellbar and `reparent_leaf`). What it deferred, unchecked against the current host:
+
+- Cross-window tile and pane drag. It was blocked on gpui platform drag and drop; re-check against the Genet host before planning it.
+- Context-menu styling, popover positioning and keyboard navigation of menus.
+- Whether double-click on a tile strip entry does something distinct from single-click.
+- Edge context-menu actions.
+- The reserved menu entries "Pin node", "Rename node" and "Show on disk".

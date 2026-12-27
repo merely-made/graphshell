@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use incipit_session::{
     IncipitSession, IncipitSessions, addressable_graph::GraphAddress, live_graph::*,
 };
@@ -14,10 +8,6 @@ type MereSessions<B> = pandect::MereSessions<B, kernel::graph::Graph>;
 type GraphSession<B> = pandect::GraphSession<B, kernel::graph::Graph>;
 use uuid::Uuid;
 
-/// The lane's tests drove an in-memory `edit_live_now`. Here the same calls run
-/// through the transactional path: unsaved changes are stored first, because a
-/// transaction starts from durable state, and the call then commits the edit and
-/// its publication in one write.
 trait LiveNow {
     fn edit_live_now(
         &mut self,
@@ -102,7 +92,6 @@ fn later_missing_target_rejects_entire_batch_and_capture() {
     );
     assert_eq!(session.journal().live_cursor(), cursor);
     assert_eq!(session.revision(), revision);
-    // A following valid edit must not collect the refused creation's captures.
     let result = session
         .edit_live_now(
             Author::user(),
@@ -139,7 +128,6 @@ fn fixture() -> (Graph, Uuid, Uuid) {
         "https://live.test/a".into(),
         Default::default(),
     );
-    // Deliberate UUID overlap: the second Surface is the first Resource's UUID.
     let b = graph.shown_resource_id(ka).unwrap();
     let kb = add_node(
         &mut graph,
@@ -238,10 +226,6 @@ fn record_checks(graph: &Graph, id: Uuid, content: bool) -> Vec<LiveCheck> {
 fn whole(graph: &Graph) -> Value {
     json!({"snapshot": graph.to_snapshot_at(0), "facets": graph.facets()})
 }
-// Independent live executions mint different statement handles and creation
-// clocks, including a newly authored withdrawal. Preserve original handles and
-// clocks; give each new handle a consistent ordinal, preserving multiplicity
-// and repeated references. Exact replay tests below do not use this normalization.
 fn canonical(mut value: Value, baseline: &Graph, created: Option<Uuid>) -> Value {
     fn gather(value: &Value, ids: &mut std::collections::BTreeMap<String, bool>) {
         match value {
@@ -369,8 +353,6 @@ fn current_live_relation_commands_reject_the_retired_decay_field() {
         relation: semantic(mere::profile::core::ids::REL_CITES, "independent reason"),
     };
     let current = serde_json::to_value(&command).unwrap();
-    // A command names a core predicate by its UUIDv5 alone (declared-lens
-    // D28); the retired decay field has no place in it and is refused.
     let cites = mere::profile::core::iri(mere::profile::core::ids::REL_CITES);
     assert_eq!(
         current["AssertRelation"]["relation"]["predicate_uuid"],
@@ -656,8 +638,6 @@ fn six_commands_match_complete_live_deltas_and_retain_exact_replay_history() {
                 canonical(whole(direct.graph()), &baseline, (case == 0).then_some(new)),
                 "undo parity case {case}"
             );
-            // Undo may retain unreferenced Resource records; full direct-live
-            // undo, rather than manual deletion, is the authority for that state.
             assert_eq!(reopened.graph().node_count(), baseline.node_count());
             if case != 0 && case != 1 {
                 assert_eq!(whole(reopened.graph()), before, "inverse case {case}");
@@ -880,7 +860,7 @@ fn placement_readonly_and_validator_refusals_do_not_leak_capture() {
     ));
     let mut session = sessions
         .begin_recorded(Author::user(), Some(baseline))
-        .with_validator(Arc::new(move |graph| {
+        .with_validator(Arc::new(move |_, graph| {
             let key = graph.get_node_key_by_id(a).unwrap();
             if graph.node_is_pinned(key) == Some(true) {
                 Err("pin rejected".into())

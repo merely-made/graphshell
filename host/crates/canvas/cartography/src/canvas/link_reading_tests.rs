@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use mere::model::{AssertionBasis, AssertionMethod, GraphScope};
 use mere::model::{SemanticStatement, SemanticStatementSpec};
@@ -242,9 +236,6 @@ fn portable_link_reads_bound_held_work_and_materialize_substantial_history() {
     use mere::model::{AssertionBasis, AssertionMethod, AssertionWithdrawal};
     use mere::model::{PersistedEdge, PersistedSemanticStatement};
 
-    // Declared acceptance budgets for this debug portable-reader probe:
-    // 16 held reads, nearest-rank p95 <100 ms; one explicit history materialization <2 s;
-    // serialized portable history <64 MiB. These do not make a UI frame-rate claim.
     const WITHDRAWN: usize = 50_000;
     const HELD_READS: usize = 16;
     const HELD_P95_BUDGET: Duration = Duration::from_millis(100);
@@ -501,9 +492,6 @@ fn summary_free_read_keeps_traversal_members_without_copying_event_history() {
     assert_eq!(summaries[0].family, "Traversal");
     assert_eq!(summaries[0].data["traversals"].as_array().unwrap().len(), 1);
 
-    // Every relation family is represented by exact records, including
-    // inputs normalized from old snapshots. These records never duplicate
-    // themselves as compatibility members or family summaries.
     for assertion in [
         kernel::graph::RelationClaim::with_label(
             mere::profile::core::ids::REL_CITES,

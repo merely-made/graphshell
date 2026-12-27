@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Public-service receipts for Djinn's profile-owned Gemini publication.
-//!
-//! These tests intentionally use only the saved Knot snapshot handoff and
-//! [`PublishedSiteService`]'s public lifecycle API. They exercise a listener
-//! collision, durable stop/reopen state, and two profile roots sharing one
-//! physical custody store without reaching into descriptor files or service
-//! internals.
-
 use std::net::TcpListener;
 
 use mere_resident::resident_blobs::ResidentBlobCustody;

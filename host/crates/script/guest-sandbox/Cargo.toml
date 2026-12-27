@@ -1,0 +1,24 @@
+[package]
+name = "guest-sandbox"
+version = "0.0.1"
+edition = "2021"
+rust-version = "1.97.1"
+license.workspace = true
+publish = false
+
+[features]
+pulley = ["wasmtime/pulley"]
+
+[dependencies]
+graphshell-endpoint = { workspace = true }
+wasmtime = "51"
+wasmtime-wasi = "51"
+wasmtime-wasi-io = "51"
+tokio = { version = "1", default-features = false, features = ["time"] }
+rand = { version = "0.10", default-features = false }
+
+[build-dependencies]
+guest-build = { workspace = true }
+
+[lints]
+workspace = true

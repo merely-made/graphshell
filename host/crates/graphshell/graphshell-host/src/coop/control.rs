@@ -1,13 +1,12 @@
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Owner-only application-door control. Never register this on a peer catalog.
 use super::*;
 pub const INTENT: &str = "graphshell.coop.owner/v1";
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Request {
+    Browser {
+        graph: SessionId,
+        editor: Option<bool>,
+    },
     Read {
         graph: SessionId,
     },
@@ -20,12 +19,34 @@ pub enum Request {
         graph: SessionId,
     },
     Edit(Edit),
+    /// None ends this participant's invitation. Some changes only optional permissions.
+    Member {
+        graph: SessionId,
+        person: parts::Person,
+        permissions: Option<parts::Permissions>,
+    },
+    Packet {
+        graph: SessionId,
+        packet: ResourceChunkResponse,
+    },
+    Parts(Box<parts::Command>),
+    Chunk {
+        graph: SessionId,
+        request: ResourceChunkRequest,
+    },
 }
 impl Request {
     pub fn graph(&self) -> SessionId {
         match self {
-            Self::Read { graph } | Self::Invite { graph, .. } | Self::Revoke { graph } => *graph,
+            Self::Browser { graph, .. }
+            | Self::Read { graph }
+            | Self::Invite { graph, .. }
+            | Self::Revoke { graph } => *graph,
             Self::Edit(edit) => edit.graph,
+            Self::Member { graph, .. } | Self::Packet { graph, .. } | Self::Chunk { graph, .. } => {
+                *graph
+            },
+            Self::Parts(command) => SessionId::from_uuid(command.graph),
         }
     }
 }
@@ -33,14 +54,19 @@ impl Request {
 #[serde(deny_unknown_fields)]
 pub struct Reply {
     pub data: Data,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser: Option<String>,
     pub contact: Card,
     pub invitation: Option<Invitation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chunk: Option<ResourceChunkResponse>,
 }
 pub struct Endpoint {
     session: ProjectionSession,
     revision: Revision,
     call: Arc<dyn Fn(Request) -> Result<Reply, String> + Send + Sync>,
     current: Option<Vec<u8>>,
+    upload: parts::Upload,
     authorize: Arc<dyn Fn() -> Result<(), String> + Send + Sync>,
 }
 impl Endpoint {
@@ -55,6 +81,7 @@ impl Endpoint {
             call,
             authorize,
             current: None,
+            upload: Default::default(),
         }
     }
     pub fn request(&self) -> ProjectionRequest {
@@ -83,7 +110,7 @@ impl IntentSink for Endpoint {
         if intent.session != self.session
             || intent.intent != INTENT
             || intent.target != sceno::InstanceId(0)
-            || intent.payload.len() > 32768
+            || intent.payload.len() > 96 * 1024
         {
             return Err("not an owner control request".into());
         }
@@ -91,6 +118,20 @@ impl IntentSink for Endpoint {
             return Ok(IntentResult::stale(SceneEpoch(1), self.revision));
         }
         let request = chirograph::wire::decode(&intent.payload).map_err(|e| e.to_string())?;
+        let request = match request {
+            Request::Packet { graph, packet } => match self.upload.push(packet, &self.session)? {
+                Some(command) if command.graph == *graph.as_uuid() => {
+                    Request::Parts(Box::new(command))
+                },
+                Some(_) => return Err("wrong collection".into()),
+                None => Request::Read { graph },
+            },
+            Request::Parts(_) => return Err("expected segmented document part request".into()),
+            Request::Chunk { ref request, .. } if request.session != self.session => {
+                return Err("another control session".into());
+            },
+            other => other,
+        };
         match (self.call)(request) {
             Ok(reply) => {
                 self.revision = Revision(
@@ -208,13 +249,15 @@ mod tests {
             pollster::block_on(crate::coop::tests::fixture(muniment::MemoryBackend::new()));
         let reply = Reply {
             data: owner.owner_data(),
+            browser: None,
             contact: Card {
-                version: 1,
+                version: crate::invitation::VERSION,
                 session: *graph.as_uuid(),
                 owner: Contact::create(&a, &TERMS).unwrap(),
                 ticket: "unused in this control test".into(),
             },
             invitation: None,
+            chunk: None,
         };
         let allowed = Arc::new(AtomicBool::new(true));
         let current = allowed.clone();

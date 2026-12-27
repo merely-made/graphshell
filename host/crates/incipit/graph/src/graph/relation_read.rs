@@ -1,19 +1,12 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Relation reads across explicitly identified graph strata.
+use std::sync::Arc;
 
 use petgraph::Direction;
-use petgraph::visit::{EdgeRef, IntoEdgeReferences};
+use petgraph::visit::{EdgeRef, IntoEdgeReferences, NodeIndexable};
 use uuid::Uuid;
 
 use super::{EdgePayload, Graph, NodeKey, RelationKey, RelationRef, ResourceEdgeKey};
 
 impl Graph {
-    /// Read the owning store named by this relation handle.
     pub fn get_relation(&self, key: RelationKey) -> Option<RelationRef<'_>> {
         match key {
             RelationKey::Surface(key) => self.get_edge(key).map(RelationRef::Surface),
@@ -28,12 +21,10 @@ impl Graph {
         }
     }
 
-    /// Read a resource edge without accepting a surface edge index.
     pub fn get_resource_edge(&self, key: ResourceEdgeKey) -> Option<&EdgePayload> {
         self.resources.edge(key.raw()).map(|e| &**e)
     }
 
-    /// Find the first directed resource edge between resource identities.
     pub fn find_resource_edge_key(&self, from: Uuid, to: Uuid) -> Option<ResourceEdgeKey> {
         let (from, to) = (self.resources.key_of(&from)?, self.resources.key_of(&to)?);
         self.resources
@@ -42,9 +33,6 @@ impl Graph {
             .map(ResourceEdgeKey::from_raw)
     }
 
-    /// Every retained Resource edge, with a typed handle and stable endpoints.
-    /// This raw storage iterator includes tombstone-only buckets for history;
-    /// ordinary projected reads filter to held topology.
     pub fn resource_relations(
         &self,
     ) -> impl Iterator<Item = (ResourceEdgeKey, Uuid, Uuid, &EdgePayload)> {
@@ -64,9 +52,56 @@ impl Graph {
         })
     }
 
-    /// All retained Surface edges followed by retained edges between the
-    /// resources shown, including tombstone-only assertion history.
-    /// Parallel records and self-loops each appear once per directed pair.
+    pub fn projected_links(
+        &self,
+    ) -> impl Iterator<Item = (RelationKey, NodeKey, NodeKey, RelationRef<'_>)> {
+        let surfaces = self.inner.inner().edge_references().map(|edge| {
+            (
+                RelationKey::Surface(edge.id()),
+                edge.source(),
+                edge.target(),
+                RelationRef::Surface(edge.weight()),
+            )
+        });
+        let shown = Arc::new(self.pages_by_resource());
+        let resources = self
+            .resources
+            .inner()
+            .edge_references()
+            .flat_map(move |edge| {
+                let shown = Arc::clone(&shown);
+                let (from, to) = (edge.source().index(), edge.target().index());
+                let across = shown[to].len();
+                (0..shown[from].len() * across).map(move |at| {
+                    (
+                        RelationKey::Resource(ResourceEdgeKey::from_raw(edge.id())),
+                        shown[from][at / across],
+                        shown[to][at % across],
+                        RelationRef::Resource(edge.weight()),
+                    )
+                })
+            });
+        surfaces
+            .chain(resources)
+            .filter(|(_, _, _, relation)| relation.has_held_topology())
+    }
+
+    fn pages_by_resource(&self) -> Vec<Vec<NodeKey>> {
+        let resources = self.resources.inner();
+        if resources.edge_count() == 0 {
+            return Vec::new();
+        }
+        let mut pages = vec![Vec::new(); resources.node_bound()];
+        for (surface, resource) in self.shown_resources.iter() {
+            if let (Some(page), Some(resource)) =
+                (self.inner.key_of(surface), self.resources.key_of(resource))
+            {
+                pages[resource.index()].push(page);
+            }
+        }
+        pages
+    }
+
     pub fn retained_relations_between(
         &self,
         from: NodeKey,
@@ -103,8 +138,6 @@ impl Graph {
         surface.chain(resource)
     }
 
-    /// Directed held Surface edges followed by held edges between the
-    /// resources shown. Use `retained_relations_between` for explicit history.
     pub fn projected_relations_between(
         &self,
         from: NodeKey,
@@ -114,7 +147,6 @@ impl Graph {
             .filter(|(_, relation)| relation.has_held_topology())
     }
 
-    /// Outgoing relations lifted to every surface showing their target resource.
     pub fn projected_outgoing_relations(
         &self,
         from: NodeKey,
@@ -122,7 +154,6 @@ impl Graph {
         self.projected_adjacent_relations(from, Direction::Outgoing)
     }
 
-    /// Incoming relations lifted from every surface showing their source resource.
     pub fn projected_incoming_relations(
         &self,
         to: NodeKey,
@@ -170,20 +201,13 @@ impl Graph {
                     .node(neighbor)
                     .expect("resource endpoint exists")
                     .id();
-                self.shown_resources
-                    .iter()
-                    .filter_map(move |(surface, resource)| {
-                        (*resource == id)
-                            .then(|| self.get_node_key_by_id(*surface))
-                            .flatten()
-                            .map(|surface| {
-                                (
-                                    surface,
-                                    RelationKey::Resource(ResourceEdgeKey::from_raw(edge.id())),
-                                    RelationRef::Resource(edge.weight()),
-                                )
-                            })
-                    })
+                self.pages_showing(id).into_iter().map(move |surface| {
+                    (
+                        surface,
+                        RelationKey::Resource(ResourceEdgeKey::from_raw(edge.id())),
+                        RelationRef::Resource(edge.weight()),
+                    )
+                })
             });
         direct.chain(lifted)
     }
@@ -346,7 +370,7 @@ mod tests {
         assert_eq!(graph.projected_relations_between(b, a).count(), 1);
         assert_eq!(graph.projected_relations_between(a, a).count(), 1);
         let outgoing: Vec<_> = graph.projected_outgoing_relations(a).collect();
-        assert_eq!(outgoing.len(), 6); // direct + two parallel edges to two surfaces + self
+        assert_eq!(outgoing.len(), 6);
         assert_eq!(
             outgoing
                 .iter()
@@ -356,7 +380,7 @@ mod tests {
             2
         );
         assert_eq!(graph.projected_incoming_relations(b).count(), 3);
-        assert_eq!(graph.projected_incoming_relations(a).count(), 3); // two sources + self
+        assert_eq!(graph.projected_incoming_relations(a).count(), 3);
         assert!(graph.set_shown_resource(graph.get_node(alias).unwrap().id, None));
         assert_eq!(graph.projected_outgoing_relations(a).count(), 4);
         assert_eq!(graph.projected_relations_between(a, alias).count(), 0);

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -87,8 +81,8 @@ fn four_formats_preserve_the_complete_assertion_profile() {
                 mere::PROV_WAS_ATTRIBUTED_TO,
                 mere::PROV_GENERATED_AT_TIME,
             );
-            let mut expected_rows = mere::query::sparql(&graph, &query).unwrap().rows;
-            let mut rows = mere::query::sparql(&restored, &query).unwrap().rows;
+            let mut expected_rows = rows(mere::query::sparql(&graph, &query));
+            let mut rows = rows(mere::query::sparql(&restored, &query));
             assert_eq!(
                 expected_rows.len(),
                 5,

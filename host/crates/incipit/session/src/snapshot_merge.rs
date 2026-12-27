@@ -1,25 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Snapshot-level merge for codicil compose (Alembic tail B7 / decision #1).
-//!
-//! Unions surfaces by stable id and resources by their prepared identity IRI.
-//! Pure and deterministic. It lives here, not in `graph-kernel`, so it works
-//! directly on the public `GraphSnapshot` structs without the kernel graph API:
-//! [`PersistedEdge`](mere::model::PersistedEdge) keys its endpoints by
-//! `from_node_id` / `to_node_id` (stable `String`s), so a merge is plain Vec surgery (the audited
-//! `codicil_compose_merge_plan`). A kernel `Graph::merge_from` is a later, optional
-//! promotion. This is what first populates the codicil lineage
-//! (`ProvenanceRecord.upstream`, via [`crate::graph_codicil::compose_graph_codicils`])
-//! that the consolidation pass will read.
-//!
-//! The per-facet rules, same-id layering, edge signatures and the
-//! assertion-handle check live in [`crate::merge_rules`], shared with session
-//! merge-in (session merge-in note, M8).
-
 use std::collections::{HashMap, HashSet};
 
 use eidetic::{Error, Result};
@@ -27,29 +5,20 @@ use kernel::graph::Graph;
 #[cfg(test)]
 use kernel::persistence::PersistedSurfaceEdge;
 use kernel::persistence::{EdgeRecord, GraphSnapshot};
-use mere::model::PersistedEdge;
 #[cfg(test)]
 use mere::model::predicate_declarations::PREDICATE_DECLARATIONS_FACET;
 
 use crate::merge_rules::{edge_signature, layer_resource_record, layer_surface};
 
-/// The shared assertion-handle check, with Compose's error type.
 fn check_assertion_handles(snapshot: &GraphSnapshot) -> Result<()> {
     crate::merge_rules::check_assertion_handles(snapshot).map_err(|error| Error::new(error.0))
 }
 
-/// Validate the source as stored, then lift only its edge columns through the
-/// kernel's recorded-snapshot reader, which derives no new relations from the
-/// surfaces' current URLs. Keeping the original snapshot as the base preserves
-/// every non-edge column. A snapshot in an old form is refused by name.
 fn canonical_assertion_columns(snapshot: &GraphSnapshot) -> Result<GraphSnapshot> {
     check_assertion_handles(snapshot)?;
     let graph = Graph::try_from_recorded_snapshot(snapshot)
         .map_err(|error| Error::new(format!("invalid composition source: {error}")))?;
     let canonical = graph.to_snapshot();
-    // The graph reader skips empty buckets. Compose retains those raw rows;
-    // they own no active handles, but dropping them here would silently
-    // rewrite the source.
     let retained_raw_surface_rows: Vec<_> = snapshot
         .edges
         .iter()
@@ -71,10 +40,6 @@ fn canonical_assertion_columns(snapshot: &GraphSnapshot) -> Result<GraphSnapshot
     Ok(normalized)
 }
 
-/// Remove only cross-input copies of the exact same held assertion. Each
-/// source has already been validated independently, so a repeated handle
-/// within either input remains an error. A handle with a different owner or
-/// payload stays present and is rejected by the merged snapshot validation.
 fn remove_identical_assertion_overlaps<E: EdgeRecord + std::fmt::Debug>(
     held: &[E],
     incoming: &mut Vec<E>,
@@ -95,8 +60,6 @@ fn remove_identical_assertion_overlaps<E: EdgeRecord + std::fmt::Debug>(
     }
     incoming.retain_mut(|row| {
         if exact_edges.contains(&edge_signature(row)) {
-            // Leave full edge copies intact so the ordinary edge union records
-            // them as deduped rather than as newly introduced empty buckets.
             return true;
         }
         let sidecars = row.sidecars();
@@ -115,42 +78,25 @@ fn remove_identical_assertion_overlaps<E: EdgeRecord + std::fmt::Debug>(
         }
         let remaining = edge.retained_assertions().len();
         let sidecar = sidecars;
-        // Keep pre-existing empty buckets. Drop a bucket only when overlap
-        // removal made it empty and it carries no other sidecar data.
         !(before > remaining && remaining == 0 && !sidecar)
     });
 }
 
-/// What [`merge_snapshots`] did, for the Athanor proposal / diagnostics. Never a
-/// placebo: every count reflects a real change to the merged snapshot.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MergeReport {
-    /// Surface identities added from `b`.
     pub added_nodes: usize,
-    /// Same-id surfaces layered onto `a`'s surface.
     pub layered_nodes: usize,
-    /// Surface edges added from `b` with their endpoints intact.
     pub added_edges: usize,
-    /// Identical surface edges already held by `a`.
     pub deduped_edges: usize,
-    /// `b` fields not carried (first cut keeps only `a`'s field layer).
     pub dropped_fields: usize,
-    /// `b` couplings not carried.
     pub dropped_couplings: usize,
 }
 
-/// Merge `b` into `a`, preserving independent surfaces at the same URL.
-///
-/// Same-id surfaces retain the existing context layering rule. Resources share
-/// their prepared IRI identity; distinct assertion handles remain distinct.
-/// `a`'s field layer and navigation remain canonical. Invalid explicit resource
-/// data panics here; fallible consumers use [`try_merge_snapshots`].
 pub fn merge_snapshots(a: &GraphSnapshot, b: &GraphSnapshot) -> (GraphSnapshot, MergeReport) {
     try_merge_snapshots(a, b)
         .unwrap_or_else(|error| panic!("invalid snapshot composition: {error}"))
 }
 
-/// A checked merge; conflicting resource data never selects an insertion-order survivor.
 pub fn try_merge_snapshots(
     a: &GraphSnapshot,
     b: &GraphSnapshot,
@@ -159,10 +105,6 @@ pub fn try_merge_snapshots(
     Ok((snapshot, report))
 }
 
-/// The merge plus each `b` surface id mapped to the same merged identity.
-///
-/// Graph codicil composition uses this to carry the separate facet store
-/// alongside the graph snapshot without coalescing same-URL surfaces.
 pub(crate) fn merge_snapshots_with_remap(
     a: &GraphSnapshot,
     b: &GraphSnapshot,
@@ -172,15 +114,11 @@ pub(crate) fn merge_snapshots_with_remap(
     let held_edge_signatures: HashSet<_> = a.edges.iter().map(edge_signature).collect();
     remove_identical_assertion_overlaps(&a.edges, &mut b.edges);
     remove_identical_assertion_overlaps(&a.resource_edges, &mut b.resource_edges);
-    // Removing the last assertion can leave its old family tag on a retained
-    // traversal or other sidecar. Normalize before comparing edge signatures,
-    // so repeating the same import cannot append that sidecar again.
     b = canonical_assertion_columns(&b)?;
     let incoming_edge_signatures: HashSet<_> = b.edges.iter().map(edge_signature).collect();
     let mut report = MergeReport::default();
     let mut merged = a.clone();
 
-    // A URL identifies content, while each surface keeps its own stable id.
     let mut id_to_index: HashMap<String, usize> = merged
         .nodes
         .iter()
@@ -201,7 +139,6 @@ pub(crate) fn merge_snapshots_with_remap(
         }
     }
 
-    // Exact duplicates collapse; full sidecars and distinct handles survive.
     let mut seen: HashSet<(String, String, String)> =
         merged.edges.iter().map(edge_signature).collect();
     for be in &b.edges {
@@ -220,9 +157,6 @@ pub(crate) fn merge_snapshots_with_remap(
         }
     }
 
-    // import_records: union by record_id, remapping membership node ids so the
-    // provenance still points at the canonical nodes. Graph materialization
-    // projects this durable source into the provenance.import facet.
     let mut existing: HashSet<String> = merged
         .import_records
         .iter()
@@ -243,7 +177,7 @@ pub(crate) fn merge_snapshots_with_remap(
 
     let mut resource_ids = HashSet::new();
     merged.resources.retain(|record| {
-        resource_ids.insert(portolan::resource_id_from_canonical_iri(
+        resource_ids.insert(periplus::resource_id_from_canonical_iri(
             &record.canonical_iri,
         ))
     });
@@ -253,13 +187,13 @@ pub(crate) fn merge_snapshots_with_remap(
         .enumerate()
         .map(|(index, record)| {
             (
-                portolan::resource_id_from_canonical_iri(&record.canonical_iri),
+                periplus::resource_id_from_canonical_iri(&record.canonical_iri),
                 index,
             )
         })
         .collect();
     for record in &b.resources {
-        let id = portolan::resource_id_from_canonical_iri(&record.canonical_iri);
+        let id = periplus::resource_id_from_canonical_iri(&record.canonical_iri);
         if let Some(&index) = resources.get(&id) {
             layer_resource_record(&mut merged.resources[index], record)
                 .map_err(|error| Error::new(error.0))?;
@@ -278,10 +212,6 @@ pub(crate) fn merge_snapshots_with_remap(
             merged.shown_resources.push(shown.clone());
         }
     }
-    // Compose can collect two assertion rows with disjoint handles on separate
-    // records for the same owner. Canonicalize the active columns once so the
-    // returned snapshot is already a fixed point for the next composition.
-    // This helper also carries empty Surface buckets.
     merged = canonical_assertion_columns(&merged)?;
     report.added_edges = merged
         .edges
@@ -295,7 +225,6 @@ pub(crate) fn merge_snapshots_with_remap(
     Graph::try_from_snapshot(&merged)
         .map_err(|error| Error::new(format!("invalid composed resources: {error}")))?;
 
-    // `b`'s field layer + navigation are dropped (first cut keeps `a`'s). Report it.
     report.dropped_fields = b.fields.len();
     report.dropped_couplings = b.couplings.len();
     merged.timestamp_secs = a.timestamp_secs.max(b.timestamp_secs);
@@ -309,14 +238,13 @@ mod tests {
     use euclid::default::Point2D;
     use kernel::graph::Graph;
     use kernel::graph::fixtures::GraphFixtures;
-    use mere::model::GraphStratum;
+    use mere::model::{GraphStratum, PersistedEdge};
     use mere::model::author::Author;
     use mere::model::predicate_declarations::{
         PredicateDeclaration, PredicateDeclarationError, PredicateDeclarations,
         parse_predicate_declarations,
     };
 
-    /// A snapshot with one node per url (ids minted by the real graph API).
     fn snap(urls: &[&str]) -> GraphSnapshot {
         let mut g = Graph::new();
         for (i, u) in urls.iter().enumerate() {
@@ -325,7 +253,6 @@ mod tests {
         g.to_snapshot()
     }
 
-    /// A minimal kind-less edge between two node ids.
     fn edge(from: &str, to: &str) -> PersistedSurfaceEdge {
         PersistedEdge {
             assertions: None,
@@ -383,7 +310,7 @@ mod tests {
         let mut b = snap(&["https://y", "https://z"]);
         let by = b.nodes[0].node_id.clone();
         let bz = b.nodes[1].node_id.clone();
-        b.edges.push(edge(&by, &bz)); // b: y -> z
+        b.edges.push(edge(&by, &bz));
 
         let (merged, report) = merge_snapshots(&a, &b);
         assert_eq!(report.added_edges, 1);
@@ -523,8 +450,8 @@ mod tests {
         );
         let source = "https://source.test/";
         let target = "https://target.test/";
-        let from = portolan::resource_id_from_canonical_iri(source).to_string();
-        let to = portolan::resource_id_from_canonical_iri(target).to_string();
+        let from = periplus::resource_id_from_canonical_iri(source).to_string();
+        let to = periplus::resource_id_from_canonical_iri(target).to_string();
         let mut a = snap(&[source, target]);
         let mut b = snap(&[source, target]);
         a.resources = vec![
@@ -593,8 +520,6 @@ mod tests {
         let chosen = graph.to_snapshot();
         assert_eq!(chosen.edges, held.edges);
         assert_eq!(chosen.resource_edges, held.resource_edges);
-        // The loaded graph also holds derived containment edges, and a
-        // snapshot lists edges in byte order, so find the held edge by claim.
         let held_surface = chosen
             .edges
             .iter()
@@ -731,8 +656,8 @@ mod tests {
     fn shared_resources_keep_surface_associations_metadata_and_distinct_handles() {
         let iri = "https://shared.test/page";
         let target = "https://target.test/item";
-        let from = portolan::resource_id_from_canonical_iri(iri).to_string();
-        let to = portolan::resource_id_from_canonical_iri(target).to_string();
+        let from = periplus::resource_id_from_canonical_iri(iri).to_string();
+        let to = periplus::resource_id_from_canonical_iri(target).to_string();
         let mut a = snap(&[iri]);
         let mut b = snap(&[iri]);
         a.resources = vec![
@@ -800,8 +725,8 @@ mod tests {
     fn identical_cross_input_assertion_overlap_is_idempotent_while_new_rows_survive() {
         let from_iri = "https://from.test/item";
         let to_iri = "https://to.test/item";
-        let from = portolan::resource_id_from_canonical_iri(from_iri).to_string();
-        let to = portolan::resource_id_from_canonical_iri(to_iri).to_string();
+        let from = periplus::resource_id_from_canonical_iri(from_iri).to_string();
+        let to = periplus::resource_id_from_canonical_iri(to_iri).to_string();
         let mut a = snap(&[]);
         a.resources = vec![
             resource_record(from_iri, "test.owner", "\"from\""),
@@ -818,8 +743,6 @@ mod tests {
             .as_mut()
             .expect("canonical assertion vector")
             .push(new_statement.clone());
-        // The row differs from A because it also carries new held truth. Its
-        // already-present assertion is removed while the distinct row remains.
         b.resource_edges = vec![incoming];
 
         let (merged, _) = try_merge_snapshots(&a, &b).unwrap();
@@ -899,9 +822,9 @@ mod tests {
         let from_iri = "https://from.test/item";
         let to_iri = "https://to.test/item";
         let other_iri = "https://other.test/item";
-        let from = portolan::resource_id_from_canonical_iri(from_iri).to_string();
-        let to = portolan::resource_id_from_canonical_iri(to_iri).to_string();
-        let other = portolan::resource_id_from_canonical_iri(other_iri).to_string();
+        let from = periplus::resource_id_from_canonical_iri(from_iri).to_string();
+        let to = periplus::resource_id_from_canonical_iri(to_iri).to_string();
+        let other = periplus::resource_id_from_canonical_iri(other_iri).to_string();
         let mut valid = snap(&[]);
         valid.resources = vec![
             resource_record(from_iri, "test.owner", "\"from\""),
@@ -1006,8 +929,8 @@ mod tests {
     fn a_shared_handle_cannot_pick_a_payload_during_composition() {
         let from_iri = "https://from.test/item";
         let to_iri = "https://to.test/item";
-        let from = portolan::resource_id_from_canonical_iri(from_iri).to_string();
-        let to = portolan::resource_id_from_canonical_iri(to_iri).to_string();
+        let from = periplus::resource_id_from_canonical_iri(from_iri).to_string();
+        let to = periplus::resource_id_from_canonical_iri(to_iri).to_string();
         let mut a = snap(&[]);
         a.resources = vec![
             resource_record(from_iri, "test.a", "1"),

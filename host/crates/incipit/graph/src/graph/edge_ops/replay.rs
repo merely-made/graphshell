@@ -1,13 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl Graph {
-    /// Replay helper: add node only if UUID is not already present.
     pub(crate) fn replay_add_node_with_id_if_missing(
         &mut self,
         id: Uuid,
@@ -18,7 +11,6 @@ impl Graph {
         inserted.then_some(key)
     }
 
-    /// Replay helper: remove node by stable UUID.
     pub(crate) fn replay_remove_node_by_id(&mut self, node_id: Uuid) -> bool {
         let Some(key) = self.get_node_key_by_id(node_id) else {
             return false;
@@ -44,6 +36,7 @@ impl Graph {
         self.retract_surface_relations(from_key, to_key, selector)
     }
 
+    #[cfg(test)]
     pub(crate) fn replay_assert_relation_by_ids(
         &mut self,
         from_id: Uuid,
@@ -58,24 +51,6 @@ impl Graph {
             relation,
             self.write_author().asserter_iri(),
         )
-    }
-
-    pub(crate) fn replay_set_edge_semantic_predicate_by_ids(
-        &mut self,
-        from_id: Uuid,
-        to_id: Uuid,
-        predicate: Option<String>,
-    ) -> bool {
-        let Some(from_key) = self.get_node_key_by_id(from_id) else {
-            return false;
-        };
-        let Some(to_key) = self.get_node_key_by_id(to_id) else {
-            return false;
-        };
-        let Some(edge_key) = self.find_edge_key(from_key, to_key) else {
-            return false;
-        };
-        self.set_edge_semantic_predicate(edge_key, predicate)
     }
 
     pub(crate) fn replay_assert_semantic_predicate_by_ids(
@@ -105,13 +80,12 @@ impl Graph {
                     basis: Default::default(),
                 });
         if outcome.changed {
-            self.bump_revision();
+            self.links_changed([(from_key, to_key)]);
             self.capture_semantic_pair(from_key, to_key);
         }
         Some(RelationKey::Surface(edge_key))
     }
 
-    /// Replay keeps the event's minted id and its recorder's attribution.
     pub(crate) fn replay_append_traversal_by_ids(
         &mut self,
         from_id: Uuid,
@@ -132,8 +106,6 @@ impl Graph {
         appended
     }
 
-    /// Historical replay path. Missing source time stays absent; replay never
-    /// stamps a wall clock into a prior journal prefix.
     pub(crate) fn replay_surface_relation_as(
         &mut self,
         from: NodeKey,
@@ -160,7 +132,7 @@ impl Graph {
                         basis: Default::default(),
                     });
             if outcome.changed {
-                self.bump_revision();
+                self.links_changed([(from, to)]);
                 self.capture_semantic_pair(from, to);
             }
             return Some(RelationKey::Surface(edge_key));
@@ -204,23 +176,6 @@ impl Graph {
         result
     }
 
-    /// Historical selector replay retains an undated tombstone instead of
-    /// stamping replay time. Exact journal pair snapshots remain the primary
-    /// replay form; this covers legacy selector deltas only.
-    pub(crate) fn replay_retract_relations(
-        &mut self,
-        from: NodeKey,
-        to: NodeKey,
-        selector: RelationSelector,
-    ) -> usize {
-        if !SurfaceEdge::is_traversal(&selector) {
-            return self.replay_withdraw_selected(from, to, selector);
-        }
-        self.retract_relations(from, to, selector)
-    }
-
-    /// Replay withdrawal of every held statement `selector` names between the
-    /// pair: undated, and never refused.
     pub(super) fn replay_withdraw_selected(
         &mut self,
         from: NodeKey,

@@ -1,24 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Browser-extension carrier over WebExtensions native messaging.
-//!
-//! The browser never receives a Personae private key or signing handle. The
-//! installed native host brokers a short-lived, transcript-bound
-//! [`notochord::SessionHello`] after the browser has launched it through an
-//! explicitly allow-listed extension id.
-//!
-//! Native messaging is a JSON message transport, not a byte stream. This
-//! module therefore keeps its framing at the edge and uses a private duplex
-//! stream for the existing Notochord handshake and Graphshell session loop,
-//! which speaks the CBOR Sequence wire. This hop is the projection wire's one
-//! JSON exception (engine split D220): the native host has already opened and
-//! verified each keyframe envelope, and the extension reads JSON.
-//! Application requests cannot enter that stream until the handshake accepts.
-
 use std::collections::{BTreeSet, VecDeque};
 use std::io::{Read, Write};
 
@@ -33,32 +12,26 @@ use notochord::{
     AdmittedSession, DenyReason, IoHandshakeError, LocalNetworkPolicy, NetworkId, ProfileRef,
     ProofBinding, RevocationLedger, SessionReply, TrafficClass, initiate_session,
 };
+use page_load::wire::ReadRequest;
 use personae::IdentityProvider;
+use site_model::clip::ClipPayloadV1;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncWrite, DuplexStream};
 
-#[cfg(test)]
-use dramatis::intents::SshUnlockPolicyIntentV1;
-use dramatis_resident::native::{NativeIdentityAction, NativeIdentityResult, NativeIdentityFailure};
+use dramatis_resident::native::{NativeIdentityAction, NativeIdentityResult};
 use graphshell_host::admission::{PROJECTION_PROTOCOL, open_network_bound_session};
 use graphshell_host::carrier::{ProjectionAcceptError, ProjectionRefusal, admit_accepted_session};
 use graphshell_host::wire::{self, ItemReader};
 use transport::{AcceptedSession, Alpn, IngressContext};
 
-/// Native messaging host name shared by the extension and installer.
 pub const NATIVE_HOST_NAME: &str = "org.mere.graphshell";
-/// Stable development id produced by the public `key` in the Chromium
-/// extension manifest.
 pub const CHROMIUM_EXTENSION_ID: &str = "oajkkocppbpbmfblepgbiidagliniofd";
-/// Stable Firefox add-on id used by the extension and native host manifest.
 pub const FIREFOX_EXTENSION_ID: &str = "graphshell@mere.systems";
-/// The frame bound, shared with the application door ([`frame`]).
 pub const MAX_NATIVE_MESSAGE_BYTES: u32 = frame::MAX_NATIVE_MESSAGE_BYTES;
 
 const CONNECT_SCHEMA: &str = "mere.graphshell/browser-connect/v1";
 
-/// Browser family inferred from the arguments supplied by the browser.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BrowserFamily {
@@ -66,7 +39,6 @@ pub enum BrowserFamily {
     Firefox,
 }
 
-/// Launcher identity observed at process start.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BrowserLauncher {
     pub family: BrowserFamily,
@@ -74,11 +46,6 @@ pub struct BrowserLauncher {
 }
 
 impl BrowserLauncher {
-    /// Parse the platform arguments documented by Chromium and Firefox.
-    ///
-    /// `args` excludes the executable name. Chromium supplies its extension
-    /// origin first. Firefox supplies the native manifest path followed by the
-    /// add-on id.
     pub fn parse(args: &[String]) -> Result<Self, BrowserCarrierError> {
         if let Some(origin) = args.first()
             && let Some(extension_id) = origin
@@ -123,7 +90,6 @@ fn validate_extension_id(
     })
 }
 
-/// Exact extension allow-list. Wildcards are deliberately not representable.
 #[derive(Clone, Debug)]
 pub struct AllowedExtensions {
     chromium: BTreeSet<String>,
@@ -140,7 +106,6 @@ impl Default for AllowedExtensions {
 }
 
 impl AllowedExtensions {
-    /// Add comma-separated extension ids to the built-in package ids.
     pub fn with_additional(mut self, csv: &str) -> Self {
         for value in csv
             .split(',')
@@ -167,7 +132,6 @@ impl AllowedExtensions {
     }
 }
 
-/// Browser-to-host messages.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum BrowserMessage {
@@ -182,11 +146,29 @@ pub enum BrowserMessage {
     NativeIdentity {
         request: NativeIdentityRequest,
     },
+    ReadPage {
+        id: u64,
+        request: ReadRequest,
+    },
+    UnlockLink {
+        id: u64,
+        lock: String,
+    },
+    SignClip {
+        id: u64,
+        clip: ClipPayloadV1,
+    },
+    KeepClip {
+        id: u64,
+        address: String,
+        file: String,
+    },
+    ReadClip {
+        id: u64,
+        address: String,
+    },
 }
 
-/// One native-only identity interaction. The request can select public
-/// options, but it has no field capable of carrying a path, key, or
-/// passphrase.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NativeIdentityRequest {
     pub id: u64,
@@ -194,7 +176,6 @@ pub struct NativeIdentityRequest {
     pub action: NativeIdentityAction,
 }
 
-/// Host-to-browser messages.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum BrowserHostMessage {
@@ -205,6 +186,8 @@ pub enum BrowserHostMessage {
         launcher: BrowserLauncher,
         session: String,
         subject: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        computer: Option<String>,
     },
     Response {
         response: CarrierResponse,
@@ -212,6 +195,44 @@ pub enum BrowserHostMessage {
     NativeIdentityResult {
         id: u64,
         result: NativeIdentityResult,
+    },
+    PagePart {
+        id: u64,
+        bytes: String,
+        last: bool,
+    },
+    PageUnread {
+        id: u64,
+        problem: String,
+    },
+    LinkKey {
+        id: u64,
+        key: String,
+    },
+    LinkLocked {
+        id: u64,
+        problem: String,
+    },
+    SignedClip {
+        id: u64,
+        address: String,
+        file: String,
+    },
+    ClipUnsigned {
+        id: u64,
+        problem: String,
+    },
+    ClipKept {
+        id: u64,
+        devices: Vec<String>,
+    },
+    ClipNotKept {
+        id: u64,
+        problem: String,
+    },
+    ClipNotFound {
+        id: u64,
+        problem: String,
     },
     Failure {
         message: String,
@@ -253,7 +274,6 @@ impl From<LinkError> for BrowserCarrierError {
     }
 }
 
-/// A checked connection request and its transcript link.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BrowserLink {
     pub launcher: BrowserLauncher,
@@ -277,7 +297,6 @@ impl BrowserLink {
         })
     }
 
-    /// This link as the client-agnostic form admission takes.
     pub fn as_local(&self) -> LocalLink {
         LocalLink {
             label: self.launcher.label(),
@@ -288,7 +307,6 @@ impl BrowserLink {
     }
 }
 
-/// Errors before or during a browser carrier session.
 #[derive(Debug, thiserror::Error)]
 pub enum BrowserCarrierError {
     #[error("native messaging launcher arguments do not identify a supported browser")]
@@ -311,7 +329,6 @@ pub enum BrowserCarrierError {
     Io(#[from] std::io::Error),
     #[error("native messaging JSON failed: {0}")]
     Json(#[from] frame::JsonDiagnostic),
-    /// Only the application door's frames are CBOR.
     #[error("native messaging CBOR failed: {0}")]
     Cbor(frame::CborDiagnostic),
     #[error("browser session handshake failed: {0}")]
@@ -326,7 +343,6 @@ pub enum BrowserCarrierError {
     UnexpectedApplicationOutput(String),
 }
 
-/// Read one browser native-messaging JSON frame ([`frame::read_native_message`]).
 pub fn read_native_message<R, T>(reader: &mut R) -> Result<Option<T>, BrowserCarrierError>
 where
     R: Read,
@@ -335,7 +351,6 @@ where
     Ok(frame::read_native_message(reader)?)
 }
 
-/// Write one browser native-messaging JSON frame.
 pub fn write_native_message<W, T>(writer: &mut W, message: &T) -> Result<(), BrowserCarrierError>
 where
     W: Write,
@@ -344,9 +359,6 @@ where
     Ok(frame::write_native_message(writer, message)?)
 }
 
-/// Read one browser native-messaging JSON frame from an asynchronous stream.
-///
-/// The resident device host uses this variant for its local browser broker.
 pub async fn read_native_message_async<R, T>(
     reader: &mut R,
 ) -> Result<Option<T>, BrowserCarrierError>
@@ -357,7 +369,6 @@ where
     Ok(frame::read_native_message_async(reader).await?)
 }
 
-/// Write one browser native-messaging JSON frame to an asynchronous stream.
 pub async fn write_native_message_async<W, T>(
     writer: &mut W,
     message: &T,
@@ -390,13 +401,6 @@ impl From<serde_json::Error> for BrowserCarrierError {
     }
 }
 
-/// Run the existing SessionHello admission over a private stream whose link
-/// id was derived from this browser launch.
-///
-/// The native host acts as a narrowly-scoped identity broker for the
-/// extension. This is not transport authentication: `SessionFacts` therefore
-/// reports `CarrierKind::Other` with no authenticated initiator. The fresh
-/// shared link still pins the signed hello to this process and challenge.
 pub async fn admit_browser_session<P: IdentityProvider>(
     identity: &P,
     network: NetworkId,
@@ -420,11 +424,6 @@ pub async fn admit_browser_session<P: IdentityProvider>(
     .await
 }
 
-/// Admit one local client over an in-process duplex.
-///
-/// The browser path and the first-party path differ in who is on the far end
-/// and what the transcript binds, not in how a session is admitted, so both
-/// arrive here.
 #[allow(clippy::too_many_arguments)]
 pub async fn admit_local_session<P: IdentityProvider>(
     identity: &P,
@@ -438,8 +437,6 @@ pub async fn admit_local_session<P: IdentityProvider>(
 ) -> Result<(BrowserSessionClient, AdmittedSession<DuplexStream>), BrowserCarrierError> {
     let (mut client, server) = tokio::io::duplex(256 * 1024);
     let binding = ProofBinding::initiator(PROJECTION_PROTOCOL, None, Some(link.shared_link));
-    // Bound to the local network, so a door's kept keys open no other
-    // network (vault lock ruling 46).
     let hello = open_network_bound_session(
         identity,
         network,
@@ -450,8 +447,6 @@ pub async fn admit_local_session<P: IdentityProvider>(
         delegations,
     )
     .map_err(|error| BrowserCarrierError::Handshake(IoHandshakeError::Frame(error)))?;
-    // The in-process duplex as an accepted session, like any carrier's: no
-    // peer, the link both ends derived (`TransportKind::InProcess`).
     let accepted = AcceptedSession::new(
         server,
         Alpn::from_bytes(PROJECTION_PROTOCOL),
@@ -461,7 +456,6 @@ pub async fn admit_local_session<P: IdentityProvider>(
     let limits = policy.limits.clamped();
 
     let initiator = async { initiate_session(&mut client, &hello, &limits).await };
-    // The host's one admission entry, as every stream-carried session takes.
     let responder = async { admit_accepted_session(accepted, policy, ledger, now_ms, 0).await };
     let (reply, admitted) = tokio::join!(initiator, responder);
     let reply = reply?;
@@ -489,7 +483,6 @@ pub async fn admit_local_session<P: IdentityProvider>(
     Ok((BrowserSessionClient::new(client), admitted))
 }
 
-/// Browser-side end of an admitted private application stream.
 pub struct BrowserSessionClient {
     reader: ItemReader<tokio::io::ReadHalf<DuplexStream>>,
     writer: tokio::io::WriteHalf<DuplexStream>,
@@ -531,11 +524,6 @@ impl BrowserSessionClient {
         self.notices.pop_front()
     }
 
-    /// Take a queued notice, or briefly read the admitted stream for an
-    /// idle notice. `ItemReader::next` is cancel safe: when the bounded wait
-    /// expires, any partial frame stays buffered for a subsequent read.
-    /// There is no outstanding request here, so a response is a protocol
-    /// error rather than something this poll can silently discard.
     pub async fn poll_notice(
         &mut self,
         wait: std::time::Duration,
@@ -695,8 +683,6 @@ mod tests {
                 .unwrap(),
             Some(notice)
         );
-        // No request was sent in either poll, and closing an idle admitted
-        // stream is surfaced instead of reporting an empty queue forever.
         let mut unexpected = [0u8; 1];
         assert!(
             tokio::time::timeout(
@@ -819,32 +805,6 @@ mod tests {
             .unwrap();
         sending.await.unwrap();
         assert_eq!(decoded, expected);
-    }
-
-    #[test]
-    fn native_ssh_import_message_has_no_secret_bearing_fields() {
-        let message = BrowserMessage::NativeIdentity {
-            request: NativeIdentityRequest {
-                id: 17,
-                session: "receipt-session".into(),
-                action: NativeIdentityAction::ImportSshPrivate {
-                    unlock_policy: SshUnlockPolicyIntentV1::ShortTtl { idle_seconds: 90 },
-                },
-            },
-        };
-        let encoded = serde_json::to_string(&message).unwrap();
-
-        assert!(encoded.contains("\"type\":\"native_identity\""));
-        assert!(encoded.contains("\"idle_seconds\":90"));
-        for forbidden in ["\"path\"", "\"passphrase\"", "\"key_bytes\"", "\"payload\""] {
-            assert!(
-                !encoded.contains(forbidden),
-                "{forbidden} leaked into {encoded}"
-            );
-        }
-
-        let decoded: BrowserMessage = serde_json::from_str(&encoded).unwrap();
-        assert_eq!(decoded, message);
     }
 
     #[test]

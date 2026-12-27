@@ -1,27 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Graph insertion for clips gathered by Fleece.
-//!
-//! The caller chooses the document format and persists visual bytes before
-//! supplying their image reference. The adapter records the graph relation;
-//! destination-session write authority remains with the caller.
-//! `ClippedFrom` belongs to the clip and source resources and is projected onto
-//! their browsing surfaces by the graph's public relation read APIs.
-
-use fleece::clip::{ClipFragment, clip_title};
+use gather::clip::{ClipFragment, clip_title};
 use incipit::forme::GraphMemberId;
 use kernel::graph::{Graph, NodeKey};
 use kernel::types::{ImageRef, ImageRole};
 
-/// Insert an already formatted clip and relate it to its source node.
-///
-/// `body` and `media_type` belong to the receiving document adapter. Fleece's
-/// semantic clip can become plain text, Djot, or another representation without
-/// assigning that format authority to the gathering capability.
 pub fn write_clip_node(
     graph: &mut Graph,
     source_key: NodeKey,
@@ -89,7 +70,7 @@ mod tests {
     fn clip_insertion_keeps_receiving_format_relation_and_thumbnail() {
         let mut graph = Graph::new();
         let source = graph.add_node("gemini://example.test/post".to_string(), Default::default());
-        let clip = fleece::clip::fragment_from_text(
+        let clip = gather::clip::fragment_from_text(
             "gemini://example.test/post",
             Some("Interesting bit".into()),
             "A useful paragraph.",

@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
 use super::*;
 use incipit_session::{IncipitSession, IncipitSessions};
 use personae::InMemoryProvider;
@@ -17,6 +12,9 @@ fn one_graph_guest_attribution_revoke_and_reopen() {
             sessions.begin(Author::person(hex(&a.master_public_key().to_bytes())), None);
         graph.flush(SystemTime::now()).await.unwrap();
         let id = graph.id();
+        let root = a.master_public_key().to_bytes();
+        assert!(read_guest_access(backend.clone(), id, root, now_ms()).await.unwrap().is_none());
+        assert!(JsonSlots::new(backend.clone()).load::<Saved>(&slot(id)).await.unwrap().is_none());
         let mut owner = Owner::open(backend.clone(), id, a.master_public_key().to_bytes())
             .await
             .unwrap();
@@ -29,6 +27,12 @@ fn one_graph_guest_attribution_revoke_and_reopen() {
             )
             .await
             .unwrap();
+        assert_eq!(
+            read_guest_access(backend.clone(), id, root, now_ms()).await.unwrap(),
+            Some(GraphGuestAccess { identity: invitation.guest.root(), can_edit: true })
+        );
+        assert!(read_guest_access(backend.clone(), id, root, u64::MAX).await.unwrap().is_none());
+        assert!(read_guest_access(backend.clone(), id, [0; 32], now_ms()).await.is_err());
         let data = owner.owner_data();
         let operation = Operation::Add {
             id: Uuid::new_v4(),
@@ -75,6 +79,7 @@ fn one_graph_guest_attribution_revoke_and_reopen() {
                 .unwrap_err()
                 .contains("revoked")
         );
+        assert!(read_guest_access(backend.clone(), id, root, now_ms()).await.unwrap().is_none());
         let saved_revision = owner.revision();
         drop(owner);
         let owner = Owner::open(backend, id, a.master_public_key().to_bytes())
@@ -164,7 +169,6 @@ fn exact_graph_identity_payload_and_stale_requests_are_refused_without_writes() 
             endpoint.invoke(call).unwrap(),
             IntentResult::Rejected { .. }
         ));
-        // An edit as JSON, or one trailed by a byte, is refused (D231).
         let mut call = invocation(&data, session.clone(), add());
         call.payload = serde_json::to_vec(&data.edit(add())).unwrap();
         assert!(matches!(

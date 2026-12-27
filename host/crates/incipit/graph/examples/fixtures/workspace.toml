@@ -1,7 +1,3 @@
-# A test-only stand-in for Graphshell's experience pack (P7; declared-lens
-# D13): the workspace terms the core pack leaves out. Traversal has no
-# predicate IRI in the engine, so it is minted here, and only here.
-
 id = "pack:test/workspace"
 version = "0.1.0"
 kind = ["vocabulary"]

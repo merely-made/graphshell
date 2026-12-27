@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Mosaic on the infinite canvas: tiles by site and weight, lifted by
-//! selection without reflowing, organised and resized by the person.
-
 use super::*;
 use crate::canvas::mosaic::{MOSAIC_ARRANGEMENT, MosaicTarget};
 use crate::canvas::physics_controls::{advance_arrangement, apply_arrangement};
@@ -98,7 +89,6 @@ fn tiles_group_by_site_and_the_mosaic_outgrows_the_viewport() {
 
 #[test]
 fn selection_lifts_without_reflowing() {
-    // Two identical mosaics framed alike; only one has a selection.
     let (mut plain, keys) = songs();
     let (mut chosen, _) = songs();
     chosen.select_member(id(&chosen, keys[0]));

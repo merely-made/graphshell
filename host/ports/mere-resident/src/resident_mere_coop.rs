@@ -1,19 +1,11 @@
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Co-op reuses the one resident host of an existing session.
 use super::*;
-use dramatis_resident::custody_host::ResidentCustody;
 use graphshell_host::coop::{self, GraphAuthority, GraphReading, Owner, control, network};
 use personae::IdentityProvider;
 use std::sync::Mutex as SyncMutex;
 
 const TURNSTONE_APP: &str = "turnstone";
 
-#[path = "resident_mere_coop_identity.rs"]
-mod identity;
-use identity::OwnerIdentity;
+use crate::resident_mere_coop_identity::OwnerIdentity;
 
 struct Attached(SharedHost);
 impl GraphAuthority for Attached {
@@ -57,8 +49,8 @@ struct Activity {
     contact: coop::Card,
     ledger: Arc<std::sync::RwLock<notochord::RevocationLedger>>,
     _stop: tokio::sync::oneshot::Sender<()>,
+    browsers: Vec<coop::browser::Bridge>,
 }
-// Lifetime follows the resident, not the window; reconnect never opens another writer.
 #[derive(Default)]
 pub(super) struct Activities(SyncMutex<HashMap<SessionId, Activity>>);
 impl Activities {
@@ -88,7 +80,7 @@ impl Activities {
                 .coop_custody
                 .as_ref()
                 .ok_or("co-op custody is not composed")?;
-            let identity = Arc::new(OwnerIdentity::bind(Arc::clone(custody), graph)?);
+            let identity = Arc::new(OwnerIdentity::bind(Arc::clone(custody), shared.coop_wallet.clone(), graph)?);
             let host = run(shared.host(graph))?;
             let mut owner = run(Owner::attach(
                 shared.backend.clone(),
@@ -99,7 +91,7 @@ impl Activities {
             let live_identity = identity.clone();
             let live_shared = Arc::downgrade(shared);
             owner.set_access_guard(Arc::new(move || {
-                if !live_identity.current() {
+                if !live_identity.current() || !live_identity.listed() {
                     return false;
                 }
                 let Some(shared) = live_shared.upgrade() else {
@@ -118,7 +110,8 @@ impl Activities {
                 transport::BindIps::WILDCARD,
             ))?;
             let contact = run(network::card(&*identity, graph, &transport))?;
-            let mut host = network::host(owner.clone())?;
+            let issuers = [identity.master_public_key().to_bytes(), identity.machine_key()?];
+            let mut host = network::host_signed_by(owner.clone(), &issuers)?;
             let ledger = host.revocations().clone();
             let (stop, mut stopped) = tokio::sync::oneshot::channel();
             if !armillary::tasks::spawn_tracked(async move {
@@ -143,9 +136,10 @@ impl Activities {
                 contact,
                 ledger,
                 _stop: stop,
+                browsers: Vec::new(),
             });
         }
-        let activity = activities.get(&graph).unwrap();
+        let activity = activities.get_mut(&graph).unwrap();
         if !activity.identity.current() {
             return Err("identity locked; unlock before using co-op".into());
         }
@@ -157,27 +151,62 @@ impl Activities {
         if manifest.trashed.is_some() || manifest.codicil_read_only {
             return Err("graph is no longer live and writable".into());
         }
+        let invites = matches!(
+            request,
+            control::Request::Invite { .. } | control::Request::Browser { editor: Some(_), .. }
+        );
+        if invites && !activity.identity.listed() {
+            return Err("this machine is no longer on your list, so it can't invite".into());
+        }
         let mut owner = activity.owner.lock().map_err(|_| "co-op owner lock")?;
+        let mut issued=None;
+        let mut chunk=None;
+        let mut browser = None;
+        activity.browsers.retain(coop::browser::Bridge::current);
         match request {
-            control::Request::Read { .. } => {},
+            control::Request::Read { .. } => {}
+            control::Request::Browser { editor, .. } => {
+                browser = Some(if let Some(editor) = editor {
+                    let bridge = run(coop::browser::temporary(
+                        activity.owner.clone(), graph, editor, coop::now_ms() + 24 * 60 * 60 * 1000,
+                    ))?;
+                    let secret = bridge.fragment.clone();
+                    activity.browsers.push(bridge);
+                    secret
+                } else {
+                    activity.browsers.clear();
+                    owner.end_browsers();
+                    String::new()
+                })
+            },
             control::Request::Invite { guest, write, .. } => {
-                run(owner.invite(
+                issued=Some(run(owner.invite(
                     &*activity.identity,
                     guest,
                     write,
                     coop::now_ms() + 24 * 60 * 60 * 1000,
-                ))?;
+                ))?);
             },
             control::Request::Revoke { .. } => {
-                run(owner.revoke(&*activity.identity))?;
-                if let Some(revoked) = owner.revocation() {
-                    activity
-                        .ledger
-                        .write()
-                        .map_err(|_| "revocation lock")?
+                let revoked = run(owner.revoke_only(&*activity.identity))?;
+                activity
+                    .ledger
+                    .write()
+                    .map_err(|_| "revocation lock")?
+                    .fold(revoked.check().map_err(|e| format!("{e:?}"))?);
+            },
+            control::Request::Member { person, permissions, .. } => {
+                if let Some(permissions) = permissions {
+                    run(owner.set_permissions(&*activity.identity, person, permissions))?;
+                } else if !owner.end_browser(person) {
+                    let revoked = run(owner.revoke_guest(&*activity.identity, person))?;
+                    activity.ledger.write().map_err(|_| "revocation lock")?
                         .fold(revoked.check().map_err(|e| format!("{e:?}"))?);
                 }
             },
+            control::Request::Parts(command) => run(owner.owner_parts(*command))?,
+            control::Request::Chunk { request, .. } => chunk = Some(owner.owner_chunk(request)?),
+            control::Request::Packet { .. } => return Err("unfinished part transfer".into()),
             control::Request::Edit(edit) => {
                 run(owner.edit_owner(edit))?;
             },
@@ -185,7 +214,9 @@ impl Activities {
         Ok(control::Reply {
             data: owner.owner_data(),
             contact: activity.contact.clone(),
-            invitation: owner.invitation().cloned(),
+            invitation: issued.or_else(|| owner.invitation().cloned()),
+            chunk,
+            browser,
         })
     }
 }

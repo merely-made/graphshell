@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The legacy snapshot adapter's RDF half (engine split P5 L3, D141 F5).
-//!
-//! The surface walk of the graph-to-RDF projection and the contribution
-//! importer (`apply_contribution`, `apply_import`) moved here from the `mere`
-//! crate, so the engine no longer depends on the kernel. [`Graph`] implements
-//! [`mere::RdfSource`] by walking its surfaces first and then the engine's
-//! resource projection, which keeps the projection's content and order, so the
-//! held index (`mere::query::IndexedDataset::for_graph`) and every format writer
-//! read a kernel graph as before. This module leaves with the kernel at P8.
-
 use mere::model::ClassificationScheme;
 use mere::projection::{
     push_withdrawn_reifiers, resource_dependents, resource_quads, resource_source_quads,
@@ -34,15 +18,15 @@ use crate::types::GraphScope;
 #[cfg(not(target_arch = "wasm32"))]
 mod apply;
 mod refresh;
+mod since;
 pub use refresh::touched_sources;
+pub use since::{HeldIndex, StatementsKey};
 #[cfg(not(target_arch = "wasm32"))]
 pub use apply::{
     ApplyOutcome, apply_contribution, apply_contribution_with_identity, apply_import,
     apply_import_with_identity,
 };
 
-/// A node's `@id`: its primary address URL, or a skolemized `urn:uuid:` IRI when
-/// the node has no dereferenceable address.
 pub fn node_id(node: &Node) -> String {
     let url = node.primary_address().as_url_str();
     if url.is_empty() {
@@ -52,17 +36,12 @@ pub fn node_id(node: &Node) -> String {
     }
 }
 
-/// The direct RDF quads for one node: its `@id` subject carrying `rdf:type`,
-/// the curated literals (`schema:name` / `schema:keywords`), the recognized and
-/// raw `Semantic` edges, and the open literal properties, with graph scope taken
-/// from semantic statements / node properties.
 fn node_direct_quads(graph: &Graph, key: NodeKey, node: &Node) -> Vec<Quad> {
     let mut quads = Vec::new();
     let Ok(subject) = NamedNode::new(node_id(node)) else {
         return quads;
     };
 
-    // `rdf:type` from the node's `rdf:type` classifications, sorted + deduped.
     let classifications = graph.legacy_node_classifications(key).unwrap_or_default();
     let mut types: Vec<&str> = classifications
         .iter()
@@ -86,8 +65,6 @@ fn node_direct_quads(graph: &Graph, key: NodeKey, node: &Node) -> Vec<Quad> {
         }
     }
 
-    // Curated literals. Skip a title that is only the URL fallback (`add_node`
-    // seeds `title = url` for an untitled node), which is not a real name.
     let url = node.primary_address().as_url_str();
     if !node.title.is_empty() && node.title != url {
         push_quad(
@@ -110,8 +87,6 @@ fn node_direct_quads(graph: &Graph, key: NodeKey, node: &Node) -> Vec<Quad> {
         );
     }
 
-    // Canonical assertion edges -> predicate IRIs -> target `@id`s, sorted by
-    // (predicate, target, graph) for a stable dataset.
     let mut edges: Vec<(String, String, GraphScope)> = Vec::new();
     for (_, _, target, payload) in graph.surface_outgoing_relation_buckets(key) {
         let Some(target_node) = graph.get_node(target) else {
@@ -140,7 +115,6 @@ fn node_direct_quads(graph: &Graph, key: NodeKey, node: &Node) -> Vec<Quad> {
         }
     }
 
-    // Open literal properties, sorted by full literal identity.
     let mut props = graph.legacy_node_properties(key).unwrap_or_default();
     props.sort_by(|a, b| {
         (
@@ -171,9 +145,6 @@ fn node_direct_quads(graph: &Graph, key: NodeKey, node: &Node) -> Vec<Quad> {
     quads
 }
 
-/// Dataset-only metadata quads for one node. These are reifier nodes that carry
-/// statement handles plus provenance / time / label metadata without polluting
-/// the node-subject JSON-LD shaper.
 fn node_metadata_quads(graph: &Graph, key: NodeKey, node: &Node) -> Vec<Quad> {
     let mut quads = Vec::new();
     let Ok(subject) = NamedNode::new(node_id(node)) else {
@@ -262,8 +233,6 @@ fn node_dataset_quads(graph: &Graph, key: NodeKey, node: &Node) -> Vec<Quad> {
     quads
 }
 
-/// The RDF quads for one node, restricted to the default graph. This remains
-/// the compatibility view for callers that need direct default-graph node quads.
 pub fn node_quads(graph: &Graph, key: NodeKey, node: &Node) -> Vec<Quad> {
     node_direct_quads(graph, key, node)
         .into_iter()
@@ -271,7 +240,6 @@ pub fn node_quads(graph: &Graph, key: NodeKey, node: &Node) -> Vec<Quad> {
         .collect()
 }
 
-/// The withdrawn reifiers of every surface relation bucket.
 fn surface_withdrawn_reifier_quads(graph: &Graph) -> Vec<Quad> {
     let mut quads = Vec::new();
     for (_, from, to, payload) in graph.surface_relation_buckets() {
@@ -307,9 +275,6 @@ impl RdfSource for Graph {
         self.nodes().map(|(_, node)| node_id(node)).collect()
     }
 
-    /// The counters the held index keyed on before the split: structure,
-    /// content and semantic observation, plus the structural and content input
-    /// keys, so a clone or a fork never reads another's index as current.
     fn projection_key(&self) -> ProjectionKey {
         let structural = self.structural_input_key().parts();
         let content = self.content_input_key().parts();
@@ -321,7 +286,7 @@ impl RdfSource for Graph {
             structural.1,
             content.0,
             content.1,
-            0,
+            self.description_input_key().parts().1,
         ])
     }
 
@@ -330,9 +295,6 @@ impl RdfSource for Graph {
         Some(nodes.chain(resource_sources(&self.resources)).collect())
     }
 
-    /// A node's quads are what [`RdfSource::held_quads`] walks for it, plus
-    /// the withdrawn reifiers of its outgoing buckets; a resource's come from
-    /// the engine's resource projection.
     fn source_quads(&self, source: ProjectionSource) -> Option<SourceQuads> {
         let id = match source {
             ProjectionSource::Node(id) => id,
@@ -358,8 +320,6 @@ impl RdfSource for Graph {
         })
     }
 
-    /// A node's in-neighbours, whose edges and reifiers name its IRI; for a
-    /// resource, the resources with edges into it.
     fn dependents(&self, source: ProjectionSource) -> Vec<ProjectionSource> {
         let id = match source {
             ProjectionSource::Node(id) => id,
@@ -393,6 +353,9 @@ impl RdfSource for Graph {
     }
 }
 
+#[cfg(all(test, feature = "query"))]
+#[path = "rdf/tests/answers.rs"]
+mod answers;
 #[cfg(test)]
 #[path = "rdf/tests/ingest.rs"]
 mod ingest_tests;

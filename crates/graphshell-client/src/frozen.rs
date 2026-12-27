@@ -1,50 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The frozen realization: a scene as navigable semantics.
-//!
-//! A projection has two realizations, and only one of them is usually built.
-//! The interactive one is a canvas a person points at. The frozen one is what
-//! remains when the pixels are unavailable or unusable: a screen reader, a
-//! text-only client, a printed page, a receipt in a proof. None of the
-//! visualization grammars surveyed for the projection grammar report treat that
-//! second form as a first-class target, which is why this is built from the W3C
-//! anatomy instead: WAI's guidance for complex images, Graphics ARIA's roles,
-//! and SVG's structural title/desc pairing.
-//!
-//! "Frozen" here means noninteractive. The same scene may replace this with
-//! an interactive realization; the term does not describe protocol stability
-//! or a transport artifact.
-//!
-//! This module produces a *structure*, not markup. A host renders it into its
-//! own accessibility surface, whether that is a genet DOM tree, an AccessKit
-//! node tree, or an HTML table, and the same receipt can be asserted in a test
-//! without a browser. That also keeps a DOM engine out of the client.
-//!
-//! A two-axis projection, such as a two-reading matrix, freezes into a
-//! [`FrozenGrid`] instead: a table with row and column headers, which is the
-//! shape a reader needs to land on a cell and hear where it is.
-//!
-//! Two facts about the contract shape this had to work around, both worth
-//! stating where a reader meets them:
-//!
-//! 1. **A scene carries no names.** [`ProjectedItem`] identifies itself with a
-//!    [`SourceRef`], which is an address, not a label. Names live on the
-//!    protocol's presentation plane, in `chirograph::PresentationSemantics`,
-//!    so a caller supplies them here and the source id is the fallback. A
-//!    fallback name is honest but poor, and [`FrozenScene::unnamed`] counts
-//!    them so a receipt can say how much of the scene was legible.
-//! 2. **Relations name instances, not sources.** They are resolved to names
-//!    here so the frozen form never asks a reader to follow an index.
-//!
-//! A fold freezes as a group, not as an absence. The members it hides leave
-//! the flat listing and appear under a [`FrozenFold`]: the stand-in, its "+N",
-//! the members behind a disclosure, and the membership rule as a sentence.
-//! An item hidden by its own `visible` flag is still omitted.
-
 use std::collections::HashMap;
 
 use sceno::{
@@ -56,19 +9,10 @@ use scenotime::{FoldId, SceneSnapshot};
 use crate::fold::FoldReading;
 use serde::{Deserialize, Serialize};
 
-/// What kind of thing a reader is being told about.
-///
-/// Deliberately coarser than [`Representation`]: a reader cares whether an
-/// entry is a symbol, a piece of content, or live, not which rung the host
-/// picked to draw it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FrozenRole {
-    /// A themed mark standing for a thing: Graphics ARIA `graphics-symbol`.
     Symbol,
-    /// Content with its own substance: a card, an image, a capture.
     Object,
-    /// Live content whose frozen form is necessarily a description of
-    /// something that was moving.
     LiveContent,
 }
 
@@ -80,37 +24,27 @@ impl FrozenRole {
                 Self::Object
             },
             Representation::LivePane => Self::LiveContent,
-            // An unrecognized rung is content until a host says otherwise;
-            // calling it a symbol would understate it.
             Representation::Open { .. } => Self::Object,
         }
     }
 }
 
-/// One entry a reader can navigate to.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FrozenInstance {
     pub instance: InstanceId,
     pub source: SourceRef,
-    /// The supplied name, or the source id when none was supplied.
     pub name: String,
-    /// True when `name` fell back to the source id.
     pub named_by_fallback: bool,
     pub role: FrozenRole,
-    /// Source-supplied readable facts for the table alternate.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
 }
 
-/// One relation, resolved to the names at both ends.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FrozenRelation {
     pub from: String,
     pub to: String,
-    /// The relation's own word for itself, when it has one.
     pub kind: Option<String>,
-    /// Source link identity and contribution summary, retained for consumers
-    /// that need to group or describe the original resting stroke.
     #[serde(default)]
     pub link_key: Option<LinkKey>,
     #[serde(default)]
@@ -119,36 +53,25 @@ pub struct FrozenRelation {
     pub strength: Option<f32>,
 }
 
-/// A fold, frozen as a group a reader can open.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FrozenFold {
-    /// The fold's table index.
     pub fold: u32,
-    /// The member drawn in the fold's place, listed among the scene's
-    /// instances; `None` for a summary stand-in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stand_in: Option<InstanceId>,
-    /// The stand-in's name.
     pub name: String,
-    /// The count the stand-in carries, `+N`.
     pub badge: String,
-    /// The members the fold hides, in the fold's own disclosure.
     pub members: Vec<FrozenInstance>,
-    /// The membership rule as a sentence, when the fold records one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rule: Option<String>,
-    /// The host's own words for the fold, read in preference to the rule.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
 }
 
 impl FrozenFold {
-    /// What a reader is told the fold is: the label, else the rule.
     pub fn description(&self) -> Option<&str> {
         self.label.as_deref().or(self.rule.as_deref())
     }
 
-    /// The disclosure's one-line summary: "Mere, +6 folded: <label or rule>".
     pub fn heading(&self) -> String {
         match self.description() {
             Some(rule) => format!("{}, {} folded: {rule}", self.name, self.badge),
@@ -157,37 +80,19 @@ impl FrozenFold {
     }
 }
 
-/// A scene rendered as navigable semantics.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FrozenScene {
-    /// What the whole projection is, for the document-level label.
     pub name: String,
-    /// The long-form alternate WAI asks for when the visual alone is
-    /// insufficient. Generated from the scene's own counts rather than
-    /// invented, so it cannot drift from what is listed below it.
     pub summary: String,
-    /// The instances a reader meets directly. Members a fold hides are under
-    /// their fold in [`Self::folds`] instead.
     pub instances: Vec<FrozenInstance>,
-    /// The scene's folds, each a group listing what it hides.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub folds: Vec<FrozenFold>,
     pub relations: Vec<FrozenRelation>,
-    /// Placements the solver could not honor, carried into the accessible form
-    /// because "this was asked to sit here and does not" is exactly the kind of
-    /// fact a visual reader gets for free and a screen-reader user does not.
     pub unmet_holds: Vec<HeldPlacement>,
-    /// How many instances are named only by their source id.
     pub unnamed: usize,
 }
 
 impl FrozenScene {
-    /// Freeze `scene`, taking names from `names` and falling back to source ids.
-    ///
-    /// Invisible items are omitted: the frozen form describes what the scene
-    /// presents, and an item the interactive realization does not draw is not
-    /// something a reader is missing. A fold is different: what it hides is
-    /// one disclosure away, so its members are listed under the fold.
     pub fn freeze(scene: &Scene, name: &str, names: &HashMap<SourceRef, String>) -> Self {
         Self::freeze_parts(
             name,
@@ -210,12 +115,6 @@ impl FrozenScene {
         )
     }
 
-    /// Freeze the sparse table snapshot a Graphshell viewer actually owns.
-    ///
-    /// Snapshot slots are preserved as instance identities. Active items are
-    /// never compacted into a dense scene, because doing that would renumber
-    /// every item after a tombstone and break source-to-instance parity across
-    /// a remote session.
     pub fn freeze_snapshot(
         snapshot: &SceneSnapshot,
         name: &str,
@@ -224,11 +123,6 @@ impl FrozenScene {
         Self::freeze_snapshot_with_details(snapshot, name, names, &HashMap::new())
     }
 
-    /// Freeze a sparse snapshot with names and readable per-instance facts.
-    ///
-    /// Details come from the presentation plane rather than scene geometry.
-    /// This lets a frozen table preserve disclosed values such as dates and
-    /// spans without teaching the scene client a product's vocabulary.
     pub fn freeze_snapshot_with_details(
         snapshot: &SceneSnapshot,
         name: &str,
@@ -282,8 +176,6 @@ impl FrozenScene {
 
         for (instance, item) in items {
             let hidden = hidden_by.get(&instance).copied();
-            // A fold's members are listed under it even when an item's own
-            // flag is off, so the listing always matches the fold's "+N".
             if !item.visible && hidden.is_none() {
                 continue;
             }
@@ -369,11 +261,6 @@ impl FrozenScene {
         }
     }
 
-    /// The tabular alternate: one row per instance, then one per relation.
-    ///
-    /// Rows are `(kind, name, detail)` so a host can lay them out as a table, a
-    /// definition list, or read them aloud in order without re-deriving
-    /// anything.
     pub fn rows(&self) -> Vec<(String, String, String)> {
         let mut rows = Vec::with_capacity(self.instances.len() + self.relations.len());
         for instance in &self.instances {
@@ -449,10 +336,6 @@ fn summarize(instances: usize, relations: usize, unmet: usize) -> String {
     summary
 }
 
-/// Escape the five characters that would otherwise change the tree's shape.
-///
-/// Names arrive from an adapter and may contain anything; a projection whose
-/// accessible form can be broken by a node called `<b>` is not accessible.
 pub(crate) fn escape(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for character in value.chars() {
@@ -469,33 +352,15 @@ pub(crate) fn escape(value: &str) -> String {
 }
 
 impl FrozenRole {
-    /// The Graphics ARIA role a host should carry into its accessibility tree.
     pub fn aria_role(self) -> &'static str {
         match self {
-            // A mark standing for a thing, with no internal structure to explore.
             Self::Symbol => "graphics-symbol",
-            // Content with substance. Live content freezes into a description
-            // of something that was moving, which is still an object, so the
-            // distinction is carried in the text rather than by inventing a
-            // role the specification does not define.
             Self::Object | Self::LiveContent => "graphics-object",
         }
     }
 }
 
 impl FrozenScene {
-    /// Render the frozen realization as semantic markup.
-    ///
-    /// The anatomy is the catalog's own W3C citations rather than anything
-    /// invented here: a `graphics-document` root, SVG's title/desc pairing
-    /// expressed as `aria-labelledby` and `aria-describedby`, Graphics ARIA
-    /// roles per instance, and WAI's long-form alternate as a real table for
-    /// the case where the visual alone is insufficient.
-    ///
-    /// A string rather than a live tree on purpose: this crate stays free of a
-    /// DOM engine, and every host that has one can parse it. Relations are
-    /// listed as text at both ends because a reader following a relation needs
-    /// names, not indices.
     pub fn to_html(&self, id_prefix: &str) -> String {
         let name_id = format!("{id_prefix}-name");
         let summary_id = format!("{id_prefix}-summary");
@@ -520,8 +385,6 @@ impl FrozenScene {
         html.push_str("<ul class=\"frozen-instances\">");
         for instance in &self.instances {
             html.push_str(&instance_item(instance));
-            // A member stand-in's fold follows it, so the group is read next
-            // to the item that stands for it.
             for fold in self
                 .folds
                 .iter()
@@ -552,9 +415,6 @@ impl FrozenScene {
             html.push_str("</ul>");
         }
 
-        // The long-form alternate. Rendered unconditionally: it is the form a
-        // reader falls back to, so making it conditional on complexity would
-        // mean guessing when someone needs it.
         html.push_str("<table class=\"frozen-alternate\">");
         html.push_str("<caption>Every item and relationship in this projection</caption>");
         html.push_str("<thead><tr><th scope=\"col\">Kind</th><th scope=\"col\">Name</th><th scope=\"col\">Detail</th></tr></thead><tbody>");
@@ -615,7 +475,6 @@ impl FrozenScene {
     }
 }
 
-/// One instance as a list item a reader can land on.
 fn instance_item(instance: &FrozenInstance) -> String {
     format!(
         "<li role=\"{}\" aria-label=\"{}\" data-projection-instance=\"{}\" data-source-adapter=\"{}\" data-source-id=\"{}\">{}</li>",
@@ -628,8 +487,6 @@ fn instance_item(instance: &FrozenInstance) -> String {
     )
 }
 
-/// A fold as a disclosure: its heading names the stand-in, the "+N" and the
-/// rule, and opening it lists the members it hides as ordinary instances.
 fn fold_item(fold: &FrozenFold) -> String {
     let mut html = format!(
         "<li class=\"frozen-fold\" data-projection-fold=\"{}\"><details><summary>{}</summary><ul class=\"frozen-fold-members\">",
@@ -643,76 +500,50 @@ fn fold_item(fold: &FrozenFold) -> String {
     html
 }
 
-/// One heading on either axis of a [`FrozenGrid`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FrozenGridHeading {
-    /// The scene instance that draws this heading, when there is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instance: Option<InstanceId>,
     pub source: SourceRef,
     pub name: String,
 }
 
-/// One cell of a [`FrozenGrid`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FrozenGridCell {
-    /// The scene instance that draws this cell, when there is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instance: Option<InstanceId>,
     pub source: SourceRef,
-    /// The short text the grid shows. Never blank: an empty cell states its
-    /// emptiness ("no relation", "no value") rather than leaving a reader to
-    /// guess whether something failed to load.
     pub text: String,
-    /// The full sentence a reader hears for the cell.
     pub description: String,
 }
 
-/// One row of a [`FrozenGrid`]: its heading, then one cell per column.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FrozenGridRow {
     pub heading: FrozenGridHeading,
     pub cells: Vec<FrozenGridCell>,
 }
 
-/// A two-axis projection, such as a two-reading matrix, frozen as a grid.
-///
-/// The flat [`FrozenScene`] lists instances, which is the wrong shape for a
-/// matrix: a reader needs to land on a cell and hear which row and which
-/// column it belongs to. This is the table form WAI's tables tutorial
-/// describes for two-header grids: a caption, one column header per column,
-/// one row header per row, and a cell at every crossing (mer3ly site canvas
-/// plan, Ruling 3).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FrozenGrid {
-    /// What the grid is, read before anything in it.
     pub caption: String,
-    /// The header over the row headings, naming the two axes.
     pub corner: String,
     pub columns: Vec<FrozenGridHeading>,
     pub rows: Vec<FrozenGridRow>,
 }
 
-/// Why a grid could not be frozen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FrozenGridError {
-    /// The caption or corner header is blank.
     Unlabelled,
-    /// A heading has a blank name.
     BlankHeading { source: SourceRef },
-    /// A row does not have one cell per column.
     Ragged {
         row: usize,
         cells: usize,
         columns: usize,
     },
-    /// A cell has blank text or no description.
     BlankCell { row: usize, column: usize },
 }
 
 impl FrozenGrid {
-    /// Check and assemble a grid. Every heading is named, every row has one
-    /// cell per column, and no cell is blank.
     pub fn new(
         caption: impl Into<String>,
         corner: impl Into<String>,
@@ -759,11 +590,6 @@ impl FrozenGrid {
         Ok(grid)
     }
 
-    /// Render the grid as a table whose structure a screen reader announces:
-    /// the caption, a `scope="col"` header per column, a `scope="row"` header
-    /// per row, and each cell's sentence as its accessible name over its short
-    /// text. Headings and cells carry their source identity, and their scene
-    /// instance when they have one, as data attributes.
     pub fn to_html(&self, id_prefix: &str) -> String {
         let identity = |instance: Option<InstanceId>, source: &SourceRef| {
             let mut attributes = String::new();
@@ -815,16 +641,6 @@ impl FrozenGrid {
     }
 }
 
-/// What a viewer can say about placement satisfaction, from the snapshot alone.
-///
-/// The host that renders a remote scene has a [`SceneSnapshot`] and no score,
-/// which is the whole point of A1 putting both halves on the wire: without the
-/// honored half every unremarked item is ambiguous between unpinned and
-/// pinned-and-honored, and a chrome line could only ever report failures.
-///
-/// Lives here rather than in the host because the host file is
-/// `#![cfg(target_arch = "wasm32")]` and cannot be reached by a native test. A
-/// summary nobody can test is a summary that quietly goes wrong.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Satisfaction {
     pub honored: usize,
@@ -839,17 +655,10 @@ impl Satisfaction {
         }
     }
 
-    /// True when nothing was pinned at all, which is the ordinary case and
-    /// deserves silence rather than a line saying zero of zero.
     pub fn is_quiet(&self) -> bool {
         self.honored == 0 && self.unmet == 0
     }
 
-    /// Whether the instance at `index` is holding an authored position.
-    ///
-    /// Hosts use this to draw the distinction rather than infer it: an item
-    /// sitting where someone put it should not look identical to one the
-    /// arrangement happened to place there.
     pub fn is_pinned(tables: &scenotime::SceneTables, instance: sceno::InstanceId) -> bool {
         tables
             .honored_holds
@@ -857,10 +666,6 @@ impl Satisfaction {
             .any(|honored| honored.instance == instance)
     }
 
-    /// A chrome line, or `None` when there is nothing to say.
-    ///
-    /// Unmet placements lead when present, because a failure a person cannot
-    /// see is the one worth putting first.
     pub fn line(&self) -> Option<String> {
         if self.is_quiet() {
             return None;
@@ -892,7 +697,6 @@ mod tests {
             .collect()
     }
 
-    /// Mere and three dependencies, folded behind Mere.
     fn folded_dependencies() -> Scene {
         let mut scene = Scene::new();
         for (index, id) in ["mere", "genet", "netrender", "retinue"].iter().enumerate() {
@@ -980,7 +784,6 @@ mod tests {
             "folded into Mere".to_owned()
         )));
 
-        // The same answer from the sparse snapshot a viewer owns.
         let snapshot = SceneSnapshot::from_dense(
             scenotime::SceneEpoch(1),
             scenotime::Revision(1),

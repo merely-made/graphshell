@@ -1,14 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A saved Forme workspace and its portable workbench projection.
-//! Host preferences are a typed serialized payload supplied by the embedding app.
+mod views;
 
 use crate::{
-    TileLayout,
+    FormeLimits, TileLayout,
     projection_geometry::{Axis, TreeGeometry},
 };
 use incipit::forme::FormeDocument;
@@ -20,8 +13,6 @@ use workbench::{ContentSource, DropTarget, SplitAxis, Tile, TileEvent, TileId, T
 
 pub const WORKSPACE_VERSION: u16 = 1;
 
-/// The preferences payload remains application-owned while the layout reducer
-/// receives only the few navigation facts needed to order a read or validate it.
 pub trait WorkspacePreferences: Clone + Default + PartialEq {
     fn focused_reading(&self) -> Option<Uuid> {
         None
@@ -31,6 +22,15 @@ pub trait WorkspacePreferences: Clone + Default + PartialEq {
     fn reading_after_close(&self, members: &[Uuid], stack: &[Uuid], closed: Uuid) -> Option<Uuid> {
         let _ = (members, stack, closed);
         None
+    }
+    fn duplicated_view(&mut self, _source: Uuid, _duplicate: Uuid) {}
+    fn validate_with_limits(
+        &self,
+        graph_id: Uuid,
+        members: &[Uuid],
+        _limits: FormeLimits,
+    ) -> Result<(), String> {
+        self.validate(graph_id, members)
     }
     fn validate(&self, _graph_id: Uuid, _members: &[Uuid]) -> Result<(), String> {
         Ok(())
@@ -45,15 +45,20 @@ impl WorkspacePreferences for NoPreferences {}
 pub struct FormeWorkspace<P = NoPreferences> {
     pub version: u16,
     pub document: FormeDocument,
+    #[serde(default, with = "crate::saved_geometry")]
     pub geometry: Option<TreeGeometry>,
-    /// World-space outer region, separate from the relative tile geometry.
     pub bounds: [f32; 4],
     pub locked: bool,
     pub visible: bool,
-    /// Host-owned persisted preferences, flattened to preserve the host wire shape.
     #[serde(flatten)]
     pub preferences: P,
     tile_ids: BTreeMap<Uuid, u64>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    view_documents: BTreeMap<Uuid, Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    retired_through: Option<u64>,
+    #[serde(skip)]
+    limits: FormeLimits,
 }
 
 impl<P: WorkspacePreferences> FormeWorkspace<P> {
@@ -66,83 +71,50 @@ impl<P: WorkspacePreferences> FormeWorkspace<P> {
             locked: true,
             visible: true,
             tile_ids: BTreeMap::new(),
+            view_documents: BTreeMap::new(),
+            retired_through: None,
+            limits: FormeLimits::default(),
             preferences: P::default(),
         }
     }
     pub fn layout(&self) -> TileLayout {
-        TileLayout::from_arrangement(&self.document.arrangement, self.geometry.as_ref())
+        TileLayout::from_arrangement_with_views(
+            &self.document.arrangement,
+            self.geometry.as_ref(),
+            self.view_documents.clone(),
+        )
     }
     pub fn keep_layout(&mut self, layout: &TileLayout) {
         let (mut arrangement, geometry) = layout.to_arrangement();
         arrangement.preserve_member_identity(&self.document.arrangement);
         self.document.arrangement = arrangement;
         self.geometry = geometry;
+        self.view_documents.extend(&layout.view_documents);
     }
-    /// Open or focus an existing access, keyed by surface UUID rather than address.
-    pub fn open(&mut self, member: Uuid, graph: &Graph) -> Result<(), String> {
-        graph
-            .get_node_by_id(member)
-            .ok_or("the access is no longer present")?;
-        if !self.members().contains(&member) && self.members().len() >= 256 {
-            return Err("Workbench tile limit reached".into());
-        }
-        if !self.tile_ids.contains_key(&member) {
-            if self.tile_ids.len() >= 1024 {
-                return Err("Workbench access limit reached".into());
+    fn pruned_layout(&self, graph: &Graph) -> Option<TileLayout> {
+        let mut pruned = None;
+        for view in self.geometry.as_ref()?.members() {
+            if graph.get_node_by_id(self.document_for_view(view)).is_none() {
+                pruned.get_or_insert_with(|| self.layout()).close_tile(view);
             }
-            let next = self
-                .tile_ids
-                .values()
-                .max()
-                .copied()
-                .unwrap_or(0)
-                .checked_add(1)
-                .ok_or("Workbench tile identity limit reached")?;
-            self.tile_ids.insert(member, next);
         }
-        let mut layout = self.layout();
-        if layout.has_tile(member) {
-            layout.activate(member);
-        } else {
-            layout.open_tile(member);
-        }
-        self.keep_layout(&layout);
-        self.preferences.set_focused_reading(Some(member));
-        self.preferences.visit_reading(member);
-        Ok(())
+        pruned
     }
-    /// Follow within the current reading stack; existing arranged cells retain their place.
-    pub fn read(&mut self, member: Uuid, graph: &Graph) -> Result<(), String> {
-        let already_open = self.members().contains(&member);
-        let origin = self
-            .preferences
-            .focused_reading()
-            .filter(|origin| self.members().contains(origin));
-        self.open(member, graph)?;
-        if !already_open && let Some(origin) = origin {
-            let mut layout = self.layout();
-            layout.move_to_stack_index_of(member, origin, usize::MAX);
+    pub fn reconcile(&mut self, graph: &Graph) {
+        if let Some(layout) = self.pruned_layout(graph) {
             self.keep_layout(&layout);
         }
-        Ok(())
     }
     pub fn tile_tree(&self, graph: &Graph) -> Option<TileTree> {
-        // Saved opaque keys survive closing/reopening other tabs and never name a Resource.
-        let mut layout = self.layout();
-        for member in layout.open_members() {
-            if graph.get_node_by_id(member).is_none() {
-                layout.close_tile(member);
-            }
-        }
+        let layout = self.pruned_layout(graph).unwrap_or_else(|| self.layout());
         layout.to_tile_tree(|member| Tile {
             id: TileId(self.tile_ids[&member]),
             title: graph
-                .get_node_by_id(member)
+                .get_node_by_id(self.document_for_view(member))
                 .map(|(_, n)| n.title.clone())
                 .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| member.to_string()),
+                .unwrap_or_else(|| self.document_for_view(member).to_string()),
             content: ContentSource::Open {
-                // This is a shared Forme member contract, not an app pane kind.
                 kind: "forme.member".into(),
                 id: member.to_string(),
             },
@@ -150,19 +122,22 @@ impl<P: WorkspacePreferences> FormeWorkspace<P> {
         })
     }
     pub fn members(&self) -> Vec<Uuid> {
-        let mut members = self.document.arrangement.referenced_members();
+        let mut members = self
+            .geometry
+            .as_ref()
+            .map(TreeGeometry::members)
+            .unwrap_or_default();
         members.sort();
         members.dedup();
         members
     }
-    /// Project this owner's accesses without deleting missing members from the
-    /// saved or draft layout. Graph redo can make those same accesses visible.
     pub fn project_region(
         &self,
         owner: Uuid,
         graph: &Graph,
     ) -> Result<Option<WorkspaceRegion>, String> {
         self.validate(owner)?;
+        self.validate_bindings(graph)?;
         let mut region = self.region();
         region
             .cells
@@ -180,21 +155,24 @@ impl<P: WorkspacePreferences> FormeWorkspace<P> {
         self.tile_ids.get(&member).copied().map(TileId)
     }
     pub fn event(&mut self, event: TileEvent, graph: &Graph) -> Result<(), String> {
-        // Projected split paths may differ while missing accesses are masked.
-        // Keep those stored identities; reject path-based edits until restored.
+        self.validate_bindings(graph)?;
         if matches!(&event, TileEvent::DividerMoved { .. })
             && self
                 .members()
                 .iter()
-                .any(|m| graph.get_node_by_id(*m).is_none())
+                .any(|m| graph.get_node_by_id(self.document_for_view(*m)).is_none())
         {
             return Err("Restore missing accesses before editing split dividers".into());
         }
         let admitted = |tile| {
             self.member_for_tile(tile)
-                .filter(|m| graph.get_node_by_id(*m).is_some())
+                .filter(|m| graph.get_node_by_id(self.document_for_view(*m)).is_some())
                 .ok_or("the access is no longer present")
         };
+        let geometry_only = matches!(
+            &event,
+            TileEvent::Activated(_) | TileEvent::DividerMoved { .. }
+        );
         let focused = match &event {
             TileEvent::Activated(tile) => Some(admitted(*tile)?),
             TileEvent::Closed(tile) => {
@@ -254,7 +232,11 @@ impl<P: WorkspacePreferences> FormeWorkspace<P> {
                     _ => return Err("This host keeps tiles in its workbench".into()),
                 }
                 .and_then(|t| self.member_for_tile(t))
-                .filter(|member| graph.get_node_by_id(*member).is_some())
+                .filter(|member| {
+                    graph
+                        .get_node_by_id(self.document_for_view(*member))
+                        .is_some()
+                })
                 .ok_or("unknown drop region")?;
                 match to {
                     DropTarget::Stack { index, .. } => {
@@ -283,12 +265,16 @@ impl<P: WorkspacePreferences> FormeWorkspace<P> {
         if let Some(member) = focused {
             candidate.preferences.visit_reading(member);
         }
-        candidate.keep_layout(&layout);
+        if geometry_only {
+            candidate.geometry = layout.geometry();
+        } else {
+            candidate.keep_layout(&layout);
+        }
         candidate.validate(self.document.graph_id)?;
         *self = candidate;
         Ok(())
     }
-    pub fn region(&self) -> WorkspaceRegion {
+    pub fn view_region(&self) -> WorkspaceRegion {
         let mut cells = Vec::new();
         if let Some(geometry) = &self.geometry {
             cells_of(geometry, [0., 0., 1., 1.], &mut cells);
@@ -302,8 +288,12 @@ impl<P: WorkspacePreferences> FormeWorkspace<P> {
         }
     }
     pub fn validate(&self, graph_id: Uuid) -> Result<(), String> {
-        self.preferences
-            .validate(graph_id, &self.tile_ids.keys().copied().collect::<Vec<_>>())?;
+        self.limits.check_ids(self.tile_ids.len())?;
+        self.preferences.validate_with_limits(
+            graph_id,
+            &self.tile_ids.keys().copied().collect::<Vec<_>>(),
+            self.limits,
+        )?;
         if self.version != WORKSPACE_VERSION {
             return Err("unsupported forme workspace version".into());
         }
@@ -313,48 +303,42 @@ impl<P: WorkspacePreferences> FormeWorkspace<P> {
         if !valid_bounds(self.bounds) {
             return Err("invalid forme extent".into());
         }
+        let views = self
+            .limits
+            .validate(self.geometry.as_ref(), &self.view_documents)?;
         let ids: HashSet<_> = self.tile_ids.values().copied().collect();
-        if self.tile_ids.len() > 1024
-            || ids.len() != self.tile_ids.len()
+        if ids.len() != self.tile_ids.len()
             || ids.contains(&0)
-            || self
-                .members()
+            || views
                 .iter()
+                .chain(self.view_documents.keys())
                 .any(|m| !self.tile_ids.contains_key(m))
         {
             return Err("invalid stable tile identities".into());
         }
-        if let Some(g) = &self.geometry {
-            let mut seen = HashSet::new();
-            validate_geometry(g, 0, &mut seen)?;
-            if seen.len() > 256 {
-                return Err("forme exceeds workspace limits".into());
-            }
-            if seen != self.members().into_iter().collect::<HashSet<_>>() {
-                return Err("forme membership and geometry disagree".into());
-            }
-            let region = self.region();
+        let documents: HashSet<_> = views
+            .into_iter()
+            .map(|view| self.document_for_view(view))
+            .collect();
+        if documents
+            != self
+                .document
+                .arrangement
+                .referenced_members()
+                .into_iter()
+                .collect::<HashSet<_>>()
+        {
+            return Err("forme membership and geometry disagree".into());
+        }
+        if self.geometry.is_some() {
+            let region = self.view_region();
             if region.cells.iter().any(|cell| {
                 !positive_bounds(cell.bounds) || !positive_bounds(region.cell_world_bounds(cell))
             }) {
                 return Err("Forme geometry collapses a tile region".into());
             }
-        } else if !self.members().is_empty() {
-            return Err("forme geometry is missing".into());
         }
         Ok(())
-    }
-}
-impl<P: WorkspacePreferences> FormeWorkspace<P> {
-    /// Reconcile a decoded workspace against its owner graph without storage or UI effects.
-    pub fn reconcile(&mut self, graph: &Graph) {
-        let mut layout = self.layout();
-        for member in layout.open_members() {
-            if graph.get_node_by_id(member).is_none() {
-                layout.close_tile(member);
-            }
-        }
-        self.keep_layout(&layout);
     }
 }
 fn valid_bounds(b: [f32; 4]) -> bool {
@@ -363,43 +347,6 @@ fn valid_bounds(b: [f32; 4]) -> bool {
 }
 fn positive_bounds(b: [f32; 4]) -> bool {
     b.iter().all(|v| v.is_finite()) && b[2] > b[0] && b[3] > b[1]
-}
-fn validate_geometry(
-    g: &TreeGeometry,
-    depth: usize,
-    seen: &mut HashSet<Uuid>,
-) -> Result<(), String> {
-    if depth > 32 || seen.len() > 256 {
-        return Err("forme exceeds workspace limits".into());
-    }
-    match g {
-        TreeGeometry::Stack { members, active } => {
-            if members.is_empty() || *active >= members.len() {
-                return Err("invalid tab stack".into());
-            }
-            for m in members {
-                if !seen.insert(*m) {
-                    return Err("duplicate access in forme".into());
-                }
-            }
-        },
-        TreeGeometry::Split { children, .. } => {
-            if children.len() < 2 || children.len() > 256 {
-                return Err("invalid split".into());
-            }
-            let total: f32 = children.iter().map(|b| b.fraction).sum();
-            if !total.is_finite() || total <= 0. {
-                return Err("invalid split shares".into());
-            }
-            for b in children {
-                if !b.fraction.is_finite() || b.fraction <= 0. {
-                    return Err("invalid split share".into());
-                }
-                validate_geometry(&b.node, depth + 1, seen)?;
-            }
-        },
-    }
-    Ok(())
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RegionCell {

@@ -1,43 +1,22 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Portable ways to read one graph authority.
-//!
-//! A reading selects actors, a presentation surface, and an emphasis. It does
-//! not own graph truth, node placement, or renderer code. Arrangements remain
-//! a separate choice except where the reading has one necessary projection.
-
 use serde::{Deserialize, Serialize};
 
-/// Stable schema for Mere's built-in graph-reading registry.
 pub const GRAPH_READING_REGISTRY_SCHEMA: &str = "mere.graph-reading-registry/v1";
 
-/// Which actors a reading projects from the supplied authority.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ActorScope {
-    /// Every actor in the selected authority revision.
     All,
-    /// The selected revision compared with its immediate predecessor.
     AdjacentRevision,
-    /// The focus actor and actors joined to it by one relation.
     FocusAndNeighbors,
 }
 
-/// The renderer-neutral surface required by a reading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReadingSurface {
-    /// Positioned graph actors and routed relations.
     Spatial,
-    /// Exact source-by-target relation lookup.
     RelationMatrix,
 }
 
-/// The fact a renderer should make most legible.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReadingEmphasis {
@@ -48,7 +27,6 @@ pub enum ReadingEmphasis {
     Relation,
 }
 
-/// One portable reading of graph authority.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GraphReadingProfile {
     pub id: String,
@@ -57,13 +35,10 @@ pub struct GraphReadingProfile {
     pub actor_scope: ActorScope,
     pub surface: ReadingSurface,
     pub emphasis: ReadingEmphasis,
-    /// Initial arrangement for spatial surfaces. Matrix-like surfaces omit it.
     pub default_arrangement: Option<String>,
-    /// True when the reading's meaning depends on that arrangement.
     pub arrangement_locked: bool,
 }
 
-/// Ordered reading registry. The first profile is the default.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GraphReadingRegistry {
     pub schema: String,
@@ -82,7 +57,6 @@ impl GraphReadingRegistry {
     }
 }
 
-/// Mere's renderer-neutral baseline readings.
 pub fn default_graph_reading_registry() -> GraphReadingRegistry {
     GraphReadingRegistry {
         schema: GRAPH_READING_REGISTRY_SCHEMA.to_owned(),

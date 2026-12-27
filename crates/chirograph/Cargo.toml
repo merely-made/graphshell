@@ -10,7 +10,6 @@ description = "Chirograph: the projection contract, executed in duplicate. Versi
 
 [dependencies]
 hest.workspace = true
-# The card vocabulary, extracted 2026-08-14 and re-exported from here.
 base64.workspace = true
 blake3.workspace = true
 cbor-core.workspace = true
@@ -21,8 +20,6 @@ serde_json.workspace = true
 sha2.workspace = true
 
 [dev-dependencies]
-# Validates the vectors against wire/projection.cddl (D222). Dev-only: it decodes
-# through ciborium internally, and production code uses only cbor-core.
 cddl = "0.10.7"
 
 [lints]

@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Local acceptance host over production handlers, signed Moot facts and redb.
-//! `moot_resource_handlers read|read-offline|dispatch|serve|export <fixture-state>`.
-//! Identity seeds and ceilings are explicit fixture settings, not user credentials.
 #[path = "moot_resource_handlers/support.rs"]
 mod support;
 use gemot::moot::{MootError, MootFile, MootGovernanceError};

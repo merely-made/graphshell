@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl BackdropSurface {
@@ -36,8 +30,6 @@ impl BackdropSurface {
         self.font_ready |= !bytes.is_empty();
         self.text.register_font(bytes);
     }
-    /// Root custom-property declarations for the label document; see
-    /// [`BoardText::set_font_roles`].
     pub fn set_font_roles(&mut self, declarations: &str) {
         self.text.set_font_roles(declarations);
     }
@@ -48,8 +40,6 @@ impl BackdropSurface {
             .any(|m| m.selectable && m.key == key)
             || self.compiled.unplaced.iter().any(|m| m.key == key)
     }
-    /// Select an occurrence, not its entire source. Same-resource appearances
-    /// remain distinct; their connection is disclosed separately.
     pub fn select(&mut self, key: Option<&str>) -> Result<(), String> {
         if let Some(key) = key {
             if !self.contains(key) {
@@ -67,8 +57,6 @@ impl BackdropSurface {
         }
         Ok(())
     }
-    /// A failed replacement leaves geometry, selection, fonts and toggles
-    /// intact. Valid replacements retain only still-disclosed occurrence keys.
     pub fn replace(&mut self, input: &SceneInput) -> Result<(), SceneInputError> {
         let next = input.compile()?;
         self.compiled = next;
@@ -114,8 +102,6 @@ impl BackdropSurface {
             origin: (base.origin.0, 24.0 - b.origin.y * scale_y),
         })
     }
-    /// Project scene geometry through the same fit used by paint and picking.
-    /// Hosts can place interaction affordances without owning a second camera.
     pub fn viewport_point(&self, point: Vec2, width: u32, height: u32) -> Option<Vec2> {
         if !point.x.is_finite() || !point.y.is_finite() {
             return None;
@@ -126,7 +112,6 @@ impl BackdropSurface {
             .to_viewport((point.x, point.y));
         Some(Vec2::new(x, y))
     }
-    /// Inverse presentation transform, including a template's independent Y fit.
     pub fn scene_point(&self, x: f32, y: f32, width: u32, height: u32) -> Option<Vec2> {
         if !x.is_finite() || !y.is_finite() {
             return None;
@@ -137,8 +122,6 @@ impl BackdropSurface {
             (y - fit.origin.1) / fit.scale_y,
         ))
     }
-    /// Visible rectangular occurrence bounds in logical viewport pixels.
-    /// This is geometry only; the source owner decides whether a span is editable.
     pub fn occurrence_rect(&self, key: &str, width: u32, height: u32) -> Option<BoardRect> {
         let mark = self
             .compiled
@@ -172,8 +155,6 @@ impl BackdropSurface {
             })
             .map(|m| m.key.as_str())
     }
-    /// Produce a normal retained Netrender scene on the host's rendering path.
-    /// The same frame can be embedded in any compatible host or exported.
     pub fn paint(
         &mut self,
         width: u32,
@@ -216,7 +197,6 @@ impl BackdropSurface {
             .iter()
             .find(|m| Some(m.key.as_str()) == self.selected())
             .map(|m| m.instance);
-        // Measured tiers first; opaque unmeasured regions mask them afterwards.
         for tier in [
             Some(CoverageTier::Fringe),
             Some(CoverageTier::Usable),
@@ -330,8 +310,6 @@ impl BackdropSurface {
                 _ => theme.category,
             };
             if mark.selectable {
-                // A selectable occurrence can occupy a disclosed span. Its
-                // extent remains visible while attention marks its centre.
                 if let Footprint::Rect { size } = item.footprint {
                     commands.push(path(
                         &rect(at, size.w * fit.scale_x, size.h * fit.scale_y),
@@ -441,7 +419,6 @@ impl BackdropSurface {
         if !self.font_ready {
             return Err("embedding host must lend a font before scene painting".into());
         }
-        // The family names Tabard's interface role; `set_font_roles` supplies it.
         let sheet = format!(
             ".board-title{{position:absolute;margin:0;padding:0;font-family:var(--tabard-font-interface, IBM Plex Sans), sans-serif;font-size:13px;line-height:16px;color:rgba({},{},{},{});text-align:center;white-space:nowrap;overflow:hidden;}}",
             r * 255.0,

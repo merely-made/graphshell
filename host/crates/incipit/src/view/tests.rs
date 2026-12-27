@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Tests for the view sidecar, moved with it from pandect (engine split D78).
-
 use super::*;
 use mere::profile::core::{self, ids};
 
@@ -165,10 +157,8 @@ fn folds_round_trip_as_durable_view_state() {
     fs::remove_dir_all(&dir).ok();
 }
 
-/// Long-runs D88 (B-G3): a sidecar holding forme's version 1 fold, once
-/// migrated on load (Ruling 164), is refused by name and left as it is.
 #[test]
-fn a_saved_version_one_fold_is_refused_by_name() {
+fn a_saved_version_one_fold_migrates_on_load() {
     let dir = temp_session_dir("fold-v1");
     let frame = fixture_frame();
     let path = view_intent_path(&dir, &frame, 3);
@@ -178,26 +168,30 @@ fn a_saved_version_one_fold_is_refused_by_name() {
         Uuid::from_u128(1),
         Uuid::from_u128(2),
     );
-    let saved = |version: u16, stand_in: &str| {
+    fs::write(
+        &path,
         format!(
-            r#"{{"hidden_relations":[],"folds":[{{"version":{version},"id":"{fold}","source_scope":"session:alpha","members":["{a}","{b}"],{stand_in}"boundary_policy":"BundleByRelationFamily"}}]}}"#
-        )
-    };
-    fs::write(&path, saved(2, r#""stand_in":{"Summary":{}},"#)).unwrap();
-    assert_eq!(load_view_intent(&dir, &frame, 3).unwrap().unwrap().folds.len(), 1);
-    let old = saved(1, "");
-    fs::write(&path, &old).unwrap();
-    let error = load_view_intent(&dir, &frame, 3).unwrap_err();
-    assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+            r#"{{"hidden_relations":[],"folds":[{{"version":1,"id":"{fold}","source_scope":"session:alpha","members":["{a}","{b}"],"boundary_policy":"BundleByRelationFamily"}}]}}"#
+        ),
+    )
+    .unwrap();
+    let restored = load_view_intent(&dir, &frame, 3).unwrap().unwrap();
+    let migrated = &restored.folds[0];
+    assert_eq!(migrated.version, crate::curation::FOLD_RECORD_VERSION);
+    assert_eq!(migrated.id.as_str(), fold.to_string());
+    assert_eq!(migrated.members, vec![a.to_string(), b.to_string()]);
     assert_eq!(
-        error.to_string(),
-        format!(
-            "{} is in an old form this build does not read ({}); it is left as it is",
-            path.display(),
-            crate::curation::FOLD_BEFORE_STAND_INS
-        )
+        migrated.stand_in,
+        crate::curation::FoldStandIn::Summary { label: None }
     );
-    assert_eq!(fs::read_to_string(&path).unwrap(), old);
+    assert_eq!((&migrated.rule, &migrated.label), (&None, &None));
+    save_view_intent(&dir, &frame, 3, &restored).unwrap();
+    let written = fs::read_to_string(&path).unwrap();
+    assert!(written.contains(r#""version": 2"#), "{written}");
+    assert_eq!(
+        load_view_intent(&dir, &frame, 3).unwrap().unwrap(),
+        restored
+    );
     fs::remove_dir_all(&dir).ok();
 }
 
@@ -275,7 +269,6 @@ fn save_overwrites_existing_intent_atomically() {
             .iter()
             .any(|r| r.from_id == Uuid::from_u128(0xc1))
     );
-    // No leftover .tmp file from the atomic write.
     let tmp = view_intent_path(&dir, &frame, 1).with_extension("json.tmp");
     assert!(!tmp.exists());
     fs::remove_dir_all(&dir).ok();
@@ -343,8 +336,6 @@ fn relation_iri_round_trips_through_disk() {
     fs::remove_dir_all(&dir).ok();
 }
 
-/// Long-runs D88 (B-G3): the ordinal tags written before L7, once read as the
-/// IRIs they named (D19), are refused by name; an IRI record is the control.
 #[test]
 fn an_old_relation_tag_is_refused_by_name() {
     use kernel::workspace::{self, ids as ws};
@@ -372,21 +363,15 @@ fn an_old_relation_tag_is_refused_by_name() {
         serde_json::from_value::<HiddenRelationRecord>(saved).unwrap(),
         record
     );
-    // A traversal family is a workspace term, so it keeps its IRI.
     assert!(
         mere::model::relation::stored::stored_iri(workspace::iri(ws::FAMILY_TRAVERSAL)).is_some()
     );
-    // An IRI saved as text alone is refused by Mere's name for it (C-M3); a
-    // UUID with no IRI that no core term has is refused, its well-formed twin
-    // read as the control.
+    use mere::model::old_form;
     let iri_text = r#"{"from_id":"00000000-0000-0000-0000-000000000001","to_id":"00000000-0000-0000-0000-000000000002","relation":"urn:test:open"}"#;
-    let error = serde_json::from_str::<HiddenRelationRecord>(iri_text)
-        .unwrap_err()
-        .to_string();
+    let error = serde_json::from_str::<HiddenRelationRecord>(iri_text).unwrap_err();
     assert_eq!(
-        mere::model::old_form::form_in(&error),
-        Some(mere::model::old_form::PREDICATE_TEXT),
-        "{error}"
+        old_form::form_in(&error.to_string()),
+        Some(old_form::PREDICATE_TEXT)
     );
     let open = HiddenRelationRecord::new(Uuid::from_u128(1), Uuid::from_u128(2), "urn:test:open");
     let mut saved = serde_json::to_value(&open).unwrap();

@@ -1,20 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A lock persists across a restart (vault lock rulings 5, 76, 80): an
-//! OS-rooted vault opens unattended until `ssh-add -x` locks it; killed and
-//! started again, the resident waits for a user act before anything else,
-//! here the passphrase the harness hands over, and the marker clears.
-
 #![cfg(windows)]
 
 #[path = "../resident_harness/mod.rs"]
 mod resident_harness;
-
-use std::path::{Path, PathBuf};
 
 use castellan::custody::{IdentityStorage, SealedProfileStorage, bootstrap};
 use djinn_testkit::Bound;
@@ -24,20 +11,12 @@ use serde_json::json;
 
 const PASSPHRASE: &str = "djinn-restart-receipt";
 
-fn openssh(tool: &str) -> PathBuf {
-    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-    Path::new(&root)
-        .join("System32")
-        .join("OpenSSH")
-        .join(format!("{tool}.exe"))
-}
-
 fn events(r: &djinn_testkit::Resident) -> Vec<String> {
     r.events().into_iter().map(|e| e.event).collect()
 }
 
 #[test]
-#[ignore = "runs a real djinn resident and the system's OpenSSH tools"]
+#[ignore = "runs a real djinn resident"]
 fn a_lock_persists_across_a_restart_and_waits_for_a_user_act() {
     let run = begin(
         "vault-lock",
@@ -45,8 +24,6 @@ fn a_lock_persists_across_a_restart_and_waits_for_a_user_act() {
     );
     let mut r = resident(&run, "restart", "restart", PASSPHRASE);
 
-    // An OS-rooted vault in the resident's own root, with a passphrase
-    // enrolled so a lock is allowed (rulings 27, 39).
     let vault = r.vault_dir();
     {
         let storage = SealedProfileStorage::open_auto_os(&vault).unwrap().unwrap();
@@ -71,33 +48,22 @@ fn a_lock_persists_across_a_restart_and_waits_for_a_user_act() {
             && !opened.iter().any(|e| e == "waiting-for-unlock"),
     );
 
-    let askpass = r.root().join("askpass-unused.bat");
-    std::fs::write(&askpass, "@echo unused\r\n").unwrap();
-    let askpass = askpass.display().to_string();
-    let locked = r
-        .ssh_client_env(
-            &openssh("ssh-add"),
-            &["-x"],
-            b"",
-            &[("SSH_ASKPASS", &askpass), ("SSH_ASKPASS_REQUIRE", "force")],
-        )
-        .unwrap();
+    let locked = r.djinn(&["--lock"]);
     let status = r.status().expect("the status route answers");
     run.require(
-        "ssh-add -x locks, and the lock persists beside the vault",
+        "djinn --lock locks, and the lock persists beside the vault",
         Bound::State,
-        json!({ "exit": 0, "lock": "locked", "marker": true }),
+        json!({ "said": "locked", "lock": "locked", "marker": true }),
         json!({
-            "exit": locked.status.code(),
+            "said": locked.trim(),
             "lock": status.lock,
             "marker": castellan::custody::lock_persisted(&vault),
         }),
-        locked.status.success()
+        locked.trim() == "locked"
             && status.lock == "locked"
             && castellan::custody::lock_persisted(&vault),
     );
 
-    // A crash, not a stop: the launcher would start it again.
     r.kill();
     r.start(&[]).unwrap();
     let again = r.wait_ready(READY);

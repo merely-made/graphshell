@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The coop owner attached to the ordinary `MereHost` (engine split D88; it
-//! joined the coop tests when `MereHost` moved here, D68).
-
 use super::{Contact, GraphAuthority, GraphReading, Operation, Owner, TERMS, hex, now_ms};
 use chirograph::Revision;
 use kernel::graph::apply::GraphDelta;

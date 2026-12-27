@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The physics catalog: every id builds, every label is plain, a switch does
-//! not move a body, and the choice survives a graph reconcile.
-
 use super::*;
 use crate::canvas::physics_catalog::{
     CANVAS_PHYSICS_DEPTH_SOURCES, CANVAS_PHYSICS_KIND_SOURCES, CANVAS_PHYSICS_LAWS,
@@ -15,10 +6,6 @@ use crate::canvas::physics_catalog::{
 };
 use crate::canvas::tests::ThroughView;
 
-/// A canvas with named nodes joined by directed semantic relations, for the
-/// petgraph-backed sources. A pair listed more than once gets a different
-/// relation kind each time (asserting one kind twice is idempotent), so it
-/// carries that many relation cells.
 fn wired(urls: &[&str], edges: &[(usize, usize)]) -> (Canvas, Vec<NodeKey>) {
     const KINDS: [mere::profile::intern::TermId; 4] = [
         mere::profile::core::ids::REL_CITES,
@@ -56,8 +43,6 @@ fn lookup<T: Copy>(table: &[(NodeKey, T)], key: NodeKey) -> T {
         .unwrap()
 }
 
-/// A label in the plain register: a short capitalised phrase, no ids or
-/// technical punctuation.
 fn is_plain(label: &str) -> bool {
     !label.is_empty()
         && label.chars().next().is_some_and(|c| c.is_ascii_uppercase())
@@ -125,9 +110,6 @@ fn every_law_id_round_trips_and_its_label_is_plain() {
     assert!(PhysicsOverlay::parse("").is_none());
 }
 
-/// The signature numbers a receipt asserts on: a laid-out path has no
-/// overlaps and stretches to about its hop count under Stress; a paused,
-/// halted canvas has no energy.
 #[test]
 fn layout_stats_carry_the_laws_signatures() {
     let (mut canvas, keys) = wired(
@@ -154,7 +136,6 @@ fn layout_stats_carry_the_laws_signatures() {
     );
     assert!(stats.spread > 100.0);
     assert_eq!(stats.energy, 0.0, "halted bodies carry no energy");
-    // Fold the path onto one point: every pair overlaps, nothing stretches.
     for &key in &keys {
         canvas.view.set_position(key, Point2D::new(0.0, 0.0));
     }
@@ -162,11 +143,9 @@ fn layout_stats_carry_the_laws_signatures() {
     assert_eq!(folded.overlaps, 6);
     assert_eq!(folded.stretch, 0.0);
     assert_eq!(folded.spread, 0.0);
-    // The linear form agrees on spread and overlaps, both ways folded.
     let linear = canvas.layout_stats_without_stretch();
     assert_eq!((linear.overlaps, linear.spread), (6, 0.0));
     for (i, &key) in keys.iter().enumerate() {
-        // Two touching pairs: 0-1 at 20 apart, 2-3 at 35, the pairs far apart.
         let x = [0.0, 20.0, 900.0, 935.0][i];
         canvas.view.set_position(key, Point2D::new(x, 0.0));
     }
@@ -177,10 +156,8 @@ fn layout_stats_carry_the_laws_signatures() {
     assert_eq!(linear.stretch, 0.0);
 }
 
-/// A proper colouring never puts a kind beside itself; islands each get one.
 #[test]
 fn coloring_and_island_kinds_read_the_topology() {
-    // A path a-b-c, and an island d.
     let (canvas, keys) = wired(
         &[
             "https://a.test",
@@ -207,7 +184,6 @@ fn coloring_and_island_kinds_read_the_topology() {
     assert_ne!(lookup(&kinds, keys[0]), lookup(&kinds, keys[1]));
 }
 
-/// The most linked-to node outranks its linkers, and the weights average one.
 #[test]
 fn page_rank_weights_favour_the_linked_to() {
     let (canvas, keys) = wired(
@@ -229,7 +205,6 @@ fn page_rank_weights_favour_the_linked_to() {
     );
     let mean = weights.iter().map(|(_, w)| w).sum::<f32>() / weights.len() as f32;
     assert!((mean - 1.0).abs() < 1e-3, "weights average one, got {mean}");
-    // And it is the mass source Orbit and the hub overlays read.
     let mut canvas = canvas;
     canvas
         .pick_overlays(vec![PhysicsOverlay::HubGravity])
@@ -243,10 +218,8 @@ fn page_rank_weights_favour_the_linked_to() {
     assert!(canvas.law_force_count() >= 3);
 }
 
-/// Layers survive a cycle and order a chain; dominators count from the focus.
 #[test]
 fn layer_and_focus_depths_order_the_graph() {
-    // a -> b -> c -> a (a cycle), c -> d, and e unreachable.
     let (mut canvas, keys) = wired(
         &[
             "https://a.test",
@@ -266,7 +239,6 @@ fn layer_and_focus_depths_order_the_graph() {
         lookup(&layers, keys[3]),
     );
     assert!(d > c, "d sits below c: {d} > {c}");
-    // One arc of the cycle is cut; the other two still order their ends.
     let ordered = [(a, b), (b, c), (c, a)]
         .iter()
         .filter(|(x, y)| y > x)
@@ -275,7 +247,6 @@ fn layer_and_focus_depths_order_the_graph() {
         ordered, 2,
         "two of the three cycle arcs keep their order: {a} {b} {c}"
     );
-    // Depth from the focus counts dominators; the unreachable node sits below all.
     let focus = inputs.focus_depths(Some(keys[0]));
     assert_eq!(lookup(&focus, keys[0]), 0);
     assert_eq!(lookup(&focus, keys[1]), 1);
@@ -286,7 +257,6 @@ fn layer_and_focus_depths_order_the_graph() {
         4,
         "the unreachable node is one below the deepest"
     );
-    // Without a focus the Focus source is the Roots source.
     assert_eq!(inputs.focus_depths(None), inputs.root_depths());
     drop(inputs);
     canvas
@@ -296,11 +266,8 @@ fn layer_and_focus_depths_order_the_graph() {
     assert_eq!(canvas.law_force_count(), 4, "springs and the depth overlay");
 }
 
-/// The skeleton is a spanning tree that prefers the pairs with more relations,
-/// and Stress reads those pairs as shorter.
 #[test]
 fn skeleton_and_weighted_stress_read_multiplicity() {
-    // A triangle a-b-c, with b-c joined three times.
     let (mut canvas, keys) = wired(
         &["https://a.test", "https://b.test", "https://c.test"],
         &[(0, 1), (0, 2), (1, 2), (1, 2), (1, 2)],
@@ -368,7 +335,6 @@ fn every_law_and_overlay_builds_on_the_sample_graph_without_moving_a_body() {
             law.id()
         );
     }
-    // The last law is Density, which refuses overlays; the toggles run on Springs.
     canvas.pick_law(PhysicsLaw::Springs).unwrap();
     for overlay in PhysicsOverlay::ALL {
         assert!(
@@ -384,7 +350,6 @@ fn every_law_and_overlay_builds_on_the_sample_graph_without_moving_a_body() {
         );
     }
     assert_eq!(canvas.view().overlays.len(), PhysicsOverlay::ALL.len());
-    // Still + every overlay: the hold, then exactly one force per overlay.
     canvas.pick_law(PhysicsLaw::Still).unwrap();
     assert_eq!(canvas.law_force_count(), PhysicsOverlay::ALL.len() + 1);
     for overlay in PhysicsOverlay::ALL {
@@ -407,10 +372,6 @@ fn every_law_and_overlay_builds_on_the_sample_graph_without_moving_a_body() {
     }
 }
 
-/// Density takes only the three overlays F73 named, converted (Hub room,
-/// Centre and Tide, F81), and refuses the rest, with a reason, through every
-/// setter: adding them, toggling one, switching to Density with some live,
-/// and a whole choice. Springs, the control, takes them all.
 #[test]
 fn density_refuses_all_but_its_three_overlays_with_a_reason() {
     use crate::canvas::PhysicsChoice;
@@ -444,7 +405,6 @@ fn density_refuses_all_but_its_three_overlays_with_a_reason() {
     assert!(!canvas.toggle_overlay(PhysicsOverlay::Skeleton));
     assert_eq!(canvas.view().overlays, &[PhysicsOverlay::GravityLocus]);
     assert!(canvas.toggle_overlay(PhysicsOverlay::DegreeRepulsion));
-    // The control: Springs takes them.
     canvas.pick_law(PhysicsLaw::Springs).unwrap();
     canvas
         .pick_overlays(vec![PhysicsOverlay::GravityLocus, PhysicsOverlay::GridSnap])
@@ -454,15 +414,11 @@ fn density_refuses_all_but_its_three_overlays_with_a_reason() {
         5,
         "springs' three and two overlays"
     );
-    // Switching to Density with overlays live applies the law, drops the
-    // ones it refuses, and says which.
     let dropped = canvas.pick_law(PhysicsLaw::Density).unwrap_err();
     assert_eq!(dropped.refused, [PhysicsOverlay::GridSnap]);
     assert_eq!(canvas.view().law, PhysicsLaw::Density);
     assert_eq!(canvas.view().overlays, &[PhysicsOverlay::GravityLocus]);
     assert_eq!(canvas.law_force_count(), 2);
-    // A whole choice: the law, the sources and the admitted overlay apply,
-    // the rest are refused.
     let choice = PhysicsChoice {
         law: PhysicsLaw::Density,
         overlays: vec![PhysicsOverlay::HubGravity, PhysicsOverlay::DegreeRepulsion],
@@ -473,7 +429,6 @@ fn density_refuses_all_but_its_three_overlays_with_a_reason() {
     assert_eq!(refused.refused, [PhysicsOverlay::HubGravity]);
     assert_eq!(canvas.view().mass, PhysicsMassSource::PageRank);
     assert_eq!(canvas.view().overlays, &[PhysicsOverlay::DegreeRepulsion]);
-    // No profile pairs a law with an overlay it refuses.
     for profile in CANVAS_PHYSICS_PROFILES {
         assert!(
             profile
@@ -490,11 +445,6 @@ fn density_refuses_all_but_its_three_overlays_with_a_reason() {
 #[path = "physics_catalog/profiles.rs"]
 mod profiles;
 
-/// A descriptor made from the canvas's own inputs (the registry-served ones, over
-/// a real graph with a hub, a multiple relation and an island) builds the same
-/// forces as the in-process path, for every law and overlay and over every
-/// source: the declared terms and the force counts match. The engine's own test
-/// runs the bodies; this one keeps the graph-reading constructors honest.
 #[test]
 fn a_force_set_descriptor_builds_what_law_forces_builds_over_a_real_graph() {
     use seiche::catalog::{LawSources, build_force_set};
