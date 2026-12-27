@@ -79,92 +79,15 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> ProjectionSour
     fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, String> {
         self.check_session(&request.session)?;
         let data = self.data()?;
-        let card = PortableCardV1 {
-            title: format!("Shared graph {}", data.graph.as_uuid()),
-            values: vec![CardValueV1 {
-                label: "graphshell.coop/state/v1".into(),
-                value: serde_json::to_string(&data).map_err(|e| e.to_string())?,
-            }],
-            badges: vec![data.access.clone()],
-            media: vec![],
-        };
-        let bytes = serde_json::to_vec(&card).map_err(|e| e.to_string())?;
-        let hash = ContentHash::of(&bytes);
-        self.resources.clear();
-        self.resources.insert(hash, bytes.clone());
-        let mut scene = sceno::Scene::new();
-        let source = scene.intern_source(sceno::SourceRef::new(
-            "graphshell.coop",
-            data.graph.as_uuid().to_string(),
-        ));
-        scene.items.push(sceno::ProjectedItem {
-            source,
-            space: sceno::Scene::WORLD,
-            transform: sceno::Transform2::default(),
-            footprint: sceno::Footprint::Rect {
-                size: sceno::Size2::new(1000., 700.),
-            },
-            representation: sceno::Representation::Card,
-            layer: 0,
-            visible: true,
-            hit: None,
-            channels: Vec::new(),
-        });
-        let key = PresentationKey("graph".into());
-        let mut presentation = PresentationManifest::default();
-        presentation.bindings.push(PresentationBinding {
-            instance: sceno::InstanceId(0),
-            key: key.clone(),
-        });
-        presentation.offers.insert(
-            key,
-            vec![PresentationOffer {
-                codec: PresentationCodec::PortableCardV1,
-                resource: hash,
-                byte_size: bytes.len() as u64,
-                requires: PresentationCapability::PortableCard,
-                semantics: PresentationSemantics {
-                    label: format!(
-                        "Shared graph {} Â· {} objects",
-                        data.graph.as_uuid(),
-                        data.nodes.len()
-                    ),
-                    role: SemanticRole::Graphic,
-                    bounds: BoundsRelationship::FitWithinFootprint,
-                    actions: vec![
-                        AdvertisedAction {
-                            intent: IntentReference(EDIT_INTENT.into()),
-                            label: "Edit shared graph".into(),
-                            explanation: "Save an attributed edit to this invited graph".into(),
-                            payload_schema: EDIT_SCHEMA.into(),
-                            input_form: None,
-                            effect: IntentEffect::DomainTruth,
-                            icon: None,
-                        },
-                        AdvertisedAction {
-                            intent: IntentReference(parts::INTENT.into()),
-                            label: "Document parts".into(),
-                            explanation: "Read or act on disclosed contributions under your grants"
-                                .into(),
-                            payload_schema: parts::SCHEMA.into(),
-                            input_form: None,
-                            effect: IntentEffect::Curation,
-                            icon: None,
-                        },
-                    ],
-                },
-            }],
-        );
+        let snapshot = snapshot(
+            &data,
+            self.context.session().clone(),
+            &mut self.resources,
+            true,
+        )?;
         self.seen = Some(Self::position(&data)?);
         self.served = self.seen;
-        Ok(ProjectionSnapshot {
-            version: ProtocolVersion::V1,
-            session: self.context.session().clone(),
-            scene: scenotime::SceneSnapshot::from_dense(data.epoch, data.revision, scene)
-                .map_err(|e| format!("{e:?}"))?,
-            presentation,
-            cache_policy: CachePolicy::default(),
-        })
+        Ok(snapshot)
     }
 }
 impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> PresentationSource
@@ -301,4 +224,104 @@ impl<B> Drop for Endpoint<B> {
                 .disconnect(self.invitation.guest.root(), Some(self.context.session()));
         }
     }
+}
+
+pub(super) fn snapshot(
+    data: &Data,
+    session: ProjectionSession,
+    resources: &mut BTreeMap<ContentHash, Vec<u8>>,
+    native_edits: bool,
+) -> Result<ProjectionSnapshot, String> {
+    let card = PortableCardV1 {
+        title: format!("Shared graph {}", data.graph.as_uuid()),
+        values: vec![CardValueV1 {
+            label: "graphshell.coop/state/v1".into(),
+            value: serde_json::to_string(&data).map_err(|e| e.to_string())?,
+        }],
+        badges: vec![data.access.clone()],
+        media: vec![],
+    };
+    let bytes = serde_json::to_vec(&card).map_err(|e| e.to_string())?;
+    let hash = ContentHash::of(&bytes);
+    resources.clear();
+    resources.insert(hash, bytes.clone());
+    let mut scene = sceno::Scene::new();
+    let source = scene.intern_source(sceno::SourceRef::new(
+        "graphshell.coop",
+        data.graph.as_uuid().to_string(),
+    ));
+    scene.items.push(sceno::ProjectedItem {
+        source,
+        space: sceno::Scene::WORLD,
+        transform: sceno::Transform2::default(),
+        footprint: sceno::Footprint::Rect {
+            size: sceno::Size2::new(1000., 700.),
+        },
+        representation: sceno::Representation::Card,
+        layer: 0,
+        visible: true,
+        hit: None,
+        channels: Vec::new(),
+    });
+    let key = PresentationKey("graph".into());
+    let mut presentation = PresentationManifest::default();
+    presentation.bindings.push(PresentationBinding {
+        instance: sceno::InstanceId(0),
+        key: key.clone(),
+    });
+    presentation.offers.insert(
+        key,
+        vec![PresentationOffer {
+            codec: PresentationCodec::PortableCardV1,
+            resource: hash,
+            byte_size: bytes.len() as u64,
+            requires: PresentationCapability::PortableCard,
+            semantics: PresentationSemantics {
+                label: format!(
+                    "Shared graph {} · {} objects",
+                    data.graph.as_uuid(),
+                    data.nodes.len()
+                ),
+                role: SemanticRole::Graphic,
+                bounds: BoundsRelationship::FitWithinFootprint,
+                actions: vec![
+                    AdvertisedAction {
+                        intent: IntentReference(EDIT_INTENT.into()),
+                        label: "Edit shared graph".into(),
+                        explanation: "Save an attributed edit to this invited graph".into(),
+                        payload_schema: EDIT_SCHEMA.into(),
+                        input_form: None,
+                        effect: IntentEffect::DomainTruth,
+                        icon: None,
+                    },
+                    AdvertisedAction {
+                        intent: IntentReference(parts::INTENT.into()),
+                        label: "Document parts".into(),
+                        explanation: "Read or act on disclosed contributions under your grants"
+                            .into(),
+                        payload_schema: parts::SCHEMA.into(),
+                        input_form: None,
+                        effect: IntentEffect::Curation,
+                        icon: None,
+                    },
+                ],
+            },
+        }],
+    );
+    if !native_edits {
+        for offer in presentation.offers.values_mut().flatten() {
+            offer
+                .semantics
+                .actions
+                .retain(|a| a.intent.0 == parts::INTENT);
+        }
+    }
+    Ok(ProjectionSnapshot {
+        version: ProtocolVersion::V1,
+        session,
+        scene: scenotime::SceneSnapshot::from_dense(data.epoch, data.revision, scene)
+            .map_err(|e| format!("{e:?}"))?,
+        presentation,
+        cache_policy: CachePolicy::default(),
+    })
 }

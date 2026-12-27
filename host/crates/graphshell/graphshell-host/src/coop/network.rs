@@ -295,6 +295,19 @@ impl Guest {
         outcome
     }
     pub fn refresh(&mut self) -> Result<(), String> {
+        // A concurrent Point, contribution or disconnect can retire the
+        // presentation between Snapshot and Resource, even at the same
+        // graph revision. Never replay a command or reuse the retired offer.
+        for _ in 0..2 {
+            match self.refresh_once() {
+                Err(reason) if reason == "reading changed; refresh" => continue,
+                result => return result,
+            }
+        }
+        self.refresh_once()
+    }
+
+    fn refresh_once(&mut self) -> Result<(), String> {
         self.dirty = false;
         let outcome = (|| {
             let response = self

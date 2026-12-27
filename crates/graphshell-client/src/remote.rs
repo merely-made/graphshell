@@ -1,5 +1,8 @@
 use std::collections::{BTreeSet, VecDeque};
 
+mod part_session;
+pub mod parts;
+
 use chirograph::{AdvertisedAction, CapabilityProfile, IntentResult, ProjectionSession};
 use sceno::InstanceId;
 
@@ -20,6 +23,7 @@ pub enum RemoteOp {
     Poll,
     Resume,
     Query,
+    Parts,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -174,6 +178,7 @@ pub struct RemoteSession {
     events: Vec<String>,
     query: Option<QueryRead>,
     query_total: Option<u64>,
+    parts: part_session::PartSession,
 }
 
 impl RemoteSession {
@@ -195,6 +200,7 @@ impl RemoteSession {
             events: Vec::new(),
             query: None,
             query_total: None,
+            parts: Default::default(),
         }
     }
 
@@ -422,6 +428,7 @@ impl RemoteSession {
     }
 
     pub fn fail(&mut self, error: impl std::fmt::Display) {
+        self.parts = Default::default();
         self.pending = None;
         self.status = format!("error: {error}");
         self.form.status = format!("Failed · remote: {error}");
@@ -501,6 +508,7 @@ impl RemoteSession {
     }
 
     fn terminal_cleanup(&mut self) {
+        self.parts = Default::default();
         self.pending = None;
         self.resume_before = None;
         self.link_busy = false;
@@ -651,6 +659,12 @@ impl RemoteSession {
                     } else {
                         format!("already current at {after}")
                     };
+                }
+                self.parts_after_notice();
+            },
+            (Some(RemoteOp::Parts), outcome) => {
+                if let Err(e) = self.finish_parts(outcome) {
+                    self.fail(e);
                 }
             },
             (op, outcome) => self.fail(format!("unexpected answer to {op:?}: {outcome:?}")),

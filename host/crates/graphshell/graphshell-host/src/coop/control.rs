@@ -3,6 +3,10 @@ pub const INTENT: &str = "graphshell.coop.owner/v1";
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Request {
+    Browser {
+        graph: SessionId,
+        editor: Option<bool>,
+    },
     Read {
         graph: SessionId,
     },
@@ -34,12 +38,15 @@ pub enum Request {
 impl Request {
     pub fn graph(&self) -> SessionId {
         match self {
-            Self::Read { graph } | Self::Invite { graph, .. } | Self::Revoke { graph } => *graph,
+            Self::Browser { graph, .. }
+            | Self::Read { graph }
+            | Self::Invite { graph, .. }
+            | Self::Revoke { graph } => *graph,
             Self::Edit(edit) => edit.graph,
             Self::Member { graph, .. } | Self::Packet { graph, .. } | Self::Chunk { graph, .. } => {
                 *graph
             },
-            Self::Parts(command) => command.graph,
+            Self::Parts(command) => SessionId::from_uuid(command.graph),
         }
     }
 }
@@ -47,6 +54,8 @@ impl Request {
 #[serde(deny_unknown_fields)]
 pub struct Reply {
     pub data: Data,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser: Option<String>,
     pub contact: Card,
     pub invitation: Option<Invitation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -111,7 +120,9 @@ impl IntentSink for Endpoint {
         let request = chirograph::wire::decode(&intent.payload).map_err(|e| e.to_string())?;
         let request = match request {
             Request::Packet { graph, packet } => match self.upload.push(packet, &self.session)? {
-                Some(command) if command.graph == graph => Request::Parts(Box::new(command)),
+                Some(command) if command.graph == *graph.as_uuid() => {
+                    Request::Parts(Box::new(command))
+                },
                 Some(_) => return Err("wrong collection".into()),
                 None => Request::Read { graph },
             },
@@ -238,6 +249,7 @@ mod tests {
             pollster::block_on(crate::coop::tests::fixture(muniment::MemoryBackend::new()));
         let reply = Reply {
             data: owner.owner_data(),
+            browser: None,
             contact: Card {
                 version: crate::invitation::VERSION,
                 session: *graph.as_uuid(),

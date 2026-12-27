@@ -24,7 +24,10 @@ use std::{
 };
 use uuid::Uuid;
 
+#[cfg(feature = "webrtc-session")]
+pub mod browser;
 mod endpoint;
+mod tabs;
 pub use endpoint::Endpoint;
 pub mod control;
 pub mod network;

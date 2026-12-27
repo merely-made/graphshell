@@ -671,8 +671,8 @@ documentation. These are review points, not pins or runtime results.
   when adding contributor approval. The [remote client test](../../../crates/graphshell-client/src/remote/tests.rs#L577)
   covers a notice arriving before a stale answer. Extend that case to
   recheck access on resume.
-- **Still missing:** multi-guest contributions. [Co-op](../../../host/crates/graphshell/graphshell-host/src/coop/mod.rs#L189)
-  permits one active guest per graph. Its [edit contract](../../../host/crates/graphshell/graphshell-host/src/coop/mod.rs#L464)
+- **At review:** multi-guest contributions were missing. [Co-op](../../../host/crates/graphshell/graphshell-host/src/coop/mod.rs)
+  permitted one active guest per graph. Its [edit contract](../../../host/crates/graphshell/graphshell-host/src/coop/mod.rs)
   knows Add and Rename. Add refuses at 256 nodes. This is an edit limit,
   not a limit on reading a document. `turnstone/src/graph_coop/worker.rs`
   builds the guest's records and address cards in `guest_reading`.
@@ -712,3 +712,33 @@ documentation. These are review points, not pins or runtime results.
   clip selection, metadata and pixel checks. Graphshell's native Co-op
   suite passed with three loopback guests; this does not establish browser
   or separate-machine delivery.
+- 2026-12-26: Graphshell `136594fdf` integrated the reading contract, Map
+  window, personal and shared placements and native Co-op changes. Four Map
+  tests passed, including seek and cyclic inclusion controls. The three-process
+  native Iroh test kept a deposit readable when its contributor left, marked
+  a live contribution unavailable and denied a revoked guest. The window
+  timing test measures projection only; the full frame gate remains distinct.
+- 2026-12-26: repeated the test across two physical hosts (T-PC Linux owner,
+  O-PC Windows contributor and reader). The late reader received the approved
+  item, annotation and Point. Disconnect left the deposit available and live
+  material offline. Revocation blocked the next read. Windows hosting did
+  not connect in the reverse direction. A stale presentation during contributor
+  disconnect exposed a read race. Reproduce the Linux-hosted run with
+  Turnstone `support/graphshell-coop/document_peers.py --peer <local-cli>
+  --owner-host T-PC --owner-peer <linux-cli>` using `coop_document_peer`.
+- 2026-12-26: corrected the wide and repeated timing cases to measure a
+  full 64-row window. All four Cartography document tests passed. Debug
+  100,000-part cold projection/indexing took 1.204 s deep, 0.722 s wide
+  and 1.208 s repeated; warm projections were 1.494, 0.328 and 0.264 ms
+  respectively. Input targeting took 7.8–11.2 µs. These are CPU timings,
+  not a claim about frame time, retained memory or large Map acceptance.
+- 2026-12-26: 83 Graphshell client tests passed with `pump`, and 21 host
+  Co-op tests with `coop,webrtc-session`. These include a resident lending
+  only its admitted scope while its own graph stays open, chunked transfers,
+  a revoked tab and release of live content on disconnect. A browser build
+  is a separate check from those Rust tests.
+- 2026-12-26: six reader tests and 27 Turnstone library tests passed with
+  local dependencies, including an annotated cross-format set returned to
+  the original part, metadata-only controls on both delivery modes and the
+  survival of an unkept reference after source removal. This is not yet
+  acceptance against the published dependencies or the headed hosts.

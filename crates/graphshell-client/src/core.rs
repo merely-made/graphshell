@@ -45,6 +45,7 @@ pub enum Outcome {
     Resnapshotted,
     Resolved(Box<ResolvedPresentation>),
     MediaResource(Box<ResourceResponse>),
+    PartChunk(Box<chirograph::ResourceChunkResponse>),
     Intent(Box<IntentResult>),
     QueryPage(Box<QueryResponse>),
     Changed(bool),
@@ -68,6 +69,7 @@ enum Pending {
     MediaResource {
         request: ResourceRequest,
     },
+    PartChunk(chirograph::ResourceChunkRequest),
     Intent,
     Query {
         request: QueryRequest,
@@ -236,6 +238,21 @@ impl SessionCore {
                 )
             },
         }
+    }
+
+    pub(crate) fn part_chunk(
+        &mut self,
+        request: chirograph::ResourceChunkRequest,
+    ) -> Result<Progress<Outcome>, String> {
+        if !self.client.mounted(&request.session)
+            .is_some_and(|s| s.status == chirograph::SessionStatus::Live)
+        {
+            return Err("owner projection is not live".into());
+        }
+        self.begin(
+            Pending::PartChunk(request.clone()),
+            CarrierRequestBody::ResourceChunk(request),
+        )
     }
 
     pub fn media_resource(
@@ -537,6 +554,16 @@ impl SessionCore {
                     self.resolve(&session, instance)
                 },
                 other => Err(unexpected("resource", &other)),
+            },
+            Pending::PartChunk(request) => match body {
+                CarrierResponseBody::ResourceChunk(response)
+                    if response.session == request.session
+                        && response.resource == request.resource
+                        && response.offset == request.offset =>
+                {
+                    Ok(Progress::Done(Outcome::PartChunk(response)))
+                },
+                other => Err(unexpected("part resource", &other)),
             },
             Pending::MediaResource { request } => match body {
                 CarrierResponseBody::Resource(response) => {

@@ -5,7 +5,7 @@
 mod peer {
     use chirograph::document::{Edition, Part, Reading, Target};
     use graphshell_host::coop::{self, Contact, Owner, TERMS, network, parts::*};
-    use incipit_session::{IncipitSession, IncipitSessions};
+    use incipit_session::IncipitSessions;
     use mere::model::author::Author;
     use personae::{IdentityProvider, InMemoryProvider};
     use serde_json::{Value, json};
@@ -76,9 +76,52 @@ mod peer {
                 }
             }
         });
+        #[cfg(feature = "webrtc-session")]
+        let mut browser = None;
         serve(|cmd| {
             let mut owner = shared.lock().map_err(|_| "owner lock")?;
             match cmd["do"].as_str() {
+                #[cfg(feature = "webrtc-session")]
+                Some("browser") if local => {
+                    browser = Some(runtime.block_on(coop::browser::temporary(
+                        shared.clone(),
+                        graph,
+                        cmd["editor"] == true,
+                        coop::now_ms() + 300_000,
+                    ))?);
+                    Ok(json!(browser.as_ref().unwrap().fragment))
+                },
+                #[cfg(feature = "webrtc-session")]
+                Some("grant-browser")
+                    if local && browser.is_some() && owner.invitation().is_none() =>
+                {
+                    let data = owner.owner_data();
+                    let [member] = data.parts()?.participants.as_slice() else {
+                        return Err("Expected one isolated browser identity".into());
+                    };
+                    let rights = if member.editor {
+                        Permissions::OWNER
+                    } else {
+                        Permissions {
+                            point: true,
+                            retain: true,
+                            ..Permissions::default()
+                        }
+                    };
+                    runtime.block_on(owner.set_permissions(&id, member.person, rights))?;
+                    let data = owner.owner_data();
+                    let terms = Terms {
+                        mode: Mode::Deposit,
+                        point: true,
+                        retain: true,
+                        export: false,
+                    };
+                    let deposit = data
+                        .preview(selection(), terms, [root, member.person].into(), None)?
+                        .confirm(&data)?;
+                    runtime.block_on(owner.owner_parts(deposit))?;
+                    summary(&owner.owner_data())
+                },
                 Some("invite") => {
                     let user: Contact = serde_json::from_value(cmd["contact"].clone())
                         .map_err(|e| e.to_string())?;

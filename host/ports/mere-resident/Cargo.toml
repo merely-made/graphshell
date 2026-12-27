@@ -98,7 +98,7 @@ peer-facts.workspace = true
 djinn = { workspace = true, features = ["resident", "door-serve"] }
 ostiary = { workspace = true, features = ["native"] }
 castellan-client = { workspace = true, features = ["client"] }
-graphshell-host = { workspace = true, features = ["native", "coop", "mere-host", "goal-surface"] }
+graphshell-host = { workspace = true, features = ["native", "coop", "webrtc-session", "mere-host", "goal-surface"] }
 mere-overmap.workspace = true
 kernel.workspace = true
 mere = { workspace = true, features = ["parallel"] }

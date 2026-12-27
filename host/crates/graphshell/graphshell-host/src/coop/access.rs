@@ -241,6 +241,17 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
         if signer.master_public_key().to_bytes() != self.saved.owner {
             return Err("owner required".into());
         }
+        if let Some((_, member)) = self.active.tabs.get_mut(&person) {
+            if member.expires <= now_ms() {
+                return Err("Browser invitation ended".into());
+            }
+            permissions.check(member.editor)?;
+            member.permissions = permissions;
+            if !permissions.point {
+                self.active.clear_point(person)
+            }
+            return Ok(());
+        }
         let mut saved = self.saved.clone();
         let grant = saved
             .members

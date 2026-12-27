@@ -49,6 +49,7 @@ struct Activity {
     contact: coop::Card,
     ledger: Arc<std::sync::RwLock<notochord::RevocationLedger>>,
     _stop: tokio::sync::oneshot::Sender<()>,
+    browsers: Vec<coop::browser::Bridge>,
 }
 #[derive(Default)]
 pub(super) struct Activities(SyncMutex<HashMap<SessionId, Activity>>);
@@ -135,9 +136,10 @@ impl Activities {
                 contact,
                 ledger,
                 _stop: stop,
+                browsers: Vec::new(),
             });
         }
-        let activity = activities.get(&graph).unwrap();
+        let activity = activities.get_mut(&graph).unwrap();
         if !activity.identity.current() {
             return Err("identity locked; unlock before using co-op".into());
         }
@@ -149,15 +151,34 @@ impl Activities {
         if manifest.trashed.is_some() || manifest.codicil_read_only {
             return Err("graph is no longer live and writable".into());
         }
-        let invites = matches!(request, control::Request::Invite { .. });
+        let invites = matches!(
+            request,
+            control::Request::Invite { .. } | control::Request::Browser { editor: Some(_), .. }
+        );
         if invites && !activity.identity.listed() {
             return Err("this machine is no longer on your list, so it can't invite".into());
         }
         let mut owner = activity.owner.lock().map_err(|_| "co-op owner lock")?;
         let mut issued=None;
         let mut chunk=None;
+        let mut browser = None;
+        activity.browsers.retain(coop::browser::Bridge::current);
         match request {
-            control::Request::Read { .. } => {},
+            control::Request::Read { .. } => {}
+            control::Request::Browser { editor, .. } => {
+                browser = Some(if let Some(editor) = editor {
+                    let bridge = run(coop::browser::temporary(
+                        activity.owner.clone(), graph, editor, coop::now_ms() + 24 * 60 * 60 * 1000,
+                    ))?;
+                    let secret = bridge.fragment.clone();
+                    activity.browsers.push(bridge);
+                    secret
+                } else {
+                    activity.browsers.clear();
+                    owner.end_browsers();
+                    String::new()
+                })
+            },
             control::Request::Invite { guest, write, .. } => {
                 issued=Some(run(owner.invite(
                     &*activity.identity,
@@ -177,7 +198,7 @@ impl Activities {
             control::Request::Member { person, permissions, .. } => {
                 if let Some(permissions) = permissions {
                     run(owner.set_permissions(&*activity.identity, person, permissions))?;
-                } else {
+                } else if !owner.end_browser(person) {
                     let revoked = run(owner.revoke_guest(&*activity.identity, person))?;
                     activity.ledger.write().map_err(|_| "revocation lock")?
                         .fold(revoked.check().map_err(|e| format!("{e:?}"))?);
@@ -195,6 +216,7 @@ impl Activities {
             contact: activity.contact.clone(),
             invitation: issued.or_else(|| owner.invitation().cloned()),
             chunk,
+            browser,
         })
     }
 }

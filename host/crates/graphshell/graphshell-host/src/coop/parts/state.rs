@@ -28,6 +28,8 @@ struct Receipt {
     actor: Person,
     digest: ContentHash,
     keys: Vec<Key>,
+    #[serde(default)]
+    undo_arrangement: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -76,6 +78,7 @@ impl Collection {
 
 #[derive(Default)]
 pub(in crate::coop) struct Active {
+    pub(in crate::coop) tabs: BTreeMap<Person, (Uuid, Member)>,
     providers: BTreeMap<Key, (Person, ProjectionSession, Arc<Body>)>,
     points: BTreeMap<Person, (ProjectionSession, Point)>,
 }
@@ -111,13 +114,19 @@ fn privilege(permissions: Permissions, action: &Action) -> bool {
             ..
         } => permissions.arrange,
         Action::Associate { .. } => permissions.annotate,
-        Action::Approve(_) | Action::Withdraw(_) | Action::StopPointing | Action::Undo(_) => true,
+        Action::Approve(grants) => permissions.contribute || grants.iter().all(|g| !g.allow),
+        Action::Withdraw(_) | Action::EndSession | Action::StopPointing | Action::Undo(_) => true,
     }
 }
 
 impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
     fn person_active(&self, p: Person) -> bool {
         self.owner_root() == p
+            || self
+                .active
+                .tabs
+                .get(&p)
+                .is_some_and(|(_, m)| m.expires > now_ms())
             || self
                 .saved
                 .members
@@ -136,10 +145,13 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
             .map(|(_, _, body)| body)
     }
     pub(in crate::coop) fn part_view(&self, grant: Option<&Grant>) -> View {
-        let now = now_ms();
         let actor = grant.map_or_else(|| self.owner_root(), |g| g.invitation.guest.root());
         let permissions = grant.map_or(Permissions::OWNER, |g| g.permissions);
-        let participants = self
+        self.part_view_for(actor, permissions)
+    }
+    pub(in crate::coop) fn part_view_for(&self, actor: Person, permissions: Permissions) -> View {
+        let now = now_ms();
+        let mut participants: Vec<_> = self
             .saved
             .members
             .iter()
@@ -147,7 +159,7 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
             .map(|g| Member {
                 person: g.invitation.guest.root(),
                 editor: g.invitation.write,
-                permissions: if grant.is_none() || actor == g.invitation.guest.root() {
+                permissions: if actor == self.owner_root() || actor == g.invitation.guest.root() {
                     g.permissions
                 } else {
                     Permissions::default()
@@ -160,6 +172,19 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
                     .unwrap_or_default(),
             })
             .collect();
+        participants.extend(
+            self.active
+                .tabs
+                .values()
+                .filter(|(_, m)| m.expires > now)
+                .map(|(_, m)| {
+                    let mut m = m.clone();
+                    if actor != self.owner_root() && actor != m.person {
+                        m.permissions = Permissions::default();
+                    }
+                    m
+                }),
+        );
         let collection = &self.saved.collection;
         let items = collection
             .entries
@@ -268,14 +293,18 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
         self.apply_parts(view, session, command).await
     }
 
-    async fn apply_parts(
+    pub(in crate::coop) async fn apply_parts(
         &mut self,
         view: View,
         session: ProjectionSession,
         command: Command,
     ) -> Result<(), String> {
-        if command.graph != self.graph_id() || command.epoch != self.epoch() {
+        if command.graph != *self.graph_id().as_uuid() || command.epoch != self.epoch() {
             return Err("wrong graph or retired session".into());
+        }
+        if matches!(&command.action, Action::EndSession) {
+            self.active.disconnect(view.actor, Some(&session));
+            return Ok(());
         }
         if !privilege(view.permissions, &command.action) {
             return Err("action is not granted".into());
@@ -284,6 +313,17 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
         let id = command.request;
         let hash = digest(&command)?;
         if let Some(previous) = self.saved.collection.receipts.get(&id) {
+            if matches!(&command.action, Action::Undo(_))
+                && !previous.undo_arrangement.is_some_and(|arrangement| {
+                    if arrangement {
+                        view.permissions.arrange
+                    } else {
+                        view.permissions.annotate
+                    }
+                })
+            {
+                return Err("Undo is no longer granted".into());
+            }
             if previous.actor != actor
                 || previous.digest != hash
                 || previous.keys.iter().any(|key| view.item(*key).is_err())
@@ -351,6 +391,7 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
         let mut attach = None;
         let mut retire = None;
         let mut keys = Vec::new();
+        let mut undo_arrangement = None;
         match command.action {
             Action::Publish(publication) => {
                 let Publication {
@@ -468,6 +509,15 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
                     .associations
                     .get(&previous)
                     .ok_or("association unavailable")?;
+                let arrangement = matches!(&a.kind, Relation::Arrangement(_));
+                if !(if arrangement {
+                    view.permissions.arrange
+                } else {
+                    view.permissions.annotate
+                }) {
+                    return Err("Undo is not granted".into());
+                }
+                undo_arrangement = Some(arrangement);
                 if a.actor != actor || a.anchors.iter().any(|a| view.item(a.key).is_err()) {
                     return Err("cannot undo another person's association".into());
                 }
@@ -482,6 +532,7 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
                 actor,
                 digest: hash,
                 keys,
+                undo_arrangement,
             },
         );
         self.save(saved).await?;

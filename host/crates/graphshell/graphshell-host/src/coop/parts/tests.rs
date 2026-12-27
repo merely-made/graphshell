@@ -377,7 +377,7 @@ fn wire_reassembles_reviewed_fields_and_rejects_modified_inventory() {
         target: Target::part(&approved.reading.edition, "private"),
     };
     assert!(!approved.resolves(&a.target));
-    assert_eq!(super::transfer::PACKET_BYTES, 32 * 1024);
+    assert_eq!(super::wire_parts::PACKET_BYTES, 32 * 1024);
 }
 
 #[path = "carrier_tests.rs"]

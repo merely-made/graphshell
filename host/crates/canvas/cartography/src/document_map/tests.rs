@@ -135,7 +135,12 @@ fn wide_deep_and_repeated_windows_resume_without_building_a_map_per_part() {
                     let id = map.rows[0].place.clone();
                     map.project(b);
                     assert_eq!(map.rows[0].place, id);
+                    // Seek ends at a one-row tail. Measure a full window
+                    // rather than reporting that tail for every window size.
+                    map.offset = 0;
+                    map.project(b);
                 }
+                assert_eq!(map.rows.len(), size);
                 let t = Instant::now();
                 for _ in 0..20 {
                     map.project(b);
