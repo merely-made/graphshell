@@ -291,3 +291,12 @@ transferred FLORA test's actual Distillery imports.
 - Separate merge check: `cargo check --workspace` passed with warnings
   in the existing Graphshell contract root. That excludes `host/` and
   says nothing about whether a proposed move builds.
+
+### 2026-12-28: Accepted choices without the extra comparison moves
+
+Re-ran `-Mode review` and `-Mode omissions` with their defaults. The
+first stretch still gives 180 edges and the same four-repo SCC. In
+`omissions`, **required cuts plus S4b** applies the accepted choices
+without S8b or S10b: 158 edges (133 normal, 20 optional-only, 5 dev-only),
+zero SCCs under all three filters, conditional on S7 and the Q3/Q4
+assumptions. Without S4b: 169 edges, still conditional zero.

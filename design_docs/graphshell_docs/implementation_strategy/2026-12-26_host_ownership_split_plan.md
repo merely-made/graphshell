@@ -1,8 +1,8 @@
 # Host ownership split: Mere presentation, generic Djinn and a slim Graphshell
 
-**Status: plan revised 2026-12-28.** Nothing has moved. The S7 result is
-conditional on the source cuts below. Companion to
-[the stack consolidation plan](2026-12-26_stack_consolidation_plan.md).
+**Status: plan, 2026-12-28.** [Stack consolidation D1](2026-12-26_stack_consolidation_plan.md#decisions)
+settles the application, gateway and reader destinations. Q3 and Q4 remain
+open for this split. Nothing has moved. S7 still depends on the cuts below.
 
 After the [Cambium](../../archive_docs/2026-12-14/2026-12-13_cambium_split_plan.md)
 and Scenograph repository splits, the initial 2026-12-26 snapshot (`98a90886e`)
@@ -39,7 +39,10 @@ and P5 extends [the resident split plan](2026-11-05_resident_split_plan.md) from
 domain helper extraction to a runtime-negotiated Djinn broker. Receipts go to
 `archive_docs/receipts/2026-12-26_host_ownership_split_plan_receipts.md`.
 
-## Working premises (pending formal rulings)
+## Working premises for the simulation
+
+Q2 settles the four reader destinations. The broader workspace boundary
+and the broker design below remain proposals.
 
 - **Premise 1: Generic contract-driven Djinn in Armillary.** Djinn in
   `armillary` supervises services and brokers admitted routes and projection
@@ -81,6 +84,7 @@ mere/
       mere-overmap/
       mere-host/                   # Mere half of graphshell-host
       mere-provider/               # Mere reservoir, routes and personal-sync provider for Djinn
+    # Q2: mere-fetch, mere-ipfs-reader, smolweb-gateway and friend-reads also belong in this workspace
     ports/
       domain-store/
       mere-cli/
@@ -109,13 +113,14 @@ armillary/
 | `mere-resident`, `djinn-testkit` | Split across `armillary`, domain owners and `mere/presentation/` | Generic broker/daemon and `djinn-testkit` to `armillary`; S1 to S5 and `release-gateway` hosting to Distillery, Dramatis, Gemot/Murm and Eidetic; Mere reservoir/sync provider to `mere/presentation/`. |
 | `mere-moot`, `community-list` and guests; `release-gateway` | Turnstone for the applications; Gemot for the gateway (Q1) | Conditional on removing **all** Gemot bindings from the Mere provider, including clip and site types. |
 | `mere-fetch`, `mere-ipfs-reader`, `smolweb-gateway`, `friend-reads` | `mere/presentation/` (Q2) | Retain current hooks. Inker with hooks unchanged fails the all-edge test. |
-| `script/*`, `wasm-tests`, `mod-targets`, `settings-wit`, `graphshell-wasi-pane` | `graphshell/host/` (then `cambium`, Q3) | Keep `mod-targets` (mod-projects MP8) and merge `block-host` + `authority-host` into `app-host` features per engine-split D52 after severing `authority-host`'s `incipit-graph` helper. |
-| `mere-registry`, `ux-events`, `sheet-leaf` | `graphshell/host/` (then `cambium`, Q4) | Keep `ux-events` (engine-split D39) after decoupling its `incipit-graph` import; extract the theme conversions from `sheet-leaf` to Mere presentation. |
+| `script/*`, `wasm-tests`, `mod-targets`, `settings-wit`, `graphshell-wasi-pane` | Modeled in `graphshell/host/` then `cambium` (Q3 open) | Keep `mod-targets` (mod-projects MP8) and merge `block-host` + `authority-host` into `app-host` features per engine-split D52 after severing `authority-host`'s `incipit-graph` helper. |
+| `mere-registry`, `ux-events`, `sheet-leaf` | `graphshell/host/` then `cambium` (modeled for `ux-events`, Q4 open) | Keep `ux-events` (engine-split D39) after decoupling its `incipit-graph` import; extract the theme conversions from `sheet-leaf` to Mere presentation. |
 | `host/testing/guest-runtime-p7/*` | Archive or retire | P0 to P4 and `wasmtime-async-p1` are already retired on `origin/main` (`98a90886e`). |
 
-**Open:** see the [single Q1–Q9 table](2026-12-26_stack_consolidation_plan.md#open-questions-for-mark).
-The modeled placements are reviewer recommendations or explicit assumptions.
-Q3 and Q4 remain open until the split.
+See the [Q1–Q9 table](2026-12-26_stack_consolidation_plan.md#review-choices).
+Q1 and Q2 set the P6 destinations. The simulation keeps the script hosts
+and uses generic addresses for `ux-events`. Those assumptions do not settle
+Q3 or Q4.
 
 ## S7 dependency ledger (2026-12-28)
 
@@ -376,8 +381,9 @@ simulation's three-repository S7 loop is conditional on P1–P6 together.
 
 ### P6. Settle remaining host packages and documentation ownership
 
-1. Move `mere-moot`, `community-list` and `release-gateway` per Q1, and move
-   `mere-fetch`, `mere-ipfs-reader`, `smolweb-gateway` and `friend-reads` per Q2.
+1. Move `mere-moot` and `community-list` with their guests to Turnstone and
+   `release-gateway` to Gemot (Q1). Move `mere-fetch`, `mere-ipfs-reader`,
+   `smolweb-gateway` and `friend-reads` to `mere/presentation` with hooks intact (Q2).
 2. Move Mere-owned design docs from `design_docs/graphshell_docs/` to
    `mere/design_docs/` with updated path citations (`DOC_POLICY.md` §4, §5).
 
@@ -421,3 +427,5 @@ passes in Graphshell and Mere.
 - 2026-12-28: Reconciled the split with resident D1–D7, mapped callers,
   dependencies and source cuts, and ran the intact and split simulations
   recorded in the [stack receipts](../../archive_docs/receipts/2026-12-26_stack_consolidation_plan_receipts.md).
+- 2026-12-28: Applied stack consolidation D1 to P6. The resident plan's
+  outstanding sync choices are unchanged.

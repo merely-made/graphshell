@@ -2738,6 +2738,14 @@ summary = "The MCP server is a shared native library in Graphshell's host worksp
 draws_on = ["distillery:station-agent D16", "mere:capability-door D27"]
 amends = ["mere:engine-split D23", "mere:engine-split D82"]
 
+[decisions."stack-consolidation D1"]
+title = "First stretch and review choices (Mark, 2026-12-28)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-26_stack_consolidation_plan.md"
+area = "The stack"
+summary = "Merge Dramatis into Eidetic after lifting the surface, extract Signalman, put contracts in Cue, proof in Genet and Tinct in Netrender. Adopt Q1, Q2 and Q5–Q9."
+draws_on = ["mere:engine-split D109"]
+plans = ["host-ownership-split"]
+
 [decisions."table-projection D1"]
 title = "Rows are instances, cells are addressed (Mark, 2026-11-14)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-14_table_projection_plan.md"

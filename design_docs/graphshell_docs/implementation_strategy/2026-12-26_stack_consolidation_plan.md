@@ -1,8 +1,22 @@
 # Stack consolidation: eliminating repository dependency loops
 
-**Status: plan revised 2026-12-28.** Manifest simulation and source audit only.
-The [host ownership split](2026-12-26_host_ownership_split_plan.md) is outstanding.
-**The first stretch leaves one four-repository loop. Zero after S10 is conditional.**
+**Status: plan, 2026-12-28.** First-stretch destinations settled. Nothing
+has moved. The five handoffs leave one simulated four-repository loop.
+Zero after S10 depends on the [host ownership split](2026-12-26_host_ownership_split_plan.md).
+
+## Decisions
+
+- **D1. First stretch and review choices (Mark, 2026-12-28).**
+  “I'm alright with the recommendations.” Outcome: new. Adopt the five
+  [first-stretch handoffs](#first-stretch-independent-handoffs): move
+  `dramatis-surface` beside the pane in Graphshell, merge Dramatis into
+  Eidetic, extract Signalman and its station packages into their own repo,
+  move the three contracts to `wgpu-cue` and the execution proof to Genet,
+  and move Tinct to Netrender. Accept the [reviewer recommendations](#review-choices)
+  for Q1, Q2 and Q5–Q9. Q5 applies Mere's D109 unchanged. Decide Q3 and Q4
+  at the host split. Neither blocks the first stretch.
+
+  Links: area The stack · draws on mere:engine-split D109 · plans host-ownership-split P6 · summary Merge Dramatis into Eidetic after lifting the surface, extract Signalman, put contracts in Cue, proof in Genet and Tinct in Netrender. Adopt Q1, Q2 and Q5–Q9.
 
 ## What counts
 
@@ -51,7 +65,8 @@ optional-only, 8 dev-only). The same two SCCs occur under all three filters:
 | --- | --- | --- |
 | First stretch only, S1 through S5a excluding S4b | 1 / 1 / 1 | `cambium, distillery, graphshell, inker`. Manifest moves only. |
 | Required actions only through S10a | 0 / 0 / 0 | Conditional on the cuts below, including the resident split. |
-| All reviewer recommendations together through S10b | 0 / 0 / 0 | Conditional. Cue home, S4b included, D109 retained, Q1/Q2 applied, Q7–Q9 separate. For open Q3/Q4 model scripts staying and generic UX events. Retain the plan's optional S8b and S10b for this comparison. |
+| Accepted choices together through S10a (`-Mode omissions`, required cuts plus S4b) | 0 / 0 / 0 | Conditional. Cue home, Q1/Q2 applied, D109 retained, all four bridges merged, Q7–Q9 separate. For open Q3/Q4 assume scripts stay and UX events use generic addresses. |
+| Review comparison through S10b (`-Mode review`) | 0 / 0 / 0 | Same assumptions plus S8b and S10b. These two optional changes are not part of D1. |
 | Same, whole resident in Mere | 1 / 1 / 1 | `gemot, mere`. |
 | Same, extract only site bindings from the resident in Mere | 0 / 0 / 0 | Conditional diagnostic, not an alternative ruling. All non-site resident edges remain. |
 | Same, whole resident in Armillary | 1 / 1 / 1 | `armillary, cambium, distillery, eidetic, gemot, inker, mere, murm, seiche`. Normal-only drops Inker (8). |
@@ -68,16 +83,16 @@ a count of loops immediately after each step.
 | In dependency order | Required action | SCC if omitted (all) |
 | --- | --- | --- |
 | S1 | Lift `dramatis-surface` to Graphshell | Cambium, Eidetic, Inker, Murm, Scenograph, Seiche |
-| S2 | Break Dramatis ↔ Eidetic (merge modeled) | Dramatis, Eidetic |
+| S2 | Break Dramatis ↔ Eidetic by merging into Eidetic | Dramatis, Eidetic |
 | S3 | Extract Signalman and station packages | Cambium, Distillery, Inker, Mere, Murm, Retinue |
-| S4a | Move the three contracts **and** put the execution proof in Genet | Genet, wgpu-cue if either move is omitted |
+| S4a | Move the three contracts to Cue **and** the execution proof to Genet | Genet, wgpu-cue if either move is omitted |
 | S5a | Move `tinct` to Netrender | Cambium, Inker |
 | S6 | Remove both Athanor and FLORA reverse dependencies | Distillery, Mere without S6a; Distillery, Gemot, Mere without S6f (dev) |
 | S7 | Separate the owners and remove the host back-edges | Cambium, Distillery, Gemot |
 | S8a | Move `script-didge` out of Inker | Cambium, Inker |
 | S10a | Unite generic Graphshell and Cambium | Cambium, Graphshell |
 
-S1 precedes the modeled S2 merge. S3, S4a and S5a do not depend on host
+S1 precedes the S2 merge. S3, S4a and S5a do not depend on host
 decisions. S6 protects S7; S5a and S8a remove the two Inker return paths before
 S10a. The labels below retain the original step numbers for handoffs.
 
@@ -136,14 +151,13 @@ in Graphshell and `cargo check -p turnstone` in Turnstone pass.
 
 ### S2. Break the identity and storage loop
 
-**Open choice.** The merge modeled here moves Dramatis into Eidetic, including
-`identity/` and the custody fixtures, keeping their tests. It internalizes 14
-crate pairs. A one-way cut also works if actually implemented: `cut-e2d`
+**D1: merge Dramatis into Eidetic** after S1. Include `identity/` and
+the custody fixtures with their tests. The merge internalizes 14 crate
+pairs. One-way cuts remain comparisons only: `cut-e2d`
 abstracts `insigne/personae` in `servitor`, `stickleback` and `eidetic`;
 `cut-d2e` abstracts journals/digests in `castellan*`, `djinn-custodian`,
 `dramatis-resident`, `sporran` and `gaz`. The switches simulate removing
-those dependencies, not the verifier or journal APIs. This handoff and
-its gate are for the **merge** after S1.
+those dependencies, not the verifier or journal APIs.
 
 **Change.** Convert both directions to paths within Eidetic. Migrate every
 Dramatis Git declaration, including renamed `identity`, patch keys and
@@ -219,10 +233,10 @@ nothing from Netrender or Cue. Unlike Netrender's renderer packages,
 contracts. Other direct consumer repos are Genet, Cambium, Graphshell,
 Inker and Turnstone. A patch alone is not a consumer.
 
-| Home (open) | What a contract-only Git consumer fetches | What it builds |
+| Home | What a contract-only Git consumer fetches | What it builds |
 | --- | --- | --- |
-| `wgpu-cue` (reviewer preference) | Cue source, including adjacent adapters. Webcue can use local paths. Genet already takes Cue; Graphshell gains a Cue source edge. Under optional S4b the URL moves again and fetches the combined bridges tree. | Only the requested contract's dependency closure above. Cue, Graft, Weld, Servo, CEF and wgpu do not become compile dependencies just by sharing a repository. |
-| `netrender` | Netrender source, including device and paint crates. Webcue needs an external Git reference. Both Genet and Cue already have repo edges there; Graphshell has optional/dev uses. | Same closure. Neither Vello nor the renderer is built just to use the contracts. |
+| `wgpu-cue` (selected, D1) | Cue source, including adjacent adapters. Webcue can use local paths. Genet already takes Cue; Graphshell gains a Cue source edge. Under optional S4b the URL moves again and fetches the combined bridges tree. | Only the requested contract's dependency closure above. Cue, Graft, Weld, Servo, CEF and wgpu do not become compile dependencies just by sharing a repository. |
+| `netrender` (comparison) | Netrender source, including device and paint crates. Webcue needs an external Git reference. Both Genet and Cue already have repo edges there; Graphshell has optional/dev uses. | Same closure. Neither Vello nor the renderer is built just to use the contracts. |
 
 **Conditional:** both homes give zero SCCs through S10. Netrender saves
 one repository edge, but gives the group no local consumer. Cue puts it
@@ -241,7 +255,6 @@ public crate names; give the receiver workspace the inherited fields.
 | --- | --- |
 | genet | `.` (members, workspace dependencies, both Git and registry patches), `components/{genet-livery,genet-scripted-dom,genet-worker-process,netfetcher,taproot,shared/document-session-api}`, `ports/ortet`; move `components/{genet-host-api,shared/source-splice}` with the API |
 | wgpu-cue | `.` (Webcue inherits), `support/execution-proof` (independent workspace; rebind Webcue, Cue and `cue-netrender` paths and patches to Git, Genet packages to local paths) |
-| netrender | `.` only if selected as receiver |
 | cambium, cleromancy, inker | `.` in each |
 | distillery, graphshell | `distillery/crates/athanor`, `graphshell/host` |
 | isocosm | `.`, `cosmograph-host`, `eponym`, `mesocosm`, `shared/{isomere,isometer,wing-integration}` |
@@ -251,17 +264,17 @@ public crate names; give the receiver workspace the inherited fields.
 | turnstone | `.` (including target tables), `ports/graphshell/web` |
 | woodshed | `.`, `ports/{hocket,redshank,ringdown}`, `validation/relationship-recipe` |
 
-**Push.** Add the three packages in Cue (or Netrender) with old Webcue
+**Push.** Add the three packages in Cue with old Webcue
 bindings still usable. Add the proof in Genet against published Cue.
 Protect consumer roots → switch Turnstone, Woodshed, Isocosm, Cleromancy,
 Knot Editor, Signalman and merelyllc.com → Graphshell, Distillery, Cambium
 and Inker → switch Genet and Webcue under overlap → remove old proof from
-Cue and old contracts from Genet → clean redirects. If Cue is the receiver,
-its root must unify incoming Genet copies with its new local contracts
+Cue and old contracts from Genet → clean redirects. Cue's root must unify
+incoming Genet copies with its new local contracts
 before switching Webcue. Never make proof support a dependency of Webcue.
 
-**Done:** `& $scan -Mode gate -Gate S4a -ContractHome wgpu-cue` (substitute
-`netrender` if ruled) finds one home per package and zero Cue/Netrender
+**Done:** `& $scan -Mode gate -Gate S4a -ContractHome wgpu-cue`
+finds one home per package and zero Cue/Netrender
 edges to Genet. Run `cargo test -p document-session-api -p genet-host-api
 -p source-splice` at the receiver, `cargo check -p webcue` in Cue,
 `cargo check -p genet-cue` in Genet and `cargo check --all-targets` in the
@@ -358,15 +371,15 @@ in all three filters. Run the headless tree checks above and `cargo check
 `graphshell-endpoint`, `sceno` and `scenotime` in their owning workspaces,
 plus host and product checks. A simulated zero cannot close this gate.
 
-## Optional changes
+## Off the critical path
 
-- **S4b, four wgpu repositories.** Q6 would unite `wgpu-{cue,graft,scry,weld}`
+- **S4b, four wgpu repositories (optional, Q6).** Unite `wgpu-{cue,graft,scry,weld}`
   in `wgpu-bridges`, with separate roots for independent releases, Graft
   patches and Weld's C++/CMake/CEF build. Repoint Cambium, Genet, Graphshell
-  host, Inker, Knot Editor and Turnstone plus S4a consumers if Cue owns the
-  group. Check each workspace separately; contract-only builds must not
+  host, Inker, Knot Editor and Turnstone plus the S4a consumers.
+  Check each workspace separately; contract-only builds must not
   invoke Weld. S4a works without this migration.
-- **S5b, Emblem/Pictograph.** Leave both in Emblem under the recommendation.
+- **S5b, Emblem/Pictograph (declined, Q5).** Leave both in Emblem.
   The comparison switch assumes moving `SymbolImage` to Turnstone and
   removing `pictograph/livery` from Cartography before a Netrender fold.
   That would contradict D109. Keeping the Livery edge in Netrender would
@@ -376,42 +389,36 @@ plus host and product checks. A simulated zero cannot close this gate.
   traits in Cambium; put the adapter in a downstream consumer such as Pelt,
   **not** an Inker crate that would import Cambium. Require `cargo tree -p
   uxtree` to exclude Inker and Nematic if selected.
-- **S9, Errand.** Keeping the protocol repo avoids pushing Murm and Gemot
+- **S9, Errand (keep separate, Q8).** Keeping the protocol repo avoids pushing Murm and Gemot
   toward Inker. The Inker variant requires S8a and dropping `mere-gather`'s
   transport dev edge; the Murm variant makes Inker and Woodshed fetch
-  Murm. Check the protocol trees and rerun the graph if either is chosen.
+  Murm. Both are comparisons only.
 - **S10b, Scenograph.** One-way use from Cambium suffices after curation
   inversion. If folded, migrate `sceno*` declarations and patches with
   S10a and repeat the scene contract checks.
-- **S11, Seiche.** A whole move into Cambium without S10b creates
+- **S11, Seiche (keep separate, Q9).** A whole move into Cambium without S10b creates
   Cambium ↔ Scenograph (`sceneshifter -> seiche`); after S10b it is
   loop-neutral. Keeping it separate isolates Burn, CubeCL and Rapier.
   Both `seiche/src/gpu.rs` and Isocosm's Isometer lens use
   `conatus::resident`; splitting 2D from 3D does not remove that shared
-  need. If folded, test `conatus`, `seiche` and `numen` and their consumers.
+  need.
 
-## Open questions for Mark
+## Review choices
 
-**Reviewer recommendations, not rulings.** The joint run is a comparison,
-not authority to implement these choices.
+[Decision D1](#decisions) accepts the reviewer's recommendations except
+where the reviewer deferred the choice to the host split (Q3 and Q4).
 
-| Key | Decision | Reviewer recommendation and consequence |
+| Key | Decision | Accepted recommendation or open question |
 | --- | --- | --- |
 | Q1 | Community ports and release service | `mere-moot` and `community-list` with their guests → Turnstone; `release-gateway` → Gemot. Isocosm's `crates/isocosm-genet` then fetches Turnstone for `community-list`. |
 | Q2 | Fetch and reading hooks | `mere-fetch`, `mere-ipfs-reader`, `smolweb-gateway` and `friend-reads` → `mere/presentation`. Inker with unchanged hooks restores the four-repo loop above. |
 | Q3 | Script hosts, settings WIT and WASI pane | **Open until host split.** Keep through S10a or extract separately. |
 | Q4 | `ux-events` | **Open until host split.** Generalize its addresses or move it to Mere presentation. Keeping its current graph import in generic hosting fails. |
 | Q5 | D109 and `SymbolImage` | Keep D109. Emblem and Pictograph stay put. |
-| Q6 | Bridge repositories | Merge all four, optional and outside the critical path. |
+| Q6 | Bridge repositories | Merge Cue, Graft, Scry and Weld into `wgpu-bridges`. S4b stays optional and off the critical path. |
 | Q7 | Murm and Gemot | Keep separate. Gemot consumes Murm. |
 | Q8 | Errand | Keep separate as a wire-protocol library. |
 | Q9 | Seiche | Keep separate as the shared spatial runtime. |
-
-**Before authorizing the first stretch:** confirm the S1 host destination,
-the S2 merge into Eidetic versus a one-way cut, the S3 standalone Signalman
-boundary, the S4a contract home plus proof move, and the S5a Tinct destination.
-These are proposed handoffs, not additional rulings. Q1–Q9 need not block
-them; D109 remains in force.
 
 ## Earlier claim audit (2026-12-26 snapshot)
 
@@ -474,8 +481,8 @@ quoted Retinue entry in Gemot's site-host and checks both S4a homes.
   `pictograph/livery` in its `canvas` feature, and
   `mere/design_docs/mere_docs/implementation_strategy/2026-11-07_engine_split_plan.md:2206`
   records ruling `mere:engine-split D109` (*"SymbolImage stays in pictograph
-  behind a livery feature"*). Moving `SymbolImage` contradicts D109 and requires
-  Mark's call (`Q5`).
+  behind a livery feature"*). Moving `SymbolImage` would contradict D109.
+  Q5 retains it.
 - **Claim g (`seiche`'s `gpu.rs` uses `conatus::resident`, which `isocosm` also
   uses):** **Confirmed `[Measured]`.** `seiche/crates/conatus/seiche/src/gpu.rs:5-6`
   imports `conatus::resident::{DEFAULT_CELL_THRESHOLD, ResidentClient,
@@ -517,7 +524,7 @@ quoted Retinue entry in Gemot's site-host and checks both S4a homes.
 | --- | --- | --- |
 | `bole`, `vano`, `didgeridoo`, `p2mere` | Upstream Git history | Pass `[Measured]`. |
 | `retinue` (transport only) | Reticulum license quarantine | Pass `[Measured]`. |
-| `wgpu-bridges` (`graft`, `scry`, `weld`, `cue`) | Toolchain isolation (`weld` C++/CMake/CEF; `graft` Servo patch set) + standalone crate publishing for external wgpu toolkits (`demo-servo-egui/iced/gpui/xilem`) | Pass for `weld` and `graft` `[Inferred]`. Including `scry` and `cue` is justified by their direct `grafting` dependency (`scrying -> grafting`, `wgpu-cue -> grafting`); question `Q6` notes the pure-Rust vs C++ split option. |
+| `wgpu-bridges` (`graft`, `scry`, `weld`, `cue`) | Toolchain isolation (`weld` C++/CMake/CEF; `graft` Servo patch set) + standalone crate publishing for external wgpu toolkits (`demo-servo-egui/iced/gpui/xilem`) | Pass for `weld` and `graft` `[Inferred]`. Including `scry` and `cue` is justified by their direct `grafting` dependency (`scrying -> grafting`, `wgpu-cue -> grafting`); Q6 keeps the four together with separate build roots. |
 | `armillary`, `netrender`, `genet` | Standalone external audience and engine compile weight (`genet` 80 pkgs) | Pass `[Inferred]`. |
 | `eidetic` (merged with `dramatis`) | Shared trust/identity/storage foundation below all domains | Pass; separate `dramatis` had zero license or toolchain boundary `[Measured]`. |
 | `murm`, `gemot`, `errand` | Peer transport vs governance vs pure wire protocols | `errand` has standalone zero-family-dep protocol audience; `gemot -> murm` has no direct reverse edge (`Q7`, `Q8`). |
@@ -576,10 +583,10 @@ Excluding upstream forks, binaries, demos, probes and Wasm test fixtures, every
   four Gemot-facing dependencies from the Mere provider closes a loop;
   cutting the gateway alone is insufficient. The FLORA test adds a real
   reverse test dependency in the proposed move.
-- 2026-12-28: [Conditional] The first stretch leaves one SCC. Required
-  changes alone and the combined recommendations both reach zero only
-  with the specified host back-edges removed. S4b, S5b, S8b and S10b are independently
-  dispensable. S11 is unsafe by itself.
+- 2026-12-28: [Simulated] The first stretch leaves one SCC. [Conditional]
+  Required changes alone and the accepted choices with S4b both reach zero
+  with the specified host back-edges removed. S4b, S5b, S8b and S10b are
+  independently dispensable. S11 is unsafe by itself.
 
 ## Progress
 
@@ -588,3 +595,5 @@ Excluding upstream forks, binaries, demos, probes and Wasm test fixtures, every
 - 2026-12-28: Rechecked fetched manifests and source sites, modeled separate
   resident pieces, tested intact alternatives and omissions, and prepared
   five handoffs. Implementation and build verification remain open.
+- 2026-12-28: Recorded D1 and checked the accepted choices together
+  without S8b or S10b. Q3 and Q4 remain open.
