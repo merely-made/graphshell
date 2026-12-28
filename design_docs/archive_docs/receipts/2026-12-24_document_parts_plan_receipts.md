@@ -447,3 +447,129 @@ even at rest. Neither Map budget can be inferred from projection speed.
 | 10,000 | GPU | 1.82 | 1.79 | 1.89 | 8.48 | 17.84 / 20.07 / 25.97 | 2.62 | 13.84 |
 | 100,000 | Paint | 273.63 | 230.43 | 232.59 | 236.58 | 39.86 / 46.21 / 54.39 | 39.35 | 122.09 |
 | 100,000 | GPU | 21.07 | 24.86 | 22.19 | 37.77 | 34.02 / 36.48 / 42.44 | 32.53 | 152.53 |
+
+## Read and adaptive detail, 2026-12-27
+
+Files in `continuation/` on O-PC unless noted.
+
+- Genet `6fb784264f6`: `genet-marks.log`, four passed. The new test
+  paints a document range, a textarea caret and a textarea selection
+  in a real Livery session and validates the actual marks for WebGL 2.
+  This replaces the failing primitive reported in `read-visible.log`.
+- Mere `9f85453f8`: Y-PC ran 11 Pandect settings tests with the same
+  source and resolution (`pd-settings-y.log`). An absent preference
+  leaves full detail on. The adaptive choice survives reopening and
+  does not change GPU Map. The temporary checkout and target were removed.
+- Graphshell `49c11e54e`: on the isolated checkout, unchanged host
+  resolution, `graph-adaptive-suite.log` passed 830 tests, 20 ignored.
+  The dedicated controls compare direct and conventional link paint,
+  occlusion, placement, hit testing, selection and focus. Both
+  modes at 10,000 and 100,000 pages finished in `graph-adaptive-tables.log`.
+  The tested files matched the published change before removing the
+  temporary checkout and target. A concurrent mounted-scene migration
+  merged this change later; measurements here precede that merge.
+
+  Paired release control (`graph-adaptive-pair.log`), 10,000 pages:
+
+  | Busy zoom | Original | Full detail, optimized | Adaptive |
+  | --- | ---: | ---: | ---: |
+  | Paint | 43.37 ms | 15.83 ms | 7.21 ms |
+  | GPU | 63.96 ms | 15.77 ms | 2.35 ms |
+
+  The machine was saturated throughout. Even adaptive paint pan took
+  15.99 ms in this comparison. In the longer run, new page plus frame
+  took 27.83 ms on adaptive paint and 32.92 ms on adaptive GPU.
+  **Whole Map acceptance remains open.** These numbers are not an
+  argument for changing the gates or reducing detail by default.
+- Turnstone at `969d910c` plus the Read and preference changes.
+  The family resolution on that commit included Inker `0cc25e6ca`
+  and Genet `af46f155d`. Resolving the two new shared features required
+  reconciling the split Cambium and Genet revisions. Both application
+  builds now use Graphshell `49c11e54e`, Mere `9f85453f8`, Genet
+  `6fb784264f6`, Cambium `ce7d53af4` and Scenograph `3d74c3292`.
+  `d31-native1.log` caught an incorrect test module path.
+  `d31-native2.log` passed 169 tests, including exact cell selections,
+  paging, removal, crops and intervals, settings persistence, stale menu
+  rejection and camera or facet changes after a save. These filters do
+  not exercise the unrelated Gemini identity changes in this checkout.
+- Browser `d29-web1.log`, headless Chrome WebGL 2. The visible color
+  checks passed for both paragraphs (`d29-visible/{to-read,read-selection}.png`).
+  From Read returned the second node `dom:14`, UTF-8 0..26, with no
+  document request (`exact-range.png`). `d31-detail/local-override.png`
+  shows full detail on this Map with adaptive as the stored default.
+  After reload the override was gone and the saved default remained.
+  The drive also chose Adaptive and returned to Default.
+- `d28-cell` found the right isolated CSV value in the accessibility
+  tree. Clicking the offscreen Inspector action did not navigate.
+  `d28-cell2` used the visible Back to Map button and passed. A floating
+  layout label was still over the selection. Suppressing that field
+  during the selection view and rebuilding (`d29-web2.log`) gave
+  `d28-cell3/read-cell.png`: only “dragonflies” from `csv/0/1`, without
+  the other cells or the field. `read-cell-return.png` shows the original
+  target. The drive checked zero unintended document requests.
+- Native, latest application resolution: `d31-app1.log` built Turnstone
+  with `endpoint-process`. The offline `scenarios/document_parts.scn`
+  drive finished with `RESULT ok` at `../native-d31/captures/scenario.done`.
+  `06b_read_selection.png` shows “Part” alone, its table-cell address
+  and Back to Map. The drive inspected the returned cell, tagged it,
+  closed and reopened the expansion, visited the reference, checked
+  the selection and undid the association. Nine nonblank captures.
+- Same host, rebuilt Chrome package with the existing native Co-op
+  peer fixture: `d31-room.log` passed the temporary identity, offline
+  draft, explicit resubmission and duplicate checks. `d31-source.log`
+  repeated the full HTML text and pixels trip with separate resident
+  and temporary identities. This included zero items before approval,
+  a later guest, Point and Follow, guest annotation, the contributor's
+  private return, disconnect, offline reading, review and rejoin.
+  These runs are separate from the earlier two-machine checks.
+
+## Turnstone release comparison after D30–D31, 2026-12-27
+
+O-PC, `continuation/`. Turnstone changes published in `9a6dcec7`.
+The release build started before the application dependency refresh.
+It used Graphshell `49c11e54e`, Mere `9f85453f8` and Genet `bbdd78d1f`.
+Use the debug and Chrome results above for the actual D29 fix.
+`roster-control.log` passed 18 tests, including scene save and
+restoration, per-view detail, Read selection and scale controls.
+The scale tests record timings and assert identity and bounds. Their
+exit status does not enforce the frame budget.
+
+The same executable ran the whole table and the separate settled
+document test. Both used three links per page, 1280 by 800. Only the
+document test selected the parent before fitting the grid. It showed
+18 rows in each case. Cold starts at installing the generated table,
+not at parsing the original bytes. Close times the collapse action,
+then the test draws a separate collapsed frame. All values in ms.
+
+| Log | Pages | Available parts | Closed | Cold + frame | Open median | Parts draw alone | Close | Collapsed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| d31-frames | 10,000 | 10,000 | 15.30 | 40.73 | 18.33 | 6.27 | 4.87 | 14.51 |
+| d31-frames | 10,000 | 100,000 | 15.30 | 262.77 | 20.17 | 6.68 | 79.48 | 19.07 |
+| d31-repeat | 10,000 | 10,000 | 15.06 | 39.78 | 18.53 | 5.54 | 6.77 | 16.45 |
+| d31-repeat | 10,000 | 100,000 | 15.06 | 249.54 | 19.69 | 5.98 | 70.04 | 14.64 |
+| d31-100k-repeat | 100,000 | 10,000 | 128.34 | 166.71 | 127.91 | 5.87 | 4.49 | 117.01 |
+| d31-100k-repeat | 100,000 | 100,000 | 128.34 | 347.03 | 130.83 | 6.33 | 71.43 | 125.05 |
+
+Load samples before and after those runs: 86/96% with five compilers,
+45/77% with three, 82/58% with three then two. The first 100,000-page
+run (`d31-100k.log`, 93/99%) completed but the selected grid took
+1,285 ms even closed and 2,280 ms with 100,000 parts. Preserve that
+outlier separately. None of these is an idle machine measurement.
+
+On `d31-repeat`, the ordinary unselected grid took 10.94 ms at rest
+and 10.84 panning. Open address and following frame took 13.85 and
+26.43. Preparing a repeated save took 4.13, distinct from a first
+preparation of 440.09 and the separate file write. Chrome sync took
+17.33. The test-only comparison against a fresh Roster layout adds
+substantial work: 52.84 ms for the checked scroll, 17.29 for a replay
+with verification timed separately. The latter still misses 16 ms.
+The 100,000-page repeat ran to completion at 109.37 rest / 104.92 pan.
+
+The ordinary table also ran with rasterization. `d31-paint.log` and
+`d31-gpu.log` gave rest / pan / draw of 12.77 / 12.84 / 59.68 and
+2.03 / 2.89 / 3.67 respectively. Opening plus frame on GPU took
+15.99 + 80.34 under load. The device switch applies only to that
+table, not to the independent document test. The adaptive comparison
+above is a Graphshell test. **P6 remains open:** expanded frames,
+installation and teardown of large readings, other recurring work and
+some edits still miss budgets. A bounded row count alone is insufficient.

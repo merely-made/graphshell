@@ -682,7 +682,7 @@ and physical-peer evidence separately.
 
 ## Implementation handoff
 
-**Assignment.** Implement [D1–D27](#decisions) across P1–P6. “i want the
+**Assignment.** Implement [D1–D31](#decisions) across P1–P6. “i want the
 capability to be general to documents, not just web pages.” Carry a selection
 from a real reader through both Map presentations, clipping, contribution
 and a guest's annotation back to the exact source. The [findings](#findings)
@@ -723,39 +723,15 @@ Distinguish unverified paths. Check current work and resolved dependencies
 before editing. Preserve concurrent changes. Each lane has the same
 three-task cap including background jobs.
 
-**Continuation (2026-12-27).** Keep the assignment and all six
-done-conditions. “P on both and F4 as a native alias” (D22). “Keep
-exact citations in either case” (D23). D24 requires per-file video
-availability and refusal of unsafe cuts. D25 authorizes a one-use local
-proposal, never direct editing by the tab. D17–D21 still apply: existing
-guests gain nothing automatically and losing a temporary guest freezes
-the audience of earlier deposits. Separate the [verification notes](../../archive_docs/receipts/2026-12-24_document_parts_plan_receipts.md)
-from the open checks below.
+### Handoff after the native and browser Read checks
 
-- **P1–P2.** Keep the reader catalogue and scoped native selectors. Exercise
-  both directions of Read reveal, repeated uses, crossing links and changes
-  of edition in the native and browser UIs, including non-text readers.
-  The real-reader graph tests are not end-to-end checks of every host
-  action. Keep the adjacent-panel and retained-first regression checks.
-- **P3.** The browser private-note write, native reviewed insertion, and
-  exact source return are separate checks. V2's position selectors name
-  the selected artifact, not the original inclusion. Check the original
-  target through the V2 evidence URI (D26) before claiming D23. Verify the
-  two interfaces together, including decline, expiry and changed note.
-  Keep original-pixel, regroup, retry and offline controls.
-- **P4–P5.** Check persistence of the browser's private reference ledger
-  and retained guest origins. A write that bypasses the Mere journal is
-  refused. Verify journal replay after source removal (D27).
-  Re-exercise offline annotation, individual
-  follow, revision and audience changes in both real interfaces. Preserve
-  the metadata disclosure controls, including the broken examples.
-- **P6.** Whole Map frames exceeded budget even with parts closed.
-  Compare the same grid and resolutions with Parts closed and open.
-  Exercise both drawing paths, both detail modes and changing focus.
-  Keep the two-host browser test separate from the physical CLI checks.
-  The complete mixed HTML selection passed with the original reader
-  stopped, including an explicit post after rejoining. The separate
-  Live CSV revision test does not make this a multi-source deposit.
+Carry out D1–D31 against the P1–P6 done-conditions above. See the
+[host checks](../../archive_docs/receipts/2026-12-24_document_parts_plan_receipts.md)
+for what ran, including failed controls. Preserve “P on both and F4 as
+a native alias” (D22), per-file video checks and refusal of unsafe cuts
+(D24), and one-use local review rather than direct editor access (D25).
+Existing guests gain nothing automatically. Losing a temporary identity
+freezes its earlier deposits' audiences (D17–D21).
 
 **Checks on D26–D27.** Do not infer success from matching text or from
 an in-memory graph. Check the reopened evidence and the replayed graph.
@@ -766,14 +742,37 @@ can name different inclusions. A return action never authorizes the
 recipient to open the contributor's original. Verify the source entry
 and the reviewed item separately.
 
-**Read checks (2026-12-27, D28–D29).** The shared reader API cannot
-universally focus a spreadsheet cell, a pixel rectangle or a time
-interval. Verify a labeled, separate selection view when native reveal
-is unavailable. Check the shared renderer after refreshing both host
-resolutions. A status
-line, correct accessibility tree or valid reverse mapping cannot stand
-in for a visible highlight. See the negative Chrome check in the
-[verification notes](../../archive_docs/receipts/2026-12-24_document_parts_plan_receipts.md).
+Keep the adjacent-panel, retained-first, original-pixel, regroup, retry
+and offline controls. Recheck the following in the actual interfaces:
+
+- **Readers and Map.** “Reveal natively where possible, otherwise show
+  the exact selection in a labeled Read view with a return to Map.
+  Don’t start playback or fetch missing bytes.” Keep D29's visible
+  paint check. The CSV drives on both hosts and the browser text drive
+  do not verify all native selectors. Check changes of edition, repeated
+  uses and crossings in both presentations. Check region and interval
+  returns in the actual hosts, including the missing-bytes path.
+- **Clipping and Co-op.** “Keep exact citations in either case.”
+  “Ordinary selections stay private.” Keep the D26 original address and
+  D27 offline origin separate from the approved guest address. Verify
+  one set from different formats all the way through contribution,
+  an annotation and return to each original, including with a producer
+  down. Check native and browser hosts, then distinct machines. The
+  two-machine HTML text plus pixels deposit and separate CSV Live update
+  are different tests. Preserve the metadata test and its broken controls.
+- **Scale.** “Let users trade distant icons for simpler marks on crowded
+  Maps, while keeping each target selectable and preserving full detail
+  for focus.” “Per Map, with a saved default.” Keep the local preference
+  separate from a shared arrangement. Compare the same 10,000-page grid
+  closed and expanded with 10,000 and 100,000 parts. Recheck both drawing
+  paths, detail levels, pan and incremental edits against the unchanged
+  budgets above. Include the full P6 workload and memory checks. Verify
+  the actual resolved renderer before comparing results: Graphshell's
+  mounted-scene changes landed after the adaptive measurements.
+
+**Open decisions:** none outstanding. Return new design alternatives
+to Mark with evidence. Keep performance failures distinct from passes
+of the tests that collect the timings.
 
 ## Findings
 
@@ -899,3 +898,14 @@ read the ledger without a held document.
   exercised Point independently. The release run isolated parts paint,
   cold expansion and teardown. D30 records the choice to offer adaptive
   detail after measuring slow frames even without parts.
+- 2026-12-27: D28–D31. Turnstone `9a6dcec7` uses Genet `6fb784264f6`,
+  Mere `9f85453f8` and Graphshell `49c11e54e` in both builds. Native and
+  Chrome showed the selected cell and returned to its Map address.
+  Chrome also painted text selections and repeated the HTML deposit
+  through guest annotation, private return and offline review. Per-Map
+  detail can override and return to the saved default. The 10,000-page
+  release repeat took 15.06 ms closed and 18.53 / 19.69 ms with 18
+  visible parts from 10,000 / 100,000. The release tests used the Genet
+  revision just before the paint fix. **P6 remains open.**
+  See the [current handoff](#handoff-after-the-native-and-browser-read-checks)
+  for remaining host coverage and scale checks.
