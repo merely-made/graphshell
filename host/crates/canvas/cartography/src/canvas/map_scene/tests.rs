@@ -140,6 +140,76 @@ fn hidden_pages_ride_one_summary_then_rejoin_on_explicit_expansion() {
 }
 
 #[test]
+fn unrelated_arrivals_freeze_the_prior_layout_only_for_placement() {
+    for paused in [false, true] {
+        for selected in [false, true] {
+            let (mut c, k) = grid(4);
+            c.set_physics_paused(paused);
+            let first = c.member_of(k[0]).unwrap();
+            let second = c.member_of(k[1]).unwrap();
+            c.seed_cartography([(first, (0., 0.)), (second, (23., 11.))]);
+            c.set_member_role(first, Some(seiche::Role::Pinned));
+            if selected {
+                c.select_only(k[0]);
+            } else {
+                c.clear_selection();
+            }
+            let before = locations(&c, &k);
+            let roles = c.arrangement_roles().clone();
+            let mut added = vec![];
+            assert!(c.ingest_graph(|graph| {
+                for _ in 0..2 {
+                    added.push(
+                        graph.add_node("https://repeat.example".into(), PortablePoint::zero()),
+                    );
+                }
+                true
+            }));
+            assert_ne!(added[0], added[1]);
+            assert_eq!(locations(&c, &k), before);
+            assert_eq!(*c.arrangement_roles(), roles);
+            for &a in &added {
+                for &b in k.iter().chain(&added).filter(|&&b| a != b) {
+                    let d = c.view.position_of(a).unwrap() - c.view.position_of(b).unwrap();
+                    assert!(d.x.abs().max(d.y.abs()) >= 36. - 0.01, "{a:?} {b:?} {d:?}");
+                }
+            }
+            let placed = locations(&c, &added);
+            c.place_arrivals(None, &[added[1], added[0], added[1]]);
+            assert_eq!(locations(&c, &added), placed);
+            assert_eq!(locations(&c, &k), before);
+        }
+    }
+}
+
+#[test]
+fn a_mixed_batch_moves_existing_bodies_exactly_as_the_linked_edit_alone() {
+    let run = |mixed| {
+        let (mut c, mut k) = grid(4);
+        let first = c.member_of(k[0]).unwrap();
+        let second = c.member_of(k[1]).unwrap();
+        c.seed_cartography([(first, (0., 0.)), (second, (23., 11.))]);
+        c.set_member_role(first, Some(seiche::Role::Pinned));
+        c.select_only(k[0]);
+        let before = locations(&c, &k);
+        assert!(c.ingest_graph(|graph| {
+            if mixed {
+                graph.add_node("https://separate.example".into(), PortablePoint::zero());
+            }
+            let linked = graph.add_node("https://linked.example".into(), PortablePoint::zero());
+            graph.assert_relation(linked, k[0], hyperlink());
+            k.push(linked);
+            true
+        }));
+        let after = locations(&c, &k);
+        assert_eq!(after[0], before[0]);
+        assert_ne!(after[1], before[1], "a real edge still relaxes the overlap");
+        after
+    };
+    assert_eq!(run(true), run(false));
+}
+
+#[test]
 fn graph_arrivals_and_expansion_stay_local_on_both_map_sizes() {
     for n in [100, 1000] {
         for count in 1..=8 {

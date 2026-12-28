@@ -124,6 +124,7 @@ pub mod saved_scene;
 pub mod scene_host;
 pub use folds::FoldBadge;
 mod face_icon;
+pub mod saved_faces;
 mod frame;
 pub use frame::RouteEmphasis;
 mod frame_profile;

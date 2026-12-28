@@ -18,9 +18,9 @@ use super::build::{
     background_cmds, bridge_ring_overlay, community_ring_overlay, field_overlay, hide_box,
     marquee_rect_cmds, qual, set_class, set_style,
 };
-use super::face_icon::DecodedIcon;
+use super::face_icon;
 use super::fold_projection::FoldProjection;
-use super::{Canvas, FACE_INSET, Face, NodeShape, NodeState};
+use super::{Canvas, Face, NodeShape, NodeState};
 use bodies::ScreenBody;
 
 fn place_fold_badges(
@@ -98,10 +98,8 @@ impl Canvas {
         if item.side_px() < minimum {
             return;
         }
-;
         let Some(face) = self.map_face(item.instance) else {return};
-        let inset = (1.0 - FACE_INSET) * 0.5;
-        let bounds = item.bounds.inflate(-item.bounds.width()*inset, -item.bounds.height()*inset);
+        let bounds = face_icon::inset(item.bounds);
         if face == Face::Derived {
             let Some(node) = self.map_scene.page(item.instance).and_then(|row| self.graph.get_node(row)) else {
                 return;
@@ -109,14 +107,8 @@ impl Canvas {
             let address = node.url();
             let file = match self.derived_face_cache.get_mut(address) {
                 Some(file) => file,
-                None => {
-                    let bytes = pictograph::FaceKey::address(address)
-                        .derive()
-                        .expect("pictograph must encode every canonical node address");
-                    self.derived_face_cache
-                        .entry(address.to_owned())
-                        .or_insert((bytes, DecodedIcon::default()))
-                }
+                None => self.derived_face_cache.entry(address.to_owned())
+                    .or_insert_with(|| face_icon::derive(address)),
             };
             file.1
                 .draw(&file.0, self.derived_face_palette, bounds, face_cmds);

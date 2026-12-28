@@ -36,7 +36,7 @@ impl Canvas {
 
     pub(super) fn edit_layout(
         &self,
-        local: Option<(NodeKey, &[NodeKey])>,
+        local: Option<(NodeKey, &[NodeKey], &HashSet<NodeKey>)>,
         folds: &[FoldProjection],
     ) -> Layout {
         let mut scene = Scene::new();
@@ -46,7 +46,7 @@ impl Canvas {
         let mut before = Vec::new();
         let map = &self.map_scene;
         let settings = &map.settings.placement;
-        let area = local.and_then(|(anchor, new)| {
+        let area = local.and_then(|(anchor, new, _)| {
             let at = self.view.position_of(anchor)?;
             let size = new
                 .iter()
@@ -61,6 +61,11 @@ impl Canvas {
         });
         let folds_present = !folds.is_empty();
         for (id, page, _) in map.described_items() {
+            if local.is_some_and(|(_, _, pending)| !pending.is_empty() && pending.contains(&page))
+                && !folds.iter().any(|fold| fold.members.contains(&page))
+            {
+                continue;
+            }
             let at = self.view.position_of(page).unwrap_or_default();
             let size = self.node_size(page);
             if let Some((center, reach, new)) = area
@@ -207,7 +212,7 @@ impl Canvas {
         if arrived.is_empty() {
             return;
         }
-        let incoming: HashSet<_> = arrived.iter().copied().collect();
+        let mut incoming: HashSet<_> = arrived.iter().copied().collect();
         let mut attached = HashMap::new();
         if origin.is_none() {
             for &(a, b) in self.unfolded_topology().iter() {
@@ -238,18 +243,27 @@ impl Canvas {
             })
             .unwrap_or(arrived[0]);
         let mut groups: BTreeMap<_, Vec<_>> = BTreeMap::new();
-        for &page in arrived {
-            let anchor = attached.get(&page).copied().unwrap_or(fallback);
+        for &page in &incoming {
+            let parent = origin.or_else(|| attached.get(&page).copied());
+            let anchor = parent.unwrap_or(fallback);
             if anchor != page {
-                groups.entry(anchor).or_default().push(page);
+                groups
+                    .entry((parent.is_none(), anchor))
+                    .or_default()
+                    .push(page);
             } else {
                 self.view.set_position(page, Point2D::zero());
                 self.physics.seed(vec![(page, Point2D::zero())]);
             }
         }
-        for (anchor, mut new) in groups {
+        incoming.remove(&fallback);
+        for ((fixed, anchor), mut new) in groups {
             new.sort_unstable();
-            let mut layout = self.edit_layout(Some((anchor, &new)), &self.fold_projections());
+            for page in &new {
+                incoming.remove(page);
+            }
+            let mut layout =
+                self.edit_layout(Some((anchor, &new, &incoming)), &self.fold_projections());
             let Some(&parent) = layout.pages.get(&anchor) else {
                 continue;
             };
@@ -257,6 +271,14 @@ impl Canvas {
                 .iter()
                 .filter_map(|k| layout.pages.get(k).copied())
                 .collect();
+            if fixed {
+                let fresh: HashSet<_> = neighbors.iter().copied().collect();
+                for (id, role) in &mut layout.roles {
+                    if !fresh.contains(id) {
+                        *role = Hold::Pinned;
+                    }
+                }
+            }
             let settings = &self.map_scene.settings;
             scenomise::place_neighbors(
                 &mut layout.scene,

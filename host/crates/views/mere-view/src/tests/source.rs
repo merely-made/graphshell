@@ -3,6 +3,10 @@ use kernel::geometry::PortablePoint;
 use kernel::graph::apply::{add_node, assert_relation};
 use kernel::graph::{Graph, RelationClaim};
 
+#[cfg(feature = "front-canvas")]
+#[path = "source/faces.rs"]
+mod faces;
+
 fn id(n: u128) -> Uuid {
     Uuid::from_u128(n)
 }

@@ -2,6 +2,18 @@ use paint_list_api::{LayoutPoint, LayoutRect, PaintCmd, PathCommand};
 
 use super::DerivedFacePalette;
 
+pub(super) fn derive(address: &str) -> (Vec<u8>, DecodedIcon) {
+    let bytes = pictograph::FaceKey::address(address)
+        .derive()
+        .expect("pictograph must encode every canonical node address");
+    (bytes, DecodedIcon::default())
+}
+
+pub(super) fn inset(bounds: LayoutRect) -> LayoutRect {
+    let gap = (1.0 - super::FACE_INSET) * 0.5;
+    bounds.inflate(-bounds.width() * gap, -bounds.height() * gap)
+}
+
 /// Decode the current pictograph detail arm once in a unit square. A
 /// camera zoom within that arm only places the paths, as a pan does.
 #[derive(Default)]

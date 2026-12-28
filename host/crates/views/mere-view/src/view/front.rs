@@ -1,7 +1,10 @@
 use super::*;
 use crate::source::{GraphSource, SAVED_SCENE_LAYOUT};
 use cartography::canvas::{CardMotion, saved_scene, scene_host};
-use scenery::paint::{ItemLook, LookSource, PaintStyle, StandardPainter, paint_view};
+use scenery::paint::{PaintStyle, StandardPainter, paint_view};
+#[path = "front/faces.rs"]
+mod faces;
+use faces::{Faces, FrontPainter, Looks};
 use scenery::{
     Button, Camera, FitSettings, Gestures, Input, NoSlots, PointerKind, SceneChanges, SceneView,
     ViewId, ViewInput, ViewRequest,
@@ -49,6 +52,7 @@ struct Mounted {
     source: Option<GraphSource>,
     physics: bool,
     picture: Option<Arc<Vec<sprigging::PaintCmd>>>,
+    faces: Faces,
     colors: Vec<ColorF>,
     selected: Option<String>,
 }
@@ -106,13 +110,10 @@ impl Mounted {
             .source
             .as_ref()
             .filter(|_| layout == SAVED_SCENE_LAYOUT)
-            .and_then(|source| {
-                scene_host::find_scene(source.graph.facets(), &source.graph, source.container)
-            })
-            .and_then(Result::ok)
-            .filter(|scene| saved_scene::validate_scene(scene).is_ok());
+            .and_then(saved_for);
         let mut positions = HashMap::new();
         let mut sizes = HashMap::new();
+        let mut members = Vec::new();
         if let Some(saved) = &saved {
             positions.extend(saved.cartography.iter());
             sizes.extend(saved.cartography.size_iter());
@@ -127,6 +128,7 @@ impl Mounted {
         // The session strip is chrome, never part of the arrangement or motion.
         for (node, (_, at)) in nodes.iter().zip(s.projected_positions()) {
             let uuid = Uuid::parse_str(&node.id).ok();
+            members.push(uuid);
             let (x, y) = uuid
                 .and_then(|id| positions.get(&id).copied())
                 .unwrap_or(at);
@@ -192,6 +194,11 @@ impl Mounted {
             Some(motion)
         })
         .flatten();
+        let mut faces = Faces::default();
+        if let (Some(source), Some(scene)) = (&model.source, &saved) {
+            faces.members = members;
+            faces.bind(source, scene);
+        }
         let fit = if let Some(saved) = saved.filter(|_| tier == 0) {
             let (x, y) = saved.camera_offset;
             view.set_camera(Camera::flat(Vec2::new(x, y), saved.camera_zoom));
@@ -213,6 +220,7 @@ impl Mounted {
             source: model.source.clone(),
             physics: model.physics,
             picture: None,
+            faces,
             colors: Vec::new(),
             selected,
         };
@@ -293,7 +301,11 @@ impl Front {
                 && m.tier == tier
                 && m.size == (s.width, s.height)
                 && m.layout == layout
-                && m.source == model.source
+                && match (&m.source, &model.source) {
+                    (Some(old), Some(new)) => old.same_scene(new),
+                    (None, None) => true,
+                    _ => false,
+                }
                 && m.physics == model.physics
         }) {
             let previous = slot
@@ -314,6 +326,17 @@ impl Front {
             *slot = Some(Box::new(m));
         }
         let m = slot.as_mut().unwrap();
+        // A provider swap changes paint only, including in the middle of a drag.
+        if m.source != model.source {
+            if let Some(source) = &model.source
+                && !m.faces.members.is_empty()
+                && let Some(scene) = saved_for(source)
+            {
+                m.faces.bind(source, &scene);
+                m.picture = None;
+            }
+            m.source = model.source.clone();
+        }
         if let Some(key) = &s.focus
             && m.selected.as_ref() != Some(key)
         {
@@ -438,12 +461,17 @@ impl Front {
                 let looks = Looks {
                     colors: &m.colors,
                     style: &style,
+                    faces: &m.faces,
                     selected: m
                         .nodes
                         .iter()
                         .position(|n| Some(&n.id) == m.selected.as_ref()),
                 };
-                let mut painter = StandardPainter::new(&m.view, &m.scene.tables, &style, &looks);
+                let mut painter = FrontPainter {
+                    standard: StandardPainter::new(&m.view, &m.scene.tables, &style, &looks),
+                    faces: &m.faces,
+                    paths: Vec::new(),
+                };
                 Arc::new(paint_view(&m.view, None, &mut painter).commands)
             })
             .clone();
@@ -459,6 +487,7 @@ impl Front {
             tier,
             top: m.tier as f32,
             paint,
+            resources: m.faces.resources.clone(),
             size: sprigging::Size {
                 width: s.width as f32,
                 height: s.height as f32,
@@ -468,26 +497,17 @@ impl Front {
     }
 }
 
-struct Looks<'a> {
-    colors: &'a [ColorF],
-    style: &'a PaintStyle,
-    selected: Option<usize>,
-}
-impl LookSource for Looks<'_> {
-    fn item(&self, id: InstanceId) -> ItemLook<'_> {
-        let row = id.0 as usize;
-        ItemLook {
-            fill: Some(self.colors[row]),
-            ring: (self.selected == Some(row)).then_some(self.style.selected),
-            ..Default::default()
-        }
-    }
+fn saved_for(source: &GraphSource) -> Option<cartography::saved_scene::SavedSceneV3> {
+    scene_host::find_scene(source.graph.facets(), &source.graph, source.container)?
+        .ok()
+        .filter(|scene| saved_scene::validate_scene(scene).is_ok())
 }
 
 pub struct FrontLeaf {
     tier: Option<cambium::GraphCanvas>,
     top: f32,
     paint: Arc<Vec<sprigging::PaintCmd>>,
+    resources: Arc<scenery::paint::Resources>,
     size: sprigging::Size,
     dirty: bool,
 }
@@ -498,7 +518,13 @@ impl sprigging::Leaf for FrontLeaf {
     fn paint(&mut self, cx: &mut sprigging::PaintCx<'_>) {
         cx.push_clip_rect(0., self.top, self.size.width, self.size.height - self.top);
         for cmd in self.paint.iter() {
-            cx.emit(cmd.clone());
+            if let sprigging::PaintCmd::DrawImage(item) = cmd {
+                if let Some(pixels) = self.resources.images.get(item.image_key.1 as usize) {
+                    cx.draw_image(item.clone(), pixels.clone());
+                }
+            } else {
+                cx.emit(cmd.clone());
+            }
         }
         cx.pop_clip();
         if let Some(tier) = &mut self.tier {
