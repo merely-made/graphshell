@@ -155,6 +155,9 @@ fn timed(
     frames: u32,
 ) -> (Canvas, Vec<(u32, Duration, bool)>) {
     let mut canvas = canvas(nodes, PhysicsLaw::Springs);
+    // A fast host can spend all 360 settle ticks before the last sample.
+    // Time a busy simulation for every frame, including the lead tick.
+    canvas.physics.settle(1 + frames * speed.ceil() as u32);
     canvas.set_physics_speed(Speed::from_factor(speed));
     canvas.set_physics_step_budget(Some(StepBudget {
         per_frame: budget,
@@ -219,7 +222,7 @@ fn fast_forward_on_the_canvas_stops_at_the_budget_and_reports_the_speed() {
 
 #[test]
 fn the_board_runs_at_its_speed() {
-    let mut board = PhysicsBoard::new();
+    let mut board = CardMotion::new();
     let item = |id: &str, slot| BoardItem {
         id: id.to_string(),
         slot,

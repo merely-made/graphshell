@@ -7,7 +7,7 @@ use paint_list_render::{CompositeLayer, composite_paint_layers};
 use crate::canvas::build::qual;
 
 use crate::canvas::board_relations::{BoardRelation, Edge};
-use crate::canvas::physics_board::{BoardItem, PhysicsBoard};
+use crate::canvas::card_motion::{BoardItem, CardMotion};
 
 pub const BOARD_GROUND: [f32; 4] = [0.025, 0.045, 0.057, 1.0];
 pub const UNSIZED_CARD: (f32, f32) = (120.0, 80.0);
@@ -139,22 +139,35 @@ impl BoardFit {
     }
 
     pub fn transform(&self, bounds: BoardRect, width: f32, height: f32) -> BoardTransform {
-        let scale = ((width - self.left - self.right) / bounds.width.max(1.0))
-            .min((height - self.top - self.bottom) / bounds.height.max(1.0))
-            .min(1.0);
-        let origin = (
-            self.left + (width - self.left - self.right - bounds.width * scale) * 0.5
-                - bounds.x * scale,
-            self.top - bounds.y * scale,
+        let mut camera = self.fitted(bounds, width, height);
+        camera.zoom_about(
+            sceno::Vec2::new(width * 0.5, height * 0.5),
+            camera.zoom * self.zoom,
         );
-        let (cx, cy) = (width * 0.5, height * 0.5);
+        camera.pan(sceno::Vec2::new(self.pan.0, self.pan.1));
         BoardTransform {
-            scale: scale * self.zoom,
-            origin: (
-                cx + (origin.0 - cx) * self.zoom + self.pan.0,
-                cy + (origin.1 - cy) * self.zoom + self.pan.1,
-            ),
+            scale: camera.zoom,
+            origin: (camera.offset.x, camera.offset.y),
         }
+    }
+
+    fn fitted(&self, bounds: BoardRect, width: f32, height: f32) -> scenery::Camera {
+        let settings = scenery::FitSettings::board(scenery::Insets {
+            left: self.left,
+            right: self.right,
+            top: self.top,
+            bottom: self.bottom,
+        });
+        scenery::fit_rect(
+            &scenery::Camera::default(),
+            sceno::Size2::new(width, height),
+            sceno::Rect::new(
+                sceno::Vec2::new(bounds.x, bounds.y),
+                sceno::Size2::new(bounds.width, bounds.height),
+            ),
+            &settings,
+        )
+        .unwrap_or_default()
     }
 }
 
@@ -185,11 +198,11 @@ impl BoardScene {
             .collect()
     }
 
-    pub fn position(&self, card: &BoardCard, board: &PhysicsBoard) -> (f32, f32) {
+    pub fn position(&self, card: &BoardCard, board: &CardMotion) -> (f32, f32) {
         board.position(&card.id).unwrap_or(card.slot)
     }
 
-    pub fn overlaps(&self, board: &PhysicsBoard) -> usize {
+    pub fn overlaps(&self, board: &CardMotion) -> usize {
         let bounds: Vec<(f32, f32, f32, f32)> = self
             .cards
             .iter()
@@ -249,7 +262,7 @@ impl BoardScene {
         BoardRect::new(x0, y0, x1 - x0, y1 - y0)
     }
 
-    pub(crate) fn framed(&self, fit: BoardFit, board: &PhysicsBoard) -> BoardRect {
+    pub(crate) fn framed(&self, fit: BoardFit, board: &CardMotion) -> BoardRect {
         if fit.card_scale.is_some() {
             return self.held_frame(board);
         }
@@ -260,9 +273,19 @@ impl BoardScene {
         }
     }
 
+    pub fn view_transform(
+        &self,
+        board: &CardMotion,
+        width: f32,
+        height: f32,
+        fit: BoardFit,
+    ) -> BoardTransform {
+        fit.transform(self.framed(fit, board), width, height)
+    }
+
     pub fn card_rects(
         &self,
-        board: &PhysicsBoard,
+        board: &CardMotion,
         width: u32,
         height: u32,
         fit: BoardFit,
@@ -274,20 +297,20 @@ impl BoardScene {
 
     fn card_placements<'a>(
         &'a self,
-        board: &'a PhysicsBoard,
+        board: &'a CardMotion,
         width: u32,
         height: u32,
         fit: BoardFit,
     ) -> impl Iterator<Item = (&'a BoardCard, BoardRect)> + 'a {
-        let transform = fit.transform(self.framed(fit, board), width as f32, height as f32);
+        let frame = self.present(board, width, height, fit);
         self.cards
             .iter()
-            .map(move |card| (card, self.card_placement(board, card, fit, transform)))
+            .filter_map(move |card| Some((card, frame.rect(&card.id)?)))
     }
 
     fn card_placement(
         &self,
-        board: &PhysicsBoard,
+        board: &CardMotion,
         card: &BoardCard,
         fit: BoardFit,
         transform: BoardTransform,
@@ -304,7 +327,7 @@ impl BoardScene {
 
     pub fn title_intersects_viewport(
         &self,
-        board: &PhysicsBoard,
+        board: &CardMotion,
         card: &BoardCard,
         (width, height): (u32, u32),
         fit: BoardFit,
@@ -314,7 +337,7 @@ impl BoardScene {
         text::title_intersects_viewport(rect, width, height)
     }
 
-    fn ground(&self, board: &PhysicsBoard, width: u32, height: u32, fit: BoardFit) -> Vec<Fill> {
+    fn ground(&self, board: &CardMotion, width: u32, height: u32, fit: BoardFit) -> Vec<Fill> {
         let mut fills = vec![Fill([0.0, 0.0, width as f32, height as f32], BOARD_GROUND)];
         if self.cards.is_empty() && self.backdrops.is_empty() {
             return fills;
@@ -340,7 +363,7 @@ impl BoardScene {
 
     fn card_fills<'a>(
         &'a self,
-        board: &'a PhysicsBoard,
+        board: &'a CardMotion,
         width: u32,
         height: u32,
         fit: BoardFit,
@@ -363,7 +386,7 @@ impl BoardScene {
             .filter(move |fill| fill.intersects_viewport(width, height))
     }
 
-    pub fn paint(&self, board: &PhysicsBoard, width: u32, height: u32, fit: BoardFit) -> Scene {
+    pub fn paint(&self, board: &CardMotion, width: u32, height: u32, fit: BoardFit) -> Scene {
         let mut scene = Scene::new(width, height);
         for Fill([x0, y0, x1, y1], color) in self.ground(board, width, height, fit) {
             scene.push_rect(x0, y0, x1, y1, color);
@@ -379,7 +402,7 @@ impl BoardScene {
 
     pub fn paint_titled(
         &self,
-        board: &PhysicsBoard,
+        board: &CardMotion,
         width: u32,
         height: u32,
         fit: BoardFit,

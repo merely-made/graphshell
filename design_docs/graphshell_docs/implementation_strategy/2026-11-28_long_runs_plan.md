@@ -1478,3 +1478,12 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
 - 2026-12-04: L5's update route withdrawn (D90). Graphshell df4c9427 deletes `host/ports/resident-upgrade`,
   `host/ports/mere-resident/release/` and the Luggage dependency; nothing was compiled for it beyond the commit
   hooks. The tag `save-2026-12-04` (ef0e387a) holds the tree before.
+- 2026-12-27: Graphshell's remaining L6 pieces merged from `long-runs/l6d` under D88 (B-G1 to B-G5, C-G3, C-G4, C-G5
+  as reshaped): each old form is refused by name and left as it is. The version 1 fold record is not among them: fold
+  records moved to Scenograph's `mere-curation` on 2026-12-21, which still migrates them. Read before the merge, by file
+  name and header: T-PC's personal-sync blob store of August has no migration marker, so that lane is refused there; no
+  other host showed a live store in an old form, though Q-PC's sync events were not read.
+- 2026-12-28: The version 1 fold record is refused by name in Scenograph's `mere-curation` too, which finishes B-G3.
+  Asked whether to refuse it or keep converting it, given that any old fold records would stop loading, Mark answered
+  "Refuse them" (applies D88). A text search of the saved application data on O-PC, T-PC, Y-PC, Q-PC, X-PC and the M4
+  found no fold records; compressed or encrypted stores would not show in it.

@@ -1,12 +1,11 @@
 use super::*;
-use crate::canvas::node_billboard::{NodeBillboard, Projector};
+use crate::canvas::node_billboard::NodeBillboard;
 use crate::canvas::node_looks::{NodeLook, marks};
-
-const RING_REACH: f32 = 16.0;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ScreenBody {
-    pub key: NodeKey,
+    pub instance: sceno::InstanceId,
+    pub bounds: LayoutRect,
     pub at: PortablePoint,
     pub body: NodeBillboard,
     pub look: NodeLook,
@@ -28,66 +27,60 @@ impl Canvas {
     pub(super) fn screen_bodies(
         &mut self,
         (w, h): (u32, u32),
-        visible: impl Fn(NodeKey) -> bool,
+        shown: &crate::canvas::node_tier::ShownPages,
     ) -> Vec<ScreenBody> {
         let mut bodies = std::mem::take(&mut self.body_scratch);
         bodies.clear();
-        let Some(projector) = Projector::new(self.camera) else {
+        let size = sceno::Size2::new(w as f32, h as f32);
+        self.map_scene.present(
+            size,
+            self.camera.shared(),
+            &self.looks,
+            &self.places,
+            self.graph_grammar,
+            |page| shown.page(page),
+        );
+        let view = self.map_scene.view();
+        let Some(projector) = view.projector() else {
             return bodies;
         };
         let zoom = projector.zoom();
-        let reach = RING_REACH * zoom;
-        let (right, bottom) = (w as f32 + reach, h as f32 + reach);
-        let (cx, cy) = (w as f32 * 0.5, h as f32 * 0.5);
-        let cursor = Point2D::new(self.cursor.0, self.cursor.1);
-        let mut hovered: Option<usize> = None;
-        for (index, (look, pos)) in self
-            .looks
-            .rows()
-            .iter()
-            .zip(self.places.rows())
-            .enumerate()
-        {
-            let Some(look) = look else {
-                continue;
+        let cursor = sceno::Vec2::new(self.cursor.0, self.cursor.1);
+        let hovered = view.item_at(cursor);
+        for item in view.items_in_view() {
+            let (look, mut marked) = self.map_scene.appearance(item.instance, &self.looks);
+            let solid = self
+                .map_scene
+                .solid(item.instance)
+                .expect("presented solid");
+            let foot = item.foot(&projector);
+            let centre = item.centre();
+            let body = NodeBillboard {
+                ground_anchor: Point2D::new(foot.x, foot.y),
+                center: Point2D::new(centre.x, centre.y),
+                local_side: solid.side,
+                zoom,
+                depth: item.key.depth as f32,
+                silhouette: solid.shape,
+                corner_radius: solid.corner_radius.clamp(0., (solid.side * 0.5).max(0.)),
             };
-            let key = NodeKey::new(index);
-            let (x, y) = projector.to_screen(pos.x, pos.y);
-            let half = look.side * 0.5 * zoom;
-            let on_screen = x + half >= -reach
-                && x - half <= right
-                && y + half >= -reach
-                && y - look.height * zoom - half <= bottom;
-            if !on_screen || !visible(key) {
-                continue;
-            }
-            let marked = self.looks.marks_at(index);
-            let at = PortablePoint::new(pos.x, pos.y);
-            let solid = look.solid(self.graph_grammar, marks::attention(marked));
-            let Some(body) = projector.place(at, solid) else {
-                continue;
-            };
-            if body.contains_screen(cursor)
-                && hovered.is_none_or(|top: usize| {
-                    let top: &ScreenBody = &bodies[top];
-                    (body.depth, key) > (top.body.depth, top.key)
-                })
-            {
-                hovered = Some(bodies.len());
+            if hovered == Some(item.instance) {
+                marked |= marks::HOVERED;
             }
             bodies.push(ScreenBody {
-                key,
-                at,
+                instance: item.instance,
+                bounds: LayoutRect::from_origin_and_size(
+                    LayoutPoint::new(item.bounds.origin.x, item.bounds.origin.y),
+                    LayoutSize::new(item.bounds.size.w, item.bounds.size.h),
+                ),
+                at: PortablePoint::new(item.ground.x, item.ground.y),
                 body,
-                look: *look,
+                look,
                 marks: marked,
-                from_centre: (body.center.x - cx).powi(2) + (body.center.y - cy).powi(2),
+                from_centre: scenery::cull::from_middle(item.bounds, size),
             });
         }
-        if let Some(top) = hovered {
-            bodies[top].marks |= marks::HOVERED;
-            self.looks.mark(bodies[top].key, marks::HOVERED);
-        }
+        self.map_scene.mark_hovered(hovered, &mut self.looks);
         bodies
     }
 
@@ -105,7 +98,7 @@ impl Canvas {
                 Some(1)
             } else if !roomy && body.side_px() < self.node_tier.min_dom_side {
                 None
-            } else if body.has(marks::HELD) {
+            } else if self.node_tier.assigner.seat(body.instance).is_some() {
                 Some(2)
             } else {
                 Some(3)
@@ -116,10 +109,10 @@ impl Canvas {
             .enumerate()
             .filter_map(|(index, body)| Some((rank(body)?, body.from_centre, index)))
             .collect();
-        nearest(&mut wanted, seats, |a, b| {
+        scenery::cull::keep_first(&mut wanted, seats, |a, b| {
             a.0.cmp(&b.0)
                 .then(a.1.total_cmp(&b.1))
-                .then(bodies[a.2].key.cmp(&bodies[b.2].key))
+                .then(bodies[a.2].instance.cmp(&bodies[b.2].instance))
         });
         let chosen: Vec<usize> = wanted.iter().map(|(_, _, index)| *index).collect();
         for &index in &chosen {
@@ -127,20 +120,4 @@ impl Canvas {
         }
         chosen
     }
-}
-
-pub(super) fn nearest<T>(
-    items: &mut Vec<T>,
-    count: usize,
-    order: impl Fn(&T, &T) -> std::cmp::Ordering,
-) {
-    if count == 0 {
-        items.clear();
-        return;
-    }
-    if items.len() > count {
-        items.select_nth_unstable_by(count - 1, &order);
-        items.truncate(count);
-    }
-    items.sort_unstable_by(order);
 }

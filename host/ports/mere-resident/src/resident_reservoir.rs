@@ -556,7 +556,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn opening_a_plain_catalog_preserves_its_records() {
+    async fn opening_a_plain_catalog_is_refused_by_name() {
         use muniment::Backend;
         let root = tempfile::tempdir().unwrap();
         let person = persona(11);
@@ -566,11 +566,14 @@ mod tests {
         let previous = raw.get(catchment::RESERVOIR_INDEX_SLOT).await.unwrap().unwrap();
         drop((old, raw));
         let keys = ReservoirCustody::fixture(person);
-        let migrated = ResidentReservoir::open(root.path(), keys.clone()).await.unwrap();
-        assert_eq!(migrated.meres().await.unwrap()[0].created_at_ms, 42);
-        drop(migrated);
-        let sealed = keys.open_index(root.path()).await.unwrap();
-        assert_eq!(sealed.get(catchment::RESERVOIR_INDEX_SLOT).await.unwrap(), Some(previous));
+        let error = ResidentReservoir::open(root.path(), keys.clone())
+            .await
+            .err()
+            .expect("refused")
+            .to_string();
+        assert!(error.contains(crate::reservoir_open::PLAINTEXT_CATALOG), "{error}");
+        let raw = catchment::open_reservoir_backend(root.path(), person).unwrap();
+        assert_eq!(raw.get(catchment::RESERVOIR_INDEX_SLOT).await.unwrap(), Some(previous));
     }
 
     #[tokio::test(flavor = "multi_thread")]

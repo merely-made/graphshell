@@ -4,22 +4,22 @@ use eidetic::PrivacyClass;
 use kernel::graph::apply::{GraphDelta, GraphDeltaResult, apply_graph_delta};
 use kernel::graph::{Graph, NodeKey};
 use periplus::FacetId;
-use serde::Deserialize;
 use uuid::Uuid;
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct LegacyAccessRecord {
-    persona: String,
-    device: String,
-    at_ms: u64,
-    handler: String,
-}
+pub const ACCESS_BEFORE_RECORD_IDS: &str = "an access history before record ids";
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct LegacyAccessHistory {
-    records: Vec<LegacyAccessRecord>,
+fn is_old_history(value: &serde_json::Value) -> bool {
+    const OLD: [&str; 4] = ["at_ms", "device", "handler", "persona"];
+    let Some(records) = value.get("records").and_then(|records| records.as_array()) else {
+        return false;
+    };
+    value.as_object().is_some_and(|object| object.len() == 1)
+        && !records.is_empty()
+        && records.iter().all(|record| {
+            record.as_object().is_some_and(|fields| {
+                fields.len() == OLD.len() && OLD.iter().all(|key| fields.contains_key(*key))
+            })
+        })
 }
 
 pub fn access_history(graph: &Graph, key: NodeKey) -> Result<AccessHistory, AccessError> {
@@ -30,41 +30,16 @@ pub fn access_history(graph: &Graph, key: NodeKey) -> Result<AccessHistory, Acce
     else {
         return Ok(AccessHistory::default());
     };
-    if let Ok(history) = serde_json::from_value::<AccessHistory>(value.clone()) {
-        return Ok(history);
-    }
-    let legacy: LegacyAccessHistory =
-        serde_json::from_value(value.clone()).map_err(AccessError::InvalidFacet)?;
-    Ok(AccessHistory {
-        records: legacy
-            .records
-            .into_iter()
-            .enumerate()
-            .map(|(index, legacy)| {
-                let identity = format!(
-                    "{}\u{0}{}\u{0}{}\u{0}{}\u{0}{}",
-                    node.id, legacy.persona, legacy.device, legacy.at_ms, index
-                );
-                AccessRecord {
-                    record_id: Uuid::new_v5(&Uuid::NAMESPACE_URL, identity.as_bytes()),
-                    container_id: node.id,
-                    address: node.url().to_string(),
-                    action: AccessAction::Open,
-                    persona: legacy.persona,
-                    device: legacy.device,
-                    application: legacy.handler.clone(),
-                    at_ms: legacy.at_ms,
-                    handler: legacy.handler,
-                    dwell_ms: None,
-                    referring_container_id: None,
-                    referring_address: None,
-                    transition: AccessTransition::Unknown,
-                    capture_source: "graphshell.legacy-facet".to_string(),
-                    source_event_id: None,
-                    privacy: PrivacyClass::LocalOnly,
-                }
-            })
-            .collect(),
+    serde_json::from_value::<AccessHistory>(value.clone()).map_err(|error| {
+        if is_old_history(value) {
+            let key = format!("{ACCESS_HISTORY_FACET} of {}", node.id);
+            AccessError::InvalidFacet(serde::de::Error::custom(kernel::old_form::refusal(
+                &key,
+                ACCESS_BEFORE_RECORD_IDS,
+            )))
+        } else {
+            AccessError::InvalidFacet(error)
+        }
     })
 }
 
@@ -109,7 +84,6 @@ pub fn record_observation(
     record_observation_at(graph, key, observation, &address)
 }
 
-/// The visit keeps `address`, not the node's current URL, which may have moved on.
 pub fn record_observation_at(
     graph: &mut Graph,
     key: NodeKey,
@@ -159,4 +133,51 @@ pub fn record_observation_at(
     );
     debug_assert_eq!(updated, GraphDeltaResult::NodeMetadataUpdated(true));
     Ok((record, true))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use euclid::default::Point2D;
+    use kernel::graph::fixtures::GraphFixtures;
+
+    fn history(graph: &mut Graph, key: NodeKey, value: serde_json::Value) {
+        apply_graph_delta(
+            graph,
+            GraphDelta::SetNodeFacet {
+                key,
+                facet: ACCESS_HISTORY_FACET.to_string(),
+                value,
+            },
+        );
+    }
+
+    #[test]
+    fn an_access_history_before_record_ids_is_refused_by_name() {
+        let mut graph = Graph::new();
+        let key = graph.add_node("https://a.test/".into(), Point2D::new(0.0, 0.0));
+        let context = AccessContext {
+            persona: "p".into(),
+            device: "d".into(),
+            at_ms: 5,
+        };
+        record_access(&mut graph, key, &context, "viewer").unwrap();
+        assert_eq!(access_history(&graph, key).unwrap().records.len(), 1);
+
+        let old = serde_json::json!({ "records": [
+            { "persona": "p", "device": "d", "at_ms": 5, "handler": "viewer" }
+        ] });
+        history(&mut graph, key, old.clone());
+        let error = access_history(&graph, key).unwrap_err().to_string();
+        assert!(
+            error.contains(&format!(
+                "in an old form this build does not read ({ACCESS_BEFORE_RECORD_IDS})"
+            )),
+            "{error}"
+        );
+        let id = graph.get_node(key).unwrap().id;
+        let held = graph.facets().get(&id, &FacetId::new(ACCESS_HISTORY_FACET));
+        assert_eq!(held, Some(&old), "left as it is");
+        assert!(record_access(&mut graph, key, &context, "viewer").is_err());
+    }
 }

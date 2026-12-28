@@ -183,7 +183,7 @@ fn point_tangent_at_fraction(
     None
 }
 
-fn stroke(points: &[Point2D<f32>], color: ColorF, width: f32) -> Option<PaintCmd> {
+pub(crate) fn stroke(points: &[Point2D<f32>], color: ColorF, width: f32) -> Option<PaintCmd> {
     if points.len() < 2
         || points
             .iter()

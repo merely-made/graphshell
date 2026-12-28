@@ -14,6 +14,9 @@ pub struct GraphSource {
     pub stamp: u64,
     pub read_only: bool,
     pub container: Option<Uuid>,
+    /// Replace the provider or advance the source stamp when available assets change.
+    #[cfg(feature = "front-canvas")]
+    pub faces: Option<Arc<dyn cartography::canvas::saved_faces::FaceProvider>>,
 }
 
 impl GraphSource {
@@ -23,6 +26,8 @@ impl GraphSource {
             stamp,
             read_only,
             container: None,
+            #[cfg(feature = "front-canvas")]
+            faces: None,
         }
     }
 
@@ -41,13 +46,23 @@ impl GraphSource {
     pub fn graph_model(&self) -> GraphModel {
         GraphModel::from_graph(&self.graph)
     }
+
+    pub(crate) fn same_scene(&self, other: &Self) -> bool {
+        self.stamp == other.stamp
+            && self.read_only == other.read_only
+            && self.container == other.container
+    }
 }
 
 impl PartialEq for GraphSource {
     fn eq(&self, other: &Self) -> bool {
-        self.stamp == other.stamp
-            && self.read_only == other.read_only
-            && self.container == other.container
+        #[cfg(feature = "front-canvas")]
+        match (&self.faces, &other.faces) {
+            (Some(a), Some(b)) if Arc::ptr_eq(a, b) => {},
+            (None, None) => {},
+            _ => return false,
+        }
+        self.same_scene(other)
     }
 }
 
@@ -78,7 +93,8 @@ impl GraphModel {
         let mut places: HashMap<(String, String, &str), usize> = HashMap::new();
         let mut relations = Vec::new();
         for (key, relation) in graph.projected_relations() {
-            let (Some(from), Some(to)) = (graph.get_node(relation.from), graph.get_node(relation.to))
+            let (Some(from), Some(to)) =
+                (graph.get_node(relation.from), graph.get_node(relation.to))
             else {
                 continue;
             };

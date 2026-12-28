@@ -190,7 +190,13 @@ pub(crate) fn arrangement_hashes(graph: &Graph, keys: &[NodeKey]) -> Vec<(String
         .into_iter()
         .map(|(name, projection)| {
             let score = projection.score.as_ref().map(score_hash).unwrap_or(0);
-            (name, positions_hash(&projection.positions), score)
+            let positions = supplied_positions(&projection.positions);
+            assert_eq!(
+                positions_hash(&positions),
+                positions_hash(&projection.positions),
+                "{name}"
+            );
+            (name, positions_hash(&positions), score)
         })
         .collect()
 }
@@ -403,14 +409,29 @@ fn resource_and_surface_topologies_have_identical_arrangements() {
     }
 }
 
-
 #[test]
 fn legacy_score_content_is_unchanged_apart_from_the_frame_wire_version() {
     let legacy_scores = [
-        ("topic", "phyllotaxis.default recent_first true", 0xdbfc8872bcb0fe19),
-        ("topic", "phyllotaxis.default recent_first false", 0x2b5c6b3cfc82c467),
-        ("generated 500", "phyllotaxis.default recent_first true", 0x7e81012620972157),
-        ("generated 500", "phyllotaxis.default recent_first false", 0xa23806b7cda67fb5),
+        (
+            "topic",
+            "phyllotaxis.default recent_first true",
+            0xdbfc8872bcb0fe19,
+        ),
+        (
+            "topic",
+            "phyllotaxis.default recent_first false",
+            0x2b5c6b3cfc82c467,
+        ),
+        (
+            "generated 500",
+            "phyllotaxis.default recent_first true",
+            0x7e81012620972157,
+        ),
+        (
+            "generated 500",
+            "phyllotaxis.default recent_first false",
+            0xa23806b7cda67fb5,
+        ),
     ];
     let mut count = 0;
     for (fixture, (graph, keys)) in [
@@ -422,11 +443,67 @@ fn legacy_score_content_is_unchanged_apart_from_the_frame_wire_version() {
                 assert!(score.frame.is_none());
                 assert_eq!(score.version, 6);
                 score.version = 5;
-                let expected = legacy_scores.iter().find(|(f, n, _)| *f == fixture && *n == name).unwrap().2;
-                assert_eq!(score_hash(&score), expected, "{fixture} {name} changed legacy score content");
+                let expected = legacy_scores
+                    .iter()
+                    .find(|(f, n, _)| *f == fixture && *n == name)
+                    .unwrap()
+                    .2;
+                assert_eq!(
+                    score_hash(&score),
+                    expected,
+                    "{fixture} {name} changed legacy score content"
+                );
                 count += 1;
             }
         }
     }
     assert_eq!(count, legacy_scores.len());
+}
+
+/// Bind in reverse order: relying on dense or assigned indices must not pass.
+/// These are the solved targets, before applying any force or motion overlay.
+fn supplied_positions(placed: &[(NodeKey, PortablePoint)]) -> Vec<(NodeKey, PortablePoint)> {
+    use sceneshifter::{BodyId, Keys, SceneBodies, Shifter};
+    use sceno::{Footprint, InstanceId, ProjectedItem, Scene, SourceRef, Transform2};
+    use scenotime::{Revision, SceneEpoch, SceneSnapshot};
+
+    let mut scene = Scene::new();
+    let mut keys = Vec::new();
+    for &(key, at) in placed.iter().rev() {
+        keys.push(key);
+        let source = scene.intern_source(SourceRef::new("map", key.index().to_string()));
+        scene.items.push(ProjectedItem {
+            source,
+            space: Scene::WORLD,
+            transform: Transform2::translation(at.x, at.y),
+            footprint: Footprint::Point,
+            representation: sceno::Representation::Card,
+            layer: 0,
+            visible: true,
+            hit: None,
+            channels: vec![],
+        });
+    }
+    let scene = SceneSnapshot::from_dense(SceneEpoch(1), Revision(0), scene).unwrap();
+    let supplied = Keys::Supplied(Box::new(move |body| match body {
+        BodyId::Item(id) => keys[id.0 as usize],
+        BodyId::Fold(_) => unreachable!(),
+    }));
+    #[cfg(feature = "physics-engine")]
+    let physics = seiche::Physics::inline(seiche::Simulation::new(), 0);
+    #[cfg(not(feature = "physics-engine"))]
+    let physics = seiche::Physics::remote(Box::new(crate::canvas::UnavailableTransport::default()));
+    let mut motion = Shifter::new(physics, supplied, Default::default());
+    motion.bind(scene.epoch, &scene.tables, &SceneBodies);
+    placed
+        .iter()
+        .rev()
+        .enumerate()
+        .map(|(index, (key, _))| {
+            let body = BodyId::Item(InstanceId(index as u32));
+            assert_eq!(motion.bodies().key(body), Some(*key));
+            let at = motion.body_position(body).unwrap();
+            (*key, PortablePoint::new(at.x, at.y))
+        })
+        .collect()
 }

@@ -5,7 +5,7 @@ fn snapshot_with(
     nav: SharedNavigationMemory,
 ) -> crate::persistence::GraphSnapshot {
     crate::persistence::GraphSnapshot {
-        assertion_schema: 0,
+        assertion_schema: 1,
         nodes: vec![node],
         edges: vec![],
         import_records: vec![],
@@ -309,7 +309,7 @@ fn test_legacy_session_state_stays_readable_for_host_migration() {
 }
 
 #[test]
-fn test_cold_restore_reapplies_last_visited() {
+fn a_last_visited_clock_in_session_state_is_refused_by_name() {
     use crate::persistence::PersistedNodeSessionState;
 
     let node_id = Uuid::new_v4();
@@ -321,17 +321,12 @@ fn test_cold_restore_reapplies_last_visited() {
         last_visited_ms: Some(1_763_573_400_123),
     });
     let snapshot = snapshot_with(node, SharedNavigationMemory::empty());
-
-    let restored = Graph::from_snapshot(&snapshot);
-    let (key, _) = restored.get_node_by_url("https://example.com").unwrap();
-    assert_eq!(
-        restored
-            .node_last_visited(key)
-            .expect("last visited facet")
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("last visited since epoch")
-            .as_millis() as u64,
-        1_763_573_400_123
+    let error = Graph::try_from_snapshot(&snapshot).err().unwrap();
+    assert!(
+        error
+            .to_string()
+            .contains("in an old form this build does not read (node metadata columns)"),
+        "{error}"
     );
 }
 

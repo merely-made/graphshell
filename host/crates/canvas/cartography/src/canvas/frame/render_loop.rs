@@ -5,6 +5,10 @@ use super::super::elapsed::FrameElapsed;
 use super::super::node_tier::ShownPages;
 use super::*;
 
+#[path = "render_loop/straight.rs"]
+mod straight;
+use straight::Straight;
+
 impl Canvas {
     pub(in super::super) fn frame_observed(
         &mut self,
@@ -13,9 +17,9 @@ impl Canvas {
         elapsed: Option<FrameElapsed>,
         observer: &mut impl super::super::frame_profile::Observer,
     ) -> (Scene, bool) {
-        let (result, moving) = self.frame_layers(w, h, elapsed, observer, |viewport, layers| {
-            composite_paint_layers(viewport, layers).map(|translated| translated.scene)
-        });
+        let (result, moving) = self.frame_layers(
+            w, h, elapsed, observer, true, straight::compose,
+        );
         match result {
             Ok(scene) => { self.last_translation_error = None; (scene, moving) }
             Err(error) => { self.last_translation_error = Some(error); (Scene::new(w.max(1),h.max(1)), moving) }
@@ -24,7 +28,7 @@ impl Canvas {
 
     pub fn embedded_graph_paint(&mut self, w: u32, h: u32) -> Vec<PaintCmd> {
         self.reset_frame_time();
-        self.frame_layers(w, h, None, &mut super::super::frame_profile::Unprofiled, |_, layers| {
+        self.frame_layers(w, h, None, &mut super::super::frame_profile::Unprofiled, false, |_, layers, _| {
             layers.iter().flat_map(|layer| layer.commands.iter())
                 .filter(|cmd| !matches!(cmd, PaintCmd::DrawText(_)))
                 .cloned().collect()
@@ -33,7 +37,8 @@ impl Canvas {
 
     fn frame_layers<R>(&mut self, w: u32, h: u32, elapsed: Option<FrameElapsed>,
         observer: &mut impl super::super::frame_profile::Observer,
-        finish: impl FnOnce(DeviceIntSize, &[CompositeLayer<'_>]) -> R,
+        direct_scene: bool,
+        finish: impl FnOnce(DeviceIntSize, &[CompositeLayer<'_>], Vec<Straight>) -> R,
     ) -> (R, bool) {
         let (w, h) = (w.max(1), h.max(1));
         self.view_w = w;
@@ -47,11 +52,12 @@ impl Canvas {
             .map_or(Duration::from_secs_f32(seiche::TICK_DT), |elapsed| elapsed.presentation);
 
         self.update_node_document();
-        let tiered = self.gpu_node_tier_active();
+        let returning = self.advance_focus_return(dt);
+        let tiered = self.gpu_node_tier_active() && !self.map_scene.has_projections() && !self.map_focus_active() && !returning;
         self.apply_forme_region();
         self.sync_attention();
         self.tend_link_suggestions();
-        let settling = self.step_physics(elapsed.as_ref());
+        let settling = !self.map_focus_active() && !returning && self.step_physics(elapsed.as_ref());
         observer.mark(0);
         if let Some(sim) = self.ambient.as_mut() {
             sim.advance(1.0 / 60.0);
@@ -71,26 +77,10 @@ impl Canvas {
             self.recompute_importance();
         }
         let dragging = self.drag.is_some_and(|d| d.moved);
-        if let Some(d) = self.drag {
-            if d.moved {
-                let at = self.screen_to_world(self.cursor);
-                self.view.set_position(d.node, at);
-            }
-        }
         if std::mem::take(&mut self.fit_visible_on_next_frame) {
             self.fit_visible();
         }
-        let hand_panning = self.middle_drag.is_some() || self.left_panning();
-        let gliding =
-            !hand_panning && (self.pan_velocity.0.abs() > 0.05 || self.pan_velocity.1.abs() > 0.05);
-        if gliding {
-            self.camera.offset.0 += self.pan_velocity.0;
-            self.camera.offset.1 += self.pan_velocity.1;
-            self.pan_velocity.0 *= PAN_DECAY;
-            self.pan_velocity.1 *= PAN_DECAY;
-        } else if !hand_panning {
-            self.pan_velocity = (0.0, 0.0);
-        }
+        let gliding = self.advance_map_glide();
         let following = self.follow_step(dt);
         self.generation = self.generation.wrapping_add(1);
 
@@ -104,7 +94,7 @@ impl Canvas {
                 .flat_map(|fold| fold.members.iter().copied())
                 .collect(),
         };
-        let mut bodies = self.screen_bodies((w, h), |key| shown.page(key));
+        let mut bodies = self.screen_bodies((w, h), &shown);
         let mut updates = gnode::ElementUpdates::default();
         if !self.render_gnodes_as_dom {
             self.label_bodies(&mut bodies);
@@ -123,13 +113,16 @@ impl Canvas {
         ));
         underlay.splice_world_underlay(self.forme_overlay());
         let region = self.world_viewport();
-        let (link_cmds, tier_cmds) = if tiered {
-            let links = self.tier_link_cmds(region, &shown);
-            (links, self.tier_render_pass(w, h, &shown))
+        let mut straight = Vec::new();
+        if tiered {
+            underlay.splice_world_overlays(self.tier_link_cmds(region, &shown));
+        } else if direct_scene && underlay.commands().len() == 2
+            && let Some(rows) = self.straight_links(region, &shown)
+        {
+            straight = rows;
         } else {
-            (self.link_cmds(region, &shown), Vec::new())
-        };
-        underlay.splice_world_overlays(link_cmds);
+            underlay.splice_world_overlays(self.link_cmds(region, &shown));
+        }
         underlay.splice_world_overlays(self.fold_overlay(&folds, |key| self.world_position_of(key)));
         if self.show_community_rings
             && let Some(community) = self.channels.community_held()
@@ -145,11 +138,6 @@ impl Canvas {
         }
 
         observer.mark(2);
-        let body_cmds = if tiered || self.render_gnodes_as_dom {
-            Vec::new()
-        } else {
-            self.body_cmds(&bodies)
-        };
         let badges: Vec<((f32, f32), String)> = if self.render_gnodes_as_dom {
             Vec::new()
         } else {
@@ -199,11 +187,18 @@ impl Canvas {
             .expect("canvas Livery/Buckram node frame");
         observer.mark(5);
 
-        let (face_cmds, face_images) = self.face_layer(&bodies);
+        let viewport_bounds =
+            LayoutRect::new(LayoutPoint::zero(), LayoutPoint::new(w as f32, h as f32));
+        let node_commands =
+            super::super::cull::visible_commands(nodes_plist.commands(), viewport_bounds);
+        let stack = self.item_stack(&mut bodies, &node_commands, badges.len(), tiered);
+        let tier_cmds = if tiered {
+            self.tier_render_pass(w, h, &shown)
+        } else {
+            Vec::new()
+        };
         observer.mark(6);
 
-        let stem_cmds = self.height_stem_cmds(&bodies);
-        let pin_cmds = self.pin_mark_cmds(&bodies);
         let route_cmds = self.route_cmds(&folds, &bodies);
 
         let marquee_cmds = self
@@ -225,13 +220,6 @@ impl Canvas {
         let fluid_cmds = self.fluid_cmds();
         observer.mark(7);
 
-        let viewport_bounds =
-            LayoutRect::new(LayoutPoint::zero(), LayoutPoint::new(w as f32, h as f32));
-        let underlay_commands =
-            super::super::cull::visible_commands(underlay.commands(), viewport_bounds);
-        let node_commands =
-            super::super::cull::visible_commands(nodes_plist.commands(), viewport_bounds);
-        observer.mark(8);
         let mut layers = vec![CompositeLayer::commands_only(&bg_cmds)];
         if !wash_cmds.is_empty() {
             layers.push(CompositeLayer::commands_only(&wash_cmds));
@@ -261,6 +249,14 @@ impl Canvas {
         if !fluid_cmds.is_empty() {
             layers.push(CompositeLayer::commands_only(&fluid_cmds));
         }
+        // A rich background can contribute arbitrary transforms and paint
+        // before the link layer. Let the regular compositor place those.
+        if !straight.is_empty() && layers.len() != 1 {
+            underlay.splice_world_underlay(straight.drain(..).filter_map(Straight::paint));
+        }
+        let underlay_commands =
+            super::super::cull::visible_commands(underlay.commands(), viewport_bounds);
+        observer.mark(8);
         layers.push(CompositeLayer::commands_only(&underlay_commands));
         if !route_cmds.is_empty() {
             layers.push(CompositeLayer::commands_only(&route_cmds));
@@ -268,35 +264,14 @@ impl Canvas {
         if !tier_cmds.is_empty() {
             layers.push(CompositeLayer::commands_only(&tier_cmds));
         }
-        if !self.render_gnodes_as_dom {
-            if !stem_cmds.is_empty() {
-                layers.push(CompositeLayer::commands_only(&stem_cmds));
-            }
-            if !body_cmds.is_empty() {
-                layers.push(CompositeLayer::commands_only(&body_cmds));
-            }
-            layers.push(CompositeLayer {
-                commands: &node_commands,
-                fonts: nodes_plist.fonts(),
-                images: nodes_plist.images(),
-            });
-            if !face_cmds.is_empty() {
-                layers.push(CompositeLayer {
-                    commands: &face_cmds,
-                    fonts: &[],
-                    images: &face_images,
-                });
-            }
-            if !pin_cmds.is_empty() {
-                layers.push(CompositeLayer::commands_only(&pin_cmds));
-            }
-        }
+        stack.layers(&node_commands, &nodes_plist, &mut layers);
         if let Some(cmds) = marquee_cmds.as_ref() {
             layers.push(CompositeLayer::commands_only(cmds));
         }
-        let scene = finish(viewport, &layers);
+        let direct = straight.len();
+        let scene = finish(viewport, &layers, straight);
 
-        let after_cull = layers
+        let after_cull = direct + layers
             .iter()
             .map(|layer| layer.commands.len())
             .sum::<usize>();
@@ -313,7 +288,7 @@ impl Canvas {
             after_cull,
         );
 
-        let needs_redraw = settling
+        let needs_redraw = settling || returning
             || gliding
             || dragging
             || following
@@ -335,7 +310,7 @@ impl Canvas {
             nodes: bodies
                 .iter()
                 .map(|item| crate::projection::PositionedNode {
-                    node: item.key,
+                    node: self.map_scene.page(item.instance).expect("mounted page"),
                     position: item.at,
                     radius: item.look.side * 0.5,
                 })

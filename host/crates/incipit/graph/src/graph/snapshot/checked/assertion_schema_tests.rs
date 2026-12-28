@@ -142,12 +142,56 @@ fn canonical_schema_requires_assertions_and_valid_surface_endpoints() {
 
     let mut legacy_orphan = orphan;
     legacy_orphan.assertion_schema = 0;
-    assert!(Graph::try_from_snapshot(&legacy_orphan).is_ok());
+    assert_eq!(
+        Graph::try_from_snapshot(&legacy_orphan).err(),
+        Some(ResourceSnapshotError::OldForm(
+            crate::old_form::SNAPSHOT_BEFORE_ASSERTION_SCHEMA
+        ))
+    );
+}
+
+#[test]
+fn each_old_snapshot_form_is_refused_by_name() {
+    use crate::old_form::*;
+    let current = base_snapshot();
+    assert!(Graph::try_from_snapshot(&current).is_ok());
+    let mut forms: Vec<(GraphSnapshot, &str)> = Vec::new();
+    let mut schema_zero = current.clone();
+    schema_zero.assertion_schema = 0;
+    forms.push((schema_zero, SNAPSHOT_BEFORE_ASSERTION_SCHEMA));
+    let mut pinned = current.clone();
+    pinned.nodes[0].is_pinned = true;
+    forms.push((pinned, NODE_METADATA_COLUMNS));
+    let mut visited = current.clone();
+    visited.nodes[1].last_session_visited = 3;
+    forms.push((visited, NODE_METADATA_COLUMNS));
+    let mut thumbnail = current.clone();
+    thumbnail.nodes[0].legacy_thumbnail_png = Some(vec![1, 2, 3]);
+    forms.push((thumbnail, IMAGES_INSIDE_THE_GRAPH));
+    let mut url_only = current.clone();
+    url_only.nodes[0].address = Default::default();
+    assert!(!url_only.nodes[0].url.is_empty());
+    forms.push((url_only, ADDRESS_IN_URL_ALONE));
+    for (snapshot, form) in forms {
+        let before = serde_json::to_value(&snapshot).unwrap();
+        for load in [Graph::try_from_snapshot, Graph::try_from_recorded_snapshot] {
+            let error = load(&snapshot).err().expect(form);
+            assert_eq!(error, ResourceSnapshotError::OldForm(form));
+            let text = error.to_string();
+            assert!(
+                text.contains(&format!("in an old form this build does not read ({form})")),
+                "{text}"
+            );
+            assert_eq!(form_in(&text), Some(form));
+        }
+        assert_eq!(serde_json::to_value(&snapshot).unwrap(), before);
+    }
 }
 
 #[test]
 fn checked_load_refuses_an_unparseable_or_repeated_surface_id() {
-    for schema in [0, 1] {
+    {
+        let schema = 1;
         let mut unparseable = base_snapshot();
         unparseable.assertion_schema = schema;
         unparseable.nodes[1].node_id = "not-a-uuid".into();

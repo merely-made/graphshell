@@ -101,10 +101,7 @@ impl Canvas {
             .members()
             .into_iter()
             .map(|id| {
-                self.described_keys
-                    .by_member
-                    .get(&id)
-                    .copied()
+                self.action_of_member(id)
                     .filter(|key| self.member_of_described(*key) == Some(id))
                     .map(|key| (id, key))
                     .ok_or_else(|| format!("Access {id} is absent from this view"))

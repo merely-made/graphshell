@@ -1,15 +1,26 @@
 use super::*;
-use cartography::canvas::{Canvas, PointerButton, gestures};
-use kernel::geometry::PortablePoint;
-use kernel::graph::{
-    Graph, RelationClaim,
-    apply::{add_node, assert_relation},
-};
 use crate::source::{GraphSource, SAVED_SCENE_LAYOUT};
+use cartography::canvas::{CardMotion, saved_scene, scene_host};
+use scenery::paint::{PaintStyle, StandardPainter, paint_view};
+#[path = "front/faces.rs"]
+mod faces;
+use faces::{Faces, FrontPainter, Looks};
+use scenery::{
+    Button, Camera, FitSettings, Gestures, Input, NoSlots, PointerKind, SceneChanges, SceneView,
+    ViewId, ViewInput, ViewRequest,
+};
+use sceno::{
+    Footprint, InstanceId, ProjectedItem, Representation, RoutedRelation, Scene, Size2, SourceRef,
+    Transform2, Vec2,
+};
+use scenotime::{Revision, SceneEpoch, SceneSnapshot};
 use std::cell::RefCell;
+use std::sync::Arc;
 use uuid::Uuid;
 
 type Swatch = GraphCanvasSwatch<String, MereNodeKind>;
+type Scope = (Option<Uuid>, Option<SessionId>, String);
+type Node = GraphCanvasNode<String, MereNodeKind>;
 
 #[derive(Default)]
 pub(super) struct Front {
@@ -19,12 +30,31 @@ pub(super) struct Front {
 
 #[derive(Debug, Clone, PartialEq)]
 struct Place {
-    scope: (Option<Uuid>, Option<SessionId>, String),
-    camera: cartography::canvas::CameraView,
+    scope: Scope,
+    camera: Camera,
     selected: Option<String>,
     size: (u32, u32),
     tier: u32,
     layout: String,
+}
+
+struct Mounted {
+    view: SceneView,
+    scene: SceneSnapshot,
+    gestures: Gestures,
+    motion: Option<CardMotion>,
+    nodes: Vec<Node>,
+    edges: Vec<GraphCanvasRelation<String>>,
+    scope: Scope,
+    layout: String,
+    size: (u32, u32),
+    tier: u32,
+    source: Option<GraphSource>,
+    physics: bool,
+    picture: Option<Arc<Vec<sprigging::PaintCmd>>>,
+    faces: Faces,
+    colors: Vec<ColorF>,
+    selected: Option<String>,
 }
 
 impl Front {
@@ -32,39 +62,14 @@ impl Front {
         self.mounted
             .borrow()
             .as_ref()
-            .map(|m| Place {
-                scope: m.scope.clone(),
-                camera: m.canvas.camera(),
-                selected: m.selected.clone(),
-                size: m.size,
-                tier: m.tier,
-                layout: m.layout.clone(),
-            })
+            .map(|m| m.place())
             .or_else(|| self.resume.borrow().clone())
     }
 }
 
-struct Mounted {
-    canvas: Canvas,
-    nodes: Vec<GraphCanvasNode<String, MereNodeKind>>,
-    edges: Vec<GraphCanvasRelation<String>>,
-    ids: Vec<Uuid>,
-    scope: (Option<Uuid>, Option<SessionId>, String),
-    layout: String,
-    size: (u32, u32),
-    tier: u32,
-    source: Option<GraphSource>,
-    physics: bool,
-    picture: Option<std::sync::Arc<Vec<sprigging::PaintCmd>>>,
-    accent: Option<[f32; 4]>,
-    selected: Option<String>,
-}
-
 impl std::fmt::Debug for Front {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_tuple("Front")
-            .field(&self.mounted.borrow().as_ref().map(|m| m.canvas.camera()))
-            .finish()
+        f.debug_tuple("Front").field(&self.place()).finish()
     }
 }
 impl Clone for Front {
@@ -82,132 +87,196 @@ impl PartialEq for Front {
 }
 
 impl Mounted {
+    fn place(&self) -> Place {
+        Place {
+            scope: self.scope.clone(),
+            camera: self.view.camera(),
+            selected: self.selected.clone(),
+            size: self.size,
+            tier: self.tier,
+            layout: self.layout.clone(),
+        }
+    }
+
     fn new(
         s: &Swatch,
-        scope: (Option<Uuid>, Option<SessionId>, String),
-        (layout, physics): (&str, bool),
+        scope: Scope,
+        layout: &str,
         tier: u32,
         catalog: (usize, usize),
-        source: Option<&GraphSource>,
+        model: &MereViewModel,
     ) -> Self {
-        let (canvas, ids, scene) = match source {
-            Some(source) => Self::hydrate(s, source, layout, catalog),
-            None => (Self::scratch(s, layout, catalog), Vec::new(), false),
-        };
-        let ids = if source.is_some() {
-            ids
+        let saved = model
+            .source
+            .as_ref()
+            .filter(|_| layout == SAVED_SCENE_LAYOUT)
+            .and_then(saved_for);
+        let mut positions = HashMap::new();
+        let mut sizes = HashMap::new();
+        let mut members = Vec::new();
+        if let Some(saved) = &saved {
+            positions.extend(saved.cartography.iter());
+            sizes.extend(saved.cartography.size_iter());
+        }
+        let nodes = s.graph.nodes[..catalog.0].to_vec();
+        let edges = s.relations[..catalog.1].to_vec();
+        let mut scene = Scene::new();
+        let mut sources = sceno::SourceInterner::for_scene(&scene);
+        let mut keys = HashMap::with_capacity(nodes.len());
+        let mut selected = None;
+        // The swatch already includes solved placements and folded summaries.
+        // The session strip is chrome, never part of the arrangement or motion.
+        for (node, (_, at)) in nodes.iter().zip(s.projected_positions()) {
+            let uuid = Uuid::parse_str(&node.id).ok();
+            members.push(uuid);
+            let (x, y) = uuid
+                .and_then(|id| positions.get(&id).copied())
+                .unwrap_or(at);
+            let diameter = uuid
+                .and_then(|id| sizes.get(&id).copied())
+                .unwrap_or(36.)
+                .clamp(16., 160.);
+            if let Some(saved) = &saved
+                && uuid.is_some_and(|id| saved.selected.contains(&id))
+                && selected.is_none()
+            {
+                selected = Some(node.id.clone());
+            }
+            let source = sources.intern(&mut scene, SourceRef::new("mere", node.id.clone()));
+            keys.insert(&node.id, InstanceId(scene.items.len() as u32));
+            scene.items.push(ProjectedItem {
+                source,
+                space: Scene::WORLD,
+                transform: Transform2::translation(x, y),
+                footprint: Footprint::Circle {
+                    radius: diameter * 0.5,
+                },
+                representation: Representation::Glyph,
+                layer: 0,
+                visible: true,
+                hit: None,
+                channels: vec![],
+            });
+        }
+        scene.relations = edges
+            .iter()
+            .filter(|e| e.visible)
+            .filter_map(|e| {
+                Some(RoutedRelation {
+                    from: *keys.get(&e.from)?,
+                    to: *keys.get(&e.to)?,
+                    space: Scene::WORLD,
+                    form: Default::default(),
+                    points: vec![],
+                    kind: None,
+                    weight: None,
+                    link_key: e.link_key.clone(),
+                    marks: e.marks,
+                    strength: Some(e.strength),
+                })
+            })
+            .collect();
+        let id = ViewId::mint();
+        let scene = SceneSnapshot::from_dense(SceneEpoch(id.0), Revision(0), scene)
+            .expect("resolved mere scene");
+        let size = Size2::new(s.width.max(1) as f32, s.height.max(1) as f32);
+        let mut view = SceneView::new(id, size, Default::default());
+        let motion = (model.physics
+            && cfg!(feature = "front-physics")
+            && !saved.as_ref().is_some_and(|s| s.physics_paused))
+        .then(|| {
+            let mut motion = CardMotion::new();
+            if let Some(saved) = &saved {
+                let stage = saved_scene::scene_spec(saved).ok()?;
+                motion.set_stage(&stage).ok()?;
+            }
+            motion.mount(scene.epoch, &scene.tables, true);
+            Some(motion)
+        })
+        .flatten();
+        let mut faces = Faces::default();
+        if let (Some(source), Some(scene)) = (&model.source, &saved) {
+            faces.members = members;
+            faces.bind(source, scene);
+        }
+        let fit = if let Some(saved) = saved.filter(|_| tier == 0) {
+            let (x, y) = saved.camera_offset;
+            view.set_camera(Camera::flat(Vec2::new(x, y), saved.camera_zoom));
+            false
         } else {
-            s.graph.nodes[..catalog.0].iter().map(|n| node_id(&n.id)).collect()
+            true
         };
-        let mut mounted = Self {
-            canvas,
-            nodes: s.graph.nodes[..catalog.0].to_vec(),
-            edges: s.relations[..catalog.1].to_vec(),
-            ids,
+        let mut m = Self {
+            view,
+            scene,
+            gestures: Gestures::new(Default::default()),
+            motion,
+            nodes,
+            edges,
             scope,
             layout: layout.into(),
             size: (s.width, s.height),
             tier,
-            source: source.cloned(),
-            physics,
+            source: model.source.clone(),
+            physics: model.physics,
             picture: None,
-            accent: None,
-            selected: None,
+            faces,
+            colors: Vec::new(),
+            selected,
         };
-        let paused = mounted.canvas.physics_paused();
-        mounted.canvas.set_physics_paused(!physics || (scene && paused));
-        if !scene || tier > 0 {
-            mounted.fit();
+        m.present();
+        if fit {
+            m.fit();
         }
-        mounted
+        m
     }
 
-    fn hydrate(
-        s: &Swatch,
-        source: &GraphSource,
-        layout: &str,
-        catalog: (usize, usize),
-    ) -> (Canvas, Vec<Uuid>, bool) {
-        let mut canvas = Canvas::with_graph((*source.graph).clone());
-        let (w, h) = (s.width.max(1), s.height.max(1));
-        canvas.resize(w, h);
-        let scene = layout == SAVED_SCENE_LAYOUT
-            && canvas
-                .open_saved_scene(source.graph.facets(), source.container, Some((w, h)))
-                .applied;
-        if scene {
-            canvas.prime_restored_layout(w, h);
-        } else {
-            let arrangement = if layout == SAVED_SCENE_LAYOUT {
-                crate::DEFAULT_LAYOUT
-            } else {
-                layout
-            };
-            canvas.set_layout_strategy(Some(arrangement.to_owned()));
-            canvas.drive_layout_strategy(w, h);
+    fn present(&mut self) {
+        let mut input = ViewInput::new(self.scene.epoch, self.scene.revision, &self.scene.tables);
+        input.changes = SceneChanges::Nothing;
+        if let Some(motion) = &self.motion {
+            input.motion = Some(motion.shifter());
         }
-        canvas.apply_strategy_to_view();
-        let ids = s.graph.nodes[..catalog.0]
-            .iter()
-            .map(|n| node_id(&n.id))
-            .collect();
-        (canvas, ids, scene)
-    }
-
-    fn scratch(s: &Swatch, layout: &str, catalog: (usize, usize)) -> Canvas {
-        let mut graph = Graph::new();
-        let mut keys = HashMap::new();
-        let mut positions = Vec::new();
-        let mut ids = Vec::new();
-        for (node, (_, (x, y))) in s.graph.nodes[..catalog.0]
-            .iter()
-            .zip(s.projected_positions())
-        {
-            let id = node_id(&node.id);
-            let p = PortablePoint::new(x, y);
-            let key = add_node(&mut graph, Some(id), format!("mere-view:{id}"), p);
-            keys.insert(&node.id, key);
-            ids.push(id);
-            positions.push((key, p));
-        }
-        for edge in &s.relations[..catalog.1] {
-            if let (Some(&a), Some(&b)) = (keys.get(&edge.from), keys.get(&edge.to)) {
-                assert_relation(
-                    &mut graph,
-                    a,
-                    b,
-                    RelationClaim::with_label(
-                        mere::profile::core::ids::REL_HYPERLINK,
-                        Some(edge.id.clone()),
-                    ),
-                );
-            }
-        }
-        let mut canvas = Canvas::with_graph(graph);
-        for (id, node) in ids.iter().zip(&s.graph.nodes) {
-            canvas.set_node_title_for(*id, node.label.clone());
-        }
-        canvas.resize(s.width, s.height);
-        canvas.set_layout_strategy(Some(layout.to_owned()));
-        canvas.apply_strategy_positions(&positions);
-        canvas.apply_strategy_to_view();
-        let _ = ids;
-        canvas
-    }
-    fn fit(&mut self) {
-        let (w, h) = self.size;
-        self.canvas.resize(w, h.saturating_sub(self.tier).max(1));
-        self.canvas.fit_visible();
-        let mut camera = self.canvas.camera();
-        camera.offset.1 += self.tier as f32;
-        self.canvas.resize(w, h);
-        self.canvas.set_camera(camera);
+        self.view.present(&input);
         self.picture = None;
     }
-}
 
-fn node_id(key: &str) -> Uuid {
-    Uuid::parse_str(key).unwrap_or_else(|_| Uuid::new_v5(&Uuid::NAMESPACE_OID, key.as_bytes()))
+    fn camera(&mut self, camera: Camera) {
+        if self.view.camera() != camera {
+            self.view.set_camera(camera);
+            self.present();
+        }
+    }
+
+    fn fit(&mut self) {
+        let full = self.view.size();
+        self.view
+            .resize(Size2::new(full.w, (full.h - self.tier as f32).max(1.)));
+        let fitted = self.view.fitted(&FitSettings::map(), None);
+        self.view.resize(full);
+        if let Some(mut camera) = fitted {
+            camera.offset.y += self.tier as f32;
+            self.gestures.set_fitted_zoom(Some(camera.zoom));
+            self.camera(camera);
+        }
+    }
+
+    fn select(&mut self, key: &str, reveal: bool) {
+        let Some(i) = self.nodes.iter().position(|n| n.id == key) else {
+            return;
+        };
+        if reveal && let Some(item) = self.view.item(InstanceId(i as u32)) {
+            let at = item.centre();
+            let mut camera = self.view.camera();
+            camera.offset.x += self.size.0 as f32 * 0.5 - at.x;
+            camera.offset.y += (self.size.1 + self.tier) as f32 * 0.5 - at.y;
+            self.camera(camera);
+        }
+        if self.selected.as_deref() != Some(key) {
+            self.selected = Some(key.into());
+            self.picture = None;
+        }
+    }
 }
 
 impl Front {
@@ -232,57 +301,46 @@ impl Front {
                 && m.tier == tier
                 && m.size == (s.width, s.height)
                 && m.layout == layout
-                && m.source == model.source
+                && match (&m.source, &model.source) {
+                    (Some(old), Some(new)) => old.same_scene(new),
+                    (None, None) => true,
+                    _ => false,
+                }
                 && m.physics == model.physics
         }) {
             let previous = slot
                 .as_ref()
-                .map(|m| {
-                    (
-                        m.scope.clone(),
-                        m.layout.clone(),
-                        (m.size, m.tier),
-                        m.canvas.camera(),
-                        m.selected.clone(),
-                    )
-                })
-                .or_else(|| {
-                    self.resume
-                        .borrow_mut()
-                        .take()
-                        .map(|p| (p.scope, p.layout, (p.size, p.tier), p.camera, p.selected))
-                });
-            let mut mounted = Mounted::new(
-                s,
-                scope,
-                (layout, model.physics),
-                tier,
-                catalog,
-                model.source.as_ref(),
-            );
-            if let Some((scope, layout, size, camera, selected)) = previous
-                && scope == mounted.scope
+                .map(|m| m.place())
+                .or_else(|| self.resume.borrow_mut().take());
+            let mut m = Mounted::new(s, scope, layout, tier, catalog, model);
+            if let Some(place) = previous
+                && place.scope == m.scope
             {
-                if size == (mounted.size, mounted.tier) && layout == mounted.layout {
-                    mounted.canvas.set_camera(camera);
+                if place.size == m.size && place.tier == tier && place.layout == layout {
+                    m.camera(place.camera);
                 }
-                if let Some(key) = selected
-                    && let Some(index) = mounted.nodes.iter().position(|n| n.id == key)
-                {
-                    mounted.canvas.select_member(mounted.ids[index]);
-                    mounted.selected = Some(key);
+                if let Some(selected) = place.selected {
+                    m.select(&selected, false);
                 }
             }
-            *slot = Some(Box::new(mounted));
+            *slot = Some(Box::new(m));
         }
         let m = slot.as_mut().unwrap();
-        if let Some(key) = s.focus.as_ref()
+        // A provider swap changes paint only, including in the middle of a drag.
+        if m.source != model.source {
+            if let Some(source) = &model.source
+                && !m.faces.members.is_empty()
+                && let Some(scene) = saved_for(source)
+            {
+                m.faces.bind(source, &scene);
+                m.picture = None;
+            }
+            m.source = model.source.clone();
+        }
+        if let Some(key) = &s.focus
             && m.selected.as_ref() != Some(key)
-            && let Some(index) = m.nodes.iter().position(|node| &node.id == key)
         {
-            m.canvas.select_member(m.ids[index]);
-            m.selected = Some(key.clone());
-            m.picture = None;
+            m.select(key, false);
         }
         if let Some(key) = &m.selected {
             if let Some(session) = s.selected.take() {
@@ -292,109 +350,144 @@ impl Front {
             s.selected = Some(key.clone());
         }
         let inset = s.node_radius + s.edge_width;
-        for (node, id) in s.graph.nodes.iter_mut().zip(&m.ids) {
-            if let Some((x, y)) = m
-                .canvas
-                .graph()
-                .get_node_key_by_id(*id)
-                .and_then(|k| m.canvas.screen_position_of(k))
-            {
-                node.position = (
-                    (x - inset) / (s.width as f32 - 2. * inset).max(1.),
-                    (y - inset) / (s.height as f32 - 2. * inset).max(1.),
-                );
-            }
+        let size = sprigging::Size {
+            width: s.width as f32,
+            height: s.height as f32,
+        };
+        for item in m.view.items() {
+            let node = &mut s.graph.nodes[item.instance.0 as usize];
+            let centre = item.centre();
+            node.position = s.viewport.unproject((centre.x, centre.y), size, inset);
+            s.node_footprints.push(cambium::GraphCanvasNodeFootprint {
+                id: node.id.clone(),
+                width: item.bounds.size.w,
+                height: item.bounds.size.h,
+            });
         }
     }
 
     pub(super) fn inspect(&self, key: String, reveal: bool) {
+        if let Some(m) = self.mounted.borrow_mut().as_mut() {
+            m.select(&key, reveal);
+        }
+    }
+
+    fn input(&self, event: Input) {
         let mut slot = self.mounted.borrow_mut();
         let Some(m) = slot.as_mut() else { return };
-        let Some(index) = m.nodes.iter().position(|n| n.id == key) else {
-            return;
-        };
-        let id = m.ids[index];
-        m.canvas.select_member(id);
-        if reveal
-            && let Some(at) = m
-                .canvas
-                .graph()
-                .get_node_key_by_id(id)
-                .and_then(|k| m.canvas.screen_position_of(k))
-        {
-            let mut view = m.canvas.camera();
-            view.offset.0 += m.size.0 as f32 / 2. - at.0;
-            view.offset.1 += (m.size.1 + m.tier) as f32 / 2. - at.1;
-            m.canvas.set_camera(view);
+        if let Ok(handled) = m.gestures.handle(m.view.stamp(), &event, &m.view, &NoSlots) {
+            for request in handled.requests {
+                if let ViewRequest::Camera(camera) = request {
+                    m.camera(camera);
+                }
+            }
         }
-        m.selected = Some(key);
-        m.picture = None;
     }
+
     pub(super) fn pointer(&self, phase: cambium::PointerPhase, at: (f32, f32)) {
         use cambium::PointerPhase::*;
-        if let Some(m) = self.mounted.borrow_mut().as_mut() {
-            match phase {
-                Down => m.canvas.pointer_down(PointerButton::Middle, at.0, at.1),
-                Move => m.canvas.cursor_moved(at.0, at.1),
-                Up => m.canvas.pointer_up(PointerButton::Middle, at.0, at.1),
-                Cancel => m.canvas.pointer_cancel(),
-            };
-            m.picture = None;
-        }
+        let at = Vec2::new(at.0, at.1);
+        let held = Default::default();
+        self.input(match phase {
+            Down => Input::Down {
+                pointer: 0,
+                kind: PointerKind::Mouse,
+                button: Button::Middle,
+                at,
+                held,
+                time: 0,
+            },
+            Move => Input::Move {
+                pointer: 0,
+                at,
+                held,
+            },
+            Up => Input::Up {
+                pointer: 0,
+                at,
+                held,
+                time: 0,
+            },
+            Cancel => Input::Cancel { pointer: 0 },
+        });
     }
     pub(super) fn zoom(&self, at: (f32, f32), dy: f32) {
-        if let Some(m) = self.mounted.borrow_mut().as_mut() {
-            gestures::wheel_zoom(&mut m.canvas, at, dy);
-            m.picture = None;
-        }
+        self.input(Input::Wheel {
+            at: Vec2::new(at.0, at.1),
+            delta: Vec2::new(0., dy),
+            held: Default::default(),
+        });
     }
     pub(super) fn fit(&self) {
         if let Some(m) = self.mounted.borrow_mut().as_mut() {
             m.fit();
         }
     }
+    // Both the swatch and the leaf can be read more than once per frame, in
+    // either order. Advance only on a host update, never as a side effect of paint.
+    #[cfg(feature = "front-physics")]
+    pub(super) fn advance(&self) {
+        if let Some(m) = self.mounted.borrow_mut().as_mut()
+            && let Some(motion) = &mut m.motion
+            && motion.is_settling()
+        {
+            motion.tick();
+            m.present();
+        }
+    }
+
     pub(super) fn leaf(&self, s: &Swatch, palette: impl Fn(&MereNodeKind) -> ColorF) -> FrontLeaf {
         let mut slot = self.mounted.borrow_mut();
-        let mounted = slot
-            .as_mut()
-            .expect("swatch projects its front canvas before paint");
-        let marks: Vec<_> = s
-            .graph
-            .nodes
-            .iter()
-            .zip(s.projected_positions())
-            .filter(|(n, _)| matches!(n.kind, MereNodeKind::Graph(_)))
-            .map(|(n, (_, at))| (at, palette(&n.kind)))
-            .collect();
-        let accent = marks
-            .first()
-            .map(|(_, c)| [c.r, c.g, c.b, c.a])
-            .unwrap_or([0.4, 0.5, 0.55, 1.]);
-        if mounted.accent != Some(accent) {
-            mounted.canvas.set_palette([0., 0., 0., 0.], accent);
-            mounted.accent = Some(accent);
-            mounted.picture = None;
+        let m = slot.as_mut().expect("projected before paint");
+        let mut changed = m.colors.len() != m.nodes.len();
+        for (i, node) in m.nodes.iter().enumerate() {
+            let color = palette(&node.kind);
+            if let Some(old) = m.colors.get_mut(i) {
+                if *old != color {
+                    changed = true;
+                    *old = color;
+                }
+            } else {
+                m.colors.push(color);
+            }
         }
-        if !mounted.canvas.physics_paused() {
-            mounted.picture = None;
+        if changed {
+            m.picture = None;
         }
-        let paint = mounted
+        let paint = m
             .picture
             .get_or_insert_with(|| {
-                std::sync::Arc::new(mounted.canvas.embedded_graph_paint(s.width, s.height))
+                let style = PaintStyle::default();
+                let looks = Looks {
+                    colors: &m.colors,
+                    style: &style,
+                    faces: &m.faces,
+                    selected: m
+                        .nodes
+                        .iter()
+                        .position(|n| Some(&n.id) == m.selected.as_ref()),
+                };
+                let mut painter = FrontPainter {
+                    standard: StandardPainter::new(&m.view, &m.scene.tables, &style, &looks),
+                    faces: &m.faces,
+                    paths: Vec::new(),
+                };
+                Arc::new(paint_view(&m.view, None, &mut painter).commands)
             })
             .clone();
-        let tier = (mounted.tier > 0).then(|| {
+        let tier = (m.tier > 0).then(|| {
             let mut hud = s.clone();
-            hud.graph.nodes.drain(..mounted.nodes.len());
-            hud.relations.drain(..mounted.edges.len());
+            hud.graph.nodes.drain(..m.nodes.len());
+            hud.relations.drain(..m.edges.len());
+            hud.node_footprints
+                .truncate(hud.node_footprints.len() - m.nodes.len());
             hud.paint_leaf(palette)
         });
         FrontLeaf {
             tier,
-            top: mounted.tier as f32,
+            top: m.tier as f32,
             paint,
-            marks,
+            resources: m.faces.resources.clone(),
             size: sprigging::Size {
                 width: s.width as f32,
                 height: s.height as f32,
@@ -404,11 +497,17 @@ impl Front {
     }
 }
 
+fn saved_for(source: &GraphSource) -> Option<cartography::saved_scene::SavedSceneV3> {
+    scene_host::find_scene(source.graph.facets(), &source.graph, source.container)?
+        .ok()
+        .filter(|scene| saved_scene::validate_scene(scene).is_ok())
+}
+
 pub struct FrontLeaf {
     tier: Option<cambium::GraphCanvas>,
     top: f32,
-    paint: std::sync::Arc<Vec<sprigging::PaintCmd>>,
-    marks: Vec<((f32, f32), ColorF)>,
+    paint: Arc<Vec<sprigging::PaintCmd>>,
+    resources: Arc<scenery::paint::Resources>,
     size: sprigging::Size,
     dirty: bool,
 }
@@ -419,10 +518,13 @@ impl sprigging::Leaf for FrontLeaf {
     fn paint(&mut self, cx: &mut sprigging::PaintCx<'_>) {
         cx.push_clip_rect(0., self.top, self.size.width, self.size.height - self.top);
         for cmd in self.paint.iter() {
-            cx.emit(cmd.clone());
-        }
-        for ((x, y), color) in &self.marks {
-            cx.fill_rect(x - 2., y - 2., 4., 4., *color);
+            if let sprigging::PaintCmd::DrawImage(item) = cmd {
+                if let Some(pixels) = self.resources.images.get(item.image_key.1 as usize) {
+                    cx.draw_image(item.clone(), pixels.clone());
+                }
+            } else {
+                cx.emit(cmd.clone());
+            }
         }
         cx.pop_clip();
         if let Some(tier) = &mut self.tier {
@@ -441,8 +543,8 @@ impl MereViewState {
     pub fn camera_bookmark(&self) -> Option<cambium::scope_navigation::ScopeCamera> {
         let camera = self.front.place()?.camera;
         Some(cambium::scope_navigation::ScopeCamera {
-            x: camera.offset.0,
-            y: camera.offset.1,
+            x: camera.offset.x,
+            y: camera.offset.y,
             zoom: camera.zoom,
         })
     }
@@ -451,11 +553,10 @@ impl MereViewState {
         if bookmark.valid()
             && let Some(m) = self.front.mounted.borrow_mut().as_mut()
         {
-            m.canvas.set_camera(cartography::canvas::CameraView {
-                offset: (bookmark.x, bookmark.y),
-                zoom: bookmark.zoom,
-            });
-            m.picture = None;
+            m.camera(Camera::flat(
+                Vec2::new(bookmark.x, bookmark.y),
+                bookmark.zoom,
+            ));
         }
     }
 }

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use uuid::Uuid;
 
@@ -241,32 +241,4 @@ fn assign_node_memberships(
             }),
         }
     }
-}
-
-pub(crate) fn import_records_from_legacy_provenance<'a>(
-    nodes: impl IntoIterator<Item = (Uuid, &'a [NodeImportProvenance])>,
-    imported_at_secs: u64,
-) -> Vec<ImportRecord> {
-    let mut grouped = BTreeMap::<(String, String), Vec<ImportRecordMembership>>::new();
-    for (node_id, provenance) in nodes {
-        for source in provenance {
-            grouped
-                .entry((source.source_id.clone(), source.source_label.clone()))
-                .or_default()
-                .push(ImportRecordMembership {
-                    node_id: node_id.to_string(),
-                    suppressed: false,
-                });
-        }
-    }
-    grouped
-        .into_iter()
-        .map(|((source_id, source_label), memberships)| ImportRecord {
-            record_id: format!("import-record:{source_id}"),
-            source_id,
-            source_label,
-            imported_at_secs,
-            memberships,
-        })
-        .collect()
 }

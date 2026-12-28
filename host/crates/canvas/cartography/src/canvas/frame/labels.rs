@@ -2,9 +2,10 @@ use euclid::default::{Box2D, Point2D};
 use genet_scripted_dom::{NodeId as DomNodeId, ScriptedDom};
 use layout_dom_api::LayoutDom;
 
-use super::bodies::{ScreenBody, nearest};
+use super::bodies::ScreenBody;
 use crate::canvas::Canvas;
-use crate::canvas::node_billboard::NodeBillboard;
+use scenery::labels::{LabelSettings, LabelSide, LabelWish, Sides, cut_end, label_rect, place_labels};
+use sceno::{Rect, Size2, Vec2};
 use crate::canvas::node_looks::{Rung, marks};
 
 pub const DEFAULT_LABEL_BUDGET: usize = 40;
@@ -15,12 +16,7 @@ const CAPTION_LINE_PX: f32 = 18.0;
 const CAPTION_GAP_PX: f32 = 2.0;
 
 pub(crate) fn caption_text(label: &str) -> String {
-    if label.chars().count() <= CAPTION_MAX_CHARS {
-        return label.to_string();
-    }
-    let mut cut: String = label.chars().take(CAPTION_MAX_CHARS - 1).collect();
-    cut.push('…');
-    cut
+    cut_end(label, CAPTION_MAX_CHARS).into_owned()
 }
 
 pub(crate) fn set_caption(dom: &mut ScriptedDom, caption: DomNodeId, label: &str) {
@@ -29,18 +25,6 @@ pub(crate) fn set_caption(dom: &mut ScriptedDom, caption: DomNodeId, label: &str
         .next()
         .filter(|text| dom.text(*text).is_some());
     dom.set_text_content(text.unwrap_or(caption), label);
-}
-
-pub(crate) fn caption_rect(body: NodeBillboard, chars: usize, scale: f32) -> Box2D<f32> {
-    let half_width = (chars as f32 * CAPTION_CHAR_PX) * body.zoom * scale * 0.5;
-    let top = body.center.y + (body.local_side * 0.5 + CAPTION_GAP_PX) * body.zoom;
-    Box2D::new(
-        Point2D::new(body.center.x - half_width, top),
-        Point2D::new(
-            body.center.x + half_width,
-            top + CAPTION_LINE_PX * body.zoom * scale,
-        ),
-    )
 }
 
 const CAPTION_FONT_PX: f32 = 14.0;
@@ -66,28 +50,34 @@ pub(crate) fn caption_scale(zoom: f32, min_px: Option<f32>) -> f32 {
 
 const LOOK_PAST_BUDGET: usize = 64;
 
-pub(crate) fn choose_labels(
-    candidates: impl IntoIterator<Item = (usize, Box2D<f32>)>,
-    budget: usize,
-) -> Vec<usize> {
-    let mut placed: Vec<Box2D<f32>> = Vec::new();
-    let mut labelled = Vec::new();
-    for (index, rect) in candidates {
-        if labelled.len() >= budget {
-            break;
-        }
-        if placed.iter().any(|held| held.intersects(&rect)) {
-            continue;
-        }
-        placed.push(rect);
-        labelled.push(index);
-    }
-    labelled
+fn choose_labels(wishes: impl IntoIterator<Item=LabelWish>, budget: usize) -> Vec<scenery::labels::PlacedLabel> {
+    place_labels(wishes, &[], Size2::default(), &LabelSettings {
+        budget, look_past: LOOK_PAST_BUDGET, spacing: 0., inside: false, drop_crowded: true,
+    })
 }
 
 impl Canvas {
     fn labels_all_in_view(&self, in_view: usize) -> bool {
         self.node_tier.labels_all_when_few && in_view <= self.node_tier.label_budget
+    }
+
+    fn caption_wish(&self, item: &ScreenBody, scale: f32) -> LabelWish {
+        let chars = self.map_label(item.instance).chars().take(CAPTION_MAX_CHARS).count();
+        let bounds = item.bounds;
+        let zoom = item.body.zoom;
+        LabelWish {
+            instance: item.instance,
+            body: Rect::new(Vec2::new(bounds.min.x, bounds.min.y), Size2::new(bounds.width(), bounds.height())),
+            text: Size2::new(chars as f32 * CAPTION_CHAR_PX * zoom * scale, CAPTION_LINE_PX * zoom * scale),
+            gap: CAPTION_GAP_PX * zoom,
+            sides: Sides::only(LabelSide::Below),
+            squeeze: false,
+        }
+    }
+
+    pub(super) fn map_caption_rect(&self, item: &ScreenBody, scale: f32) -> Box2D<f32> {
+        let r = label_rect(&self.caption_wish(item, scale), LabelSide::Below, Size2::default(), false);
+        Box2D::new(Point2D::new(r.origin.x, r.origin.y), Point2D::new(r.origin.x + r.size.w, r.origin.y + r.size.h))
     }
 
     pub(super) fn label_bodies(&self, bodies: &mut [ScreenBody]) {
@@ -105,18 +95,19 @@ impl Canvas {
             })
             .map(|(index, body)| (!body.has(marks::FIRST), body.from_centre, index))
             .collect();
-        nearest(&mut waiting, budget.saturating_mul(LOOK_PAST_BUDGET), |a, b| {
+        scenery::cull::keep_first(&mut waiting, budget.saturating_mul(LOOK_PAST_BUDGET), |a, b| {
             a.0.cmp(&b.0)
                 .then(a.1.total_cmp(&b.1))
-                .then(bodies[a.2].key.cmp(&bodies[b.2].key))
+                .then(bodies[a.2].instance.cmp(&bodies[b.2].instance))
         });
-        let captions = waiting.iter().map(|&(_, _, index)| {
-            let label = self.graph.node_display_label(bodies[index].key);
-            let chars = label.chars().take(CAPTION_MAX_CHARS).count();
-            (index, caption_rect(bodies[index].body, chars, scale))
-        });
-        for index in choose_labels(captions, budget) {
-            bodies[index].marks |= marks::LABELLED;
+        let captions = waiting.iter().map(|&(_, _, index)| self.caption_wish(&bodies[index], scale));
+        let mut chosen = choose_labels(captions, budget).into_iter().peekable();
+        for (_, _, index) in waiting {
+            let Some(label) = chosen.peek() else {break};
+            if label.instance == bodies[index].instance {
+                bodies[index].marks |= marks::LABELLED;
+                chosen.next();
+            }
         }
     }
 
@@ -185,14 +176,15 @@ impl Canvas {
             self.graph_grammar,
             self.grammar_labels_at_rest
         );
-        for (key, gnode) in self.gnode_of.iter().take(6) {
-            let caption = dom.dom_children(*gnode).next();
+        for (id, slot) in self.node_tier.assigner.holders().take(6) {
+            let gnode = self.node_tier.dom[slot].gnode;
+            let caption = dom.dom_children(gnode).next();
             let class = dom
-                .attribute(*gnode, &Namespace::from(""), &LocalName::from("class"))
+                .attribute(gnode, &Namespace::from(""), &LocalName::from("class"))
                 .unwrap_or_default();
             out.push_str(&format!(
                 " | {} [{}] visible={:?} box={:?}",
-                self.graph.node_display_label(*key),
+                self.map_label(id),
                 class,
                 caption.map(|c| self.node_document.rendered_visible(c)),
                 caption.and_then(|c| self.node_document.fragment_rect(c)),

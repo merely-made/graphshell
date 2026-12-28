@@ -169,7 +169,10 @@ pub struct Guest {
     request: ProjectionRequest,
     pub data: Option<Data>,
     _transport: Arc<IrohTransport>,
+    _closing: CloseEndpoint,
 }
+mod closing;
+use closing::CloseEndpoint;
 impl Guest {
     pub fn peer_paths(&self) -> Result<Vec<transport::PeerPath>, String> {
         let peer = transport::PeerID::from_bytes(&self.invitation.owner.peer())
@@ -228,6 +231,7 @@ impl Guest {
             negotiated: false,
             request,
             data: None,
+            _closing: CloseEndpoint(transport.clone(), runtime.handle().clone()),
             _transport: transport,
         };
         guest.refresh()?;
@@ -441,12 +445,15 @@ mod tests {
             .unwrap();
         let mut host = host(shared.clone()).unwrap();
         let ledger = host.revocations().clone();
+        let (ended, close) = std::sync::mpsc::channel();
         let served = runtime.spawn(async move {
             loop {
                 match host.accept_one(&*transport, now_ms).await {
                     Ok(Ok(session)) => {
+                        let ended = ended.clone();
                         tokio::spawn(async move {
                             let _ = session.finished().await;
+                            let _ = ended.send(());
                         });
                     },
                     Ok(Err(_)) => {},
@@ -454,6 +461,8 @@ mod tests {
                 }
             }
         });
+        drop(Guest::connect(&runtime, &b, invitation.clone(), contact.clone()).unwrap());
+        close.recv_timeout(Duration::from_secs(6)).expect("guest did not close its projection");
         let mut guest = Guest::connect(&runtime, &b, invitation.clone(), contact.clone()).unwrap();
         assert_eq!(guest.data.as_ref().unwrap().nodes.len(), 0);
         let edit = guest.data.as_ref().unwrap().edit(Operation::Add {

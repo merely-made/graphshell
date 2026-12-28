@@ -168,9 +168,8 @@ impl Canvas {
             && drag.moved
             && !self.permits(drag.node, ArrangementAction::Drag)
         {
-            self.drag = None;
-            self.physics.set_dragging(false);
-            self.release_dragged(drag.node);
+            self.map_gestures.refuse_move();
+            self.finish_pointer_move(false);
         }
     }
 }

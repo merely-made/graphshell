@@ -753,6 +753,86 @@ summary = "Warn that temporary deposits retain attribution and cannot gain recip
 amends = ["document-parts D9", "document-parts D16", "document-parts D19"]
 plans = ["document-parts"]
 
+[decisions."document-parts D22"]
+title = "Map keyboard shortcut (Mark, 2026-12-26)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Use P for document parts on both Maps and keep F4 as a native alias."
+amends = ["document-parts D10"]
+plans = ["document-parts"]
+
+[decisions."document-parts D23"]
+title = "Insert in a browser (Mark, 2026-12-26)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Insert exact citations in an editable private graph note or through an authorized native editor."
+amends = ["document-parts D3", "document-parts D11"]
+plans = ["document-parts"]
+
+[decisions."document-parts D24"]
+title = "Video clips (Mark, 2026-12-26)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Use installed platform codecs for safe video selections with per-file availability."
+amends = ["document-parts D3", "document-parts D7"]
+plans = ["document-parts"]
+
+[decisions."document-parts D25"]
+title = "One-use local editor pairing (Mark, 2026-12-26)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Review one locally paired insertion against the open native note."
+amends = ["document-parts D23"]
+plans = ["document-parts"]
+
+[decisions."document-parts D26"]
+title = "Exact original address in Knot (Mark, 2026-12-27)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Reopen exact source targets from versioned Knot evidence URIs."
+amends = ["document-parts D23", "document-parts D25"]
+plans = ["document-parts"]
+
+[decisions."document-parts D27"]
+title = "Detached private records (Mark, 2026-12-27)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Journal private references and retained guest origins independently of surface membership."
+amends = ["document-parts D11", "document-parts D14"]
+plans = ["document-parts"]
+
+[decisions."document-parts D28"]
+title = "Exact selection in Read (Mark, 2026-12-27)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Prefer native reveal and otherwise give the exact selection its own labeled Read view."
+amends = ["document-parts D2"]
+plans = ["document-parts"]
+
+[decisions."document-parts D29"]
+title = "Paint the actual selection (Mark, 2026-12-27)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Verify visible text selection on both updated Genet consumers."
+draws_on = ["document-parts D28"]
+plans = ["document-parts"]
+
+[decisions."document-parts D30"]
+title = "Adaptive Map detail (Mark, 2026-12-27)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Offer simpler distant marks on crowded Maps while retaining full detail at focus."
+amends = ["document-parts D10"]
+plans = ["document-parts"]
+
+[decisions."document-parts D31"]
+title = "Detail per Map (Mark, 2026-12-27)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Store a private default and permit local overrides per Map."
+amends = ["document-parts D30"]
+plans = ["document-parts"]
+
 [decisions."engine-binding D1"]
 title = "The host reports the Resource digest through an accessor, not in the snapshot (Mark, 2026-11-23)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-19_engine_binding_plan.md"

@@ -11,11 +11,9 @@ use super::build::hyperlink;
 use super::edge_cells::{
     LinkAppearanceSegment, link_hit_test_segments_mapped, links_in_rect_segments_mapped,
 };
-use super::node_billboard::Projector;
 use super::seiche_bridge::seed_cluster;
 use super::{
-    CLICK_SLOP, Canvas, ContextRequest, Drag, EDGE_PICK_TOL, EmptyPress, ORBIT_TILT_PER_PX,
-    ORBIT_YAW_PER_PX, PointerButton, SETTLE_TICKS, WHEEL_PAN_SCALE, ZOOM_STEP,
+    Canvas, ContextRequest, Drag, EDGE_PICK_TOL, PointerButton, SETTLE_TICKS,
 };
 use seiche::Role;
 
@@ -65,10 +63,10 @@ impl Canvas {
         if !self.permits(key, ArrangementAction::Drag) {
             return false;
         }
-        let Some(position) = self.view.position_of(key) else {
-            return false;
-        };
+        let Some(id) = self.map_scene.focused(key) else {return false};
+        let Some(position) = self.map_position(id) else {return false};
         let next = Point2D::new(position.x + dx, position.y + dy);
+        if self.move_presented_item(id,next) {return true}
         self.pinned_nodes.insert(key);
         self.place_pinned_node(key, next);
         self.settle_physics(SETTLE_TICKS / 3);
@@ -362,12 +360,11 @@ impl Canvas {
         let anchor = origin
             .and_then(|k| self.view.position_of(k))
             .unwrap_or(Point2D::new(0.0, 0.0));
-        let seed = Point2D::new(anchor.x + 12.0, anchor.y + 12.0);
         let key = graph_apply::add_node(
             &mut self.graph,
             Some(id),
             url.to_string(),
-            PortablePoint::new(seed.x, seed.y),
+            PortablePoint::new(anchor.x, anchor.y),
         );
         if let Some(origin) = origin {
             let _ = apply_graph_delta(
@@ -391,9 +388,8 @@ impl Canvas {
         }
         self.graph.derive_containment_for(key);
         self.reconcile_derived();
-        self.view.set_position(key, seed);
+        self.place_arrivals(origin, &[key]);
         self.reset_frame_time();
-        self.physics.seed(vec![(key, seed)]);
         self.select_only(key);
         self.settle_physics(SETTLE_TICKS);
         key

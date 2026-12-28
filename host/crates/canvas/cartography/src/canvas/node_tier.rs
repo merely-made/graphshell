@@ -1,6 +1,5 @@
 mod data;
 mod frame;
-mod lod;
 mod pool;
 
 #[cfg(feature = "gpu-nodes")]
@@ -12,7 +11,7 @@ mod gpu_tests;
 mod tests;
 
 pub(crate) use data::{NodeCpuData, ShownPages};
-pub(crate) use lod::SlotAssigner;
+type SlotAssigner = scenery::choice::Seats<sceno::InstanceId>;
 pub(crate) use pool::PoolDom;
 
 use super::Canvas;
@@ -85,6 +84,7 @@ pub(crate) struct NodeTier {
     pub(crate) max_dom: usize,
     pub(crate) min_dom_side: f32,
     pub(crate) min_face_side: f32,
+    pub(crate) adaptive_detail: bool,
     pub(crate) label_budget: usize,
     pub(crate) labels_all_when_few: bool,
     pub(crate) assigner: SlotAssigner,
@@ -106,6 +106,7 @@ impl NodeTier {
             max_dom: DEFAULT_MAX_DOM_GNODES,
             min_dom_side: DEFAULT_MIN_DOM_SIDE_PX,
             min_face_side: DEFAULT_MIN_FACE_SIDE_PX,
+            adaptive_detail: false,
             label_budget: crate::canvas::frame::labels::DEFAULT_LABEL_BUDGET,
             labels_all_when_few: true,
             assigner: SlotAssigner::default(),
@@ -175,6 +176,18 @@ impl Canvas {
 
     pub fn min_face_side_px(&self) -> f32 {
         self.node_tier.min_face_side
+    }
+
+    /// When there are more items in view than DOM seats, use just the
+    /// existing body for distant items below the DOM size threshold.
+    /// Focus keeps its face even below the normal icon threshold.
+    /// This is a paint choice: neither the scene nor hit targets change.
+    pub fn set_adaptive_detail(&mut self, on: bool) {
+        self.node_tier.adaptive_detail = on;
+    }
+
+    pub fn adaptive_detail(&self) -> bool {
+        self.node_tier.adaptive_detail
     }
 
     pub fn gpu_node_stats(&self) -> NodeTierStats {

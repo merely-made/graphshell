@@ -30,7 +30,7 @@ fn grid_canvas() -> (Canvas, Vec<NodeKey>) {
 }
 
 fn holders(canvas: &Canvas) -> HashMap<NodeKey, usize> {
-    canvas.node_tier.assigner.holders().collect()
+    canvas.node_tier.assigner.holders().map(|(id, slot)| (canvas.map_scene.page(id).unwrap(), slot)).collect()
 }
 
 fn farthest_on_screen(canvas: &Canvas, keys: &[NodeKey]) -> NodeKey {
@@ -51,7 +51,6 @@ fn farthest_on_screen(canvas: &Canvas, keys: &[NodeKey]) -> NodeKey {
 fn the_pool_is_bounded_and_every_other_node_is_gpu_only() {
     let (mut canvas, keys) = grid_canvas();
     canvas.frame(1000, 800);
-    assert_eq!(canvas.gnode_of.len(), CAP);
     assert_eq!(canvas.node_tier.assigner.len(), CAP);
     let shown = canvas
         .node_tier
@@ -79,7 +78,7 @@ fn the_selected_node_holds_a_gnode_and_assignment_is_stable_across_frames() {
     let far = farthest_on_screen(&canvas, &keys);
     canvas.select_only(far);
     canvas.frame(1000, 800);
-    assert!(canvas.node_tier.assigner.holds(far));
+    assert!(canvas.page_element(far).is_some());
     let before = holders(&canvas);
     canvas.frame(1000, 800);
     assert_eq!(holders(&canvas), before, "a still scene moves no gnode");
@@ -126,12 +125,17 @@ fn rows_carry_shape_state_and_flags_and_links_name_both_ends() {
     let bits = |key: NodeKey| cpu.flags_of(key.index());
     let seen = flags::VISIBLE | flags::LINKED;
     assert_eq!(bits(far), seen | flags::LOUD, "its element draws the body");
-    let drawn = keys
-        .iter()
-        .copied()
-        .find(|key| !canvas.node_tier.assigner.holds(*key))
-        .unwrap();
-    assert_eq!(bits(drawn), seen | flags::BODY);
+    // The packed grid includes cards above visible faces. They belong
+    // to the ordered paint list instead of the texture behind that list.
+    let mut gpu = 0;
+    for &key in &keys {
+        let direct = canvas.looks.marks(key) & crate::canvas::node_looks::marks::DIRECT != 0;
+        let texture = canvas.page_element(key).is_none() && !direct;
+        let expected = if texture { seen | flags::BODY } else { seen };
+        assert_eq!(bits(key) & !flags::LOUD, expected, "{key:?}");
+        gpu += usize::from(texture);
+    }
+    assert!(gpu > 0);
     assert_eq!(attr(keys[5])[3] & 3, super::data::shape::HEXAGON);
     assert_eq!(attr(far)[2] & 0xffffff, 232 | 150 << 8 | 40 << 16);
     assert_eq!(cpu.order.len(), keys.len());
@@ -183,12 +187,12 @@ fn a_still_frame_changes_no_rows_and_a_selection_changes_only_a_few() {
 fn node_body_rect_reads_the_dom_for_a_gnode_and_the_billboard_for_the_rest() {
     let (mut canvas, keys) = grid_canvas();
     canvas.frame(1000, 800);
-    let held = canvas.node_tier.assigner.holders().next().unwrap().0;
+    let held = *holders(&canvas).keys().next().unwrap();
     let plain = keys
         .iter()
         .copied()
         .find(|key| {
-            !canvas.node_tier.assigner.holds(*key)
+            canvas.page_element(*key).is_none()
                 && canvas.node_billboard(*key).is_some_and(|b| {
                     let r = b.screen_rect();
                     r.min.x > 0.0 && r.min.y > 0.0 && r.max.x < 1000.0 && r.max.y < 800.0
@@ -264,4 +268,31 @@ fn swapping_one_hidden_link_for_another_rebuilds_the_link_list() {
     canvas.set_hidden_link_keys([second]);
     canvas.frame(1000, 800);
     assert!(drawn(&canvas, 0, 1) && !drawn(&canvas, 30, 31));
+}
+
+#[test]
+fn a_retired_instance_cannot_upload_the_pages_old_look_or_location() {
+    let (mut canvas, keys) = grid_canvas();
+    canvas.frame(1000, 800);
+    let key = keys[5];
+    let row = key.index();
+    let shown = super::ShownPages::default();
+    let position = |canvas: &Canvas| {
+        canvas.map_scene.upload_positions(&canvas.places)
+            .skip(4 * row).take(4).collect::<Vec<_>>()
+    };
+    let body = |canvas: &Canvas| {
+        canvas.map_scene.upload_body(row, &canvas.looks, &shown)
+            .map(|body| body.solid.side)
+    };
+    let id = canvas.map_scene.primary(key).unwrap();
+    assert_eq!(body(&canvas), Some(canvas.map_scene.solid(id).unwrap().side));
+    assert_ne!(position(&canvas), [0; 4]);
+
+    // A graph row and its cached look alone no longer suffice.
+    canvas.map_scene.retire(key);
+    assert!(canvas.looks.look(key).is_some());
+    assert!(canvas.places.get(key).is_some());
+    assert_eq!(body(&canvas), None);
+    assert_eq!(position(&canvas), [0; 4]);
 }

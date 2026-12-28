@@ -38,12 +38,15 @@ fn id(canvas: &Canvas, key: NodeKey) -> uuid::Uuid {
 
 fn bodies_of(canvas: &mut Canvas) -> Vec<ScreenBody> {
     canvas.refresh_looks();
-    canvas.screen_bodies((800, 600), |_| true)
+    canvas.screen_bodies((800, 600), &Default::default())
 }
 
 fn painted(canvas: &mut Canvas, key: NodeKey) -> Vec<([u8; 3], f32, LayoutRect, bool)> {
     let bodies = bodies_of(canvas);
-    let body: Vec<_> = bodies.into_iter().filter(|body| body.key == key).collect();
+    let body: Vec<_> = bodies
+        .into_iter()
+        .filter(|body| canvas.map_scene.page(body.instance) == Some(key))
+        .collect();
     assert_eq!(body.len(), 1, "the page is on screen");
     canvas
         .body_cmds(&body)
@@ -53,7 +56,9 @@ fn painted(canvas: &mut Canvas, key: NodeKey) -> Vec<([u8; 3], f32, LayoutRect, 
                 PaintCmd::DrawRect(rect) => (rect.placement.bounds, rect.color, true),
                 PaintCmd::DrawPath(path) => (
                     path.placement.bounds,
-                    path.fill.or(path.stroke.map(|stroke| stroke.color)).unwrap(),
+                    path.fill
+                        .or(path.stroke.map(|stroke| stroke.color))
+                        .unwrap(),
                     path.fill.is_some(),
                 ),
                 other => panic!("a body is a shape: {other:?}"),
@@ -95,7 +100,10 @@ fn every_shape_paints_inside_its_own_box() {
     ] {
         canvas.set_node_shapes(HashMap::from([(id(&canvas, keys[3]), shape)]));
         let shapes = bodies_of(&mut canvas);
-        let body = shapes.iter().find(|body| body.key == keys[3]).unwrap();
+        let body = shapes
+            .iter()
+            .find(|body| canvas.map_scene.page(body.instance) == Some(keys[3]))
+            .unwrap();
         let cmds = canvas.body_cmds(std::slice::from_ref(body));
         assert_eq!(cmds.len(), 1, "{shape:?}");
         match &cmds[0] {
@@ -148,7 +156,10 @@ fn the_grammar_marks_reach_painted_bodies() {
 
     let selected = painted(&mut canvas, keys[2]);
     assert_eq!(selected.len(), 2, "a ring under the body");
-    assert_eq!((selected[0].0, selected[1].0), (caption, palette::SELECTED.bg));
+    assert_eq!(
+        (selected[0].0, selected[1].0),
+        (caption, palette::SELECTED.bg)
+    );
     assert!((selected[0].2.min.x - (selected[1].2.min.x - 2.0)).abs() < 0.01);
 
     let retained = painted(&mut canvas, keys[1]);
@@ -182,13 +193,17 @@ fn a_full_view_seats_the_marked_then_the_captioned_then_the_near() {
     canvas.select_only(keys[299]);
     canvas.refresh_looks();
     canvas.update_node_document();
-    let mut bodies = canvas.screen_bodies((800, 600), |_| true);
+    let mut bodies = canvas.screen_bodies((800, 600), &Default::default());
     canvas.label_bodies(&mut bodies);
     let labelled = bodies.iter().filter(|b| b.has(marks::LABELLED)).count();
     assert_eq!(labelled, 3);
     let chosen = canvas.seat_bodies(&mut bodies);
     assert_eq!(chosen.len(), 12);
-    assert_eq!(bodies[chosen[0]].key, keys[299], "the selected page is first");
+    assert_eq!(
+        canvas.map_scene.page(bodies[chosen[0]].instance),
+        Some(keys[299]),
+        "the selected page is first"
+    );
     assert!(
         bodies
             .iter()
@@ -199,7 +214,139 @@ fn a_full_view_seats_the_marked_then_the_captioned_then_the_near() {
     canvas.camera.zoom = 0.2;
     canvas.refresh_looks();
     canvas.update_node_document();
-    let mut bodies = canvas.screen_bodies((800, 600), |_| true);
+    let mut bodies = canvas.screen_bodies((800, 600), &Default::default());
     let chosen = canvas.seat_bodies(&mut bodies);
     assert_eq!(chosen.len(), 1, "tiny pages need no element");
+}
+
+#[test]
+fn a_nearer_body_covers_the_far_face_it_takes_the_click_from() {
+    use crate::canvas::{DerivedFacePalette, Face};
+    let (mut canvas, keys) = spread(2, 1.);
+    // The far page at the centre gets the one pooled element, and
+    // the nearer page is painted directly.
+    canvas.set_max_dom_gnodes(1);
+    canvas.land_paused_positions(&[
+        (keys[0], PortablePoint::zero()),
+        (keys[1], PortablePoint::new(0., 1.)),
+    ]);
+    canvas.set_derived_face_palette(DerivedFacePalette::new([[255, 0, 0, 255]; 8]));
+    canvas.set_node_face(id(&canvas, keys[1]), Face::Bare);
+    canvas.set_node_shapes(HashMap::from([(id(&canvas, keys[1]), NodeShape::Square)]));
+    let cmds = canvas.embedded_graph_paint(800, 600);
+    let near = canvas.node_billboard(keys[1]).unwrap();
+    assert_eq!(
+        canvas.pick_at((near.center.x, near.center.y)),
+        Some(keys[1])
+    );
+    let face = cmds
+        .iter()
+        .rposition(|cmd| {
+            matches!(cmd, PaintCmd::DrawPath(p)
+        if p.fill.is_some_and(|c| c.r == 1. && c.g == 0. && c.b == 0.))
+        })
+        .expect("red far face");
+    let body = cmds
+        .iter()
+        .rposition(|cmd| {
+            matches!(cmd, PaintCmd::DrawRect(r)
+        if r.placement.bounds.to_untyped() == near.screen_rect())
+        })
+        .expect("near body");
+    assert!(body > face, "near body at {body}, far face at {face}");
+}
+
+#[test]
+fn seats_and_direct_items_paint_in_one_order_even_on_depth_ties() {
+    use crate::canvas::{DerivedFacePalette, Face};
+    for seats in [0, 1, 2, 3] {
+        let (mut canvas, keys) = spread(3, 1.);
+        canvas.node_tier.max_dom = seats;
+        canvas.set_derived_face_palette(DerivedFacePalette::new([[255, 0, 0, 255]; 8]));
+        canvas.land_paused_positions(&[
+            (keys[0], PortablePoint::new(2., 0.)),
+            (keys[1], PortablePoint::new(1., 0.)),
+            (keys[2], PortablePoint::zero()),
+        ]);
+        for (i, &page) in keys.iter().enumerate() {
+            canvas.set_node_face(
+                id(&canvas, page),
+                if i == 1 { Face::Derived } else { Face::Bare },
+            );
+        }
+        canvas.set_node_shapes(
+            keys.iter()
+                .map(|&k| (id(&canvas, k), NodeShape::Square))
+                .collect(),
+        );
+        let cmds = canvas.embedded_graph_paint(800, 600);
+        let body = canvas.node_billboard(keys[2]).unwrap();
+        assert_eq!(
+            canvas.pick_at((body.center.x, body.center.y)),
+            Some(keys[2])
+        );
+        let face = cmds
+            .iter()
+            .position(|cmd| {
+                matches!(cmd,PaintCmd::DrawPath(p)
+            if p.fill.is_some_and(|c| c.r==1. && c.g==0. && c.b==0.))
+            })
+            .expect("middle face");
+        let side = body.screen_rect().width();
+        let painted: Vec<_> = cmds
+            .iter()
+            .enumerate()
+            .filter_map(|(i, cmd)| match cmd {
+                PaintCmd::DrawRect(r)
+                    if (r.placement.bounds.width() - side).abs() < 0.01
+                        && (r.placement.bounds.height() - side).abs() < 0.01 =>
+                {
+                    Some(i)
+                },
+                _ => None,
+            })
+            .collect();
+        assert_eq!(painted.len(), 3, "{seats} seats: {painted:?}");
+        assert!(
+            painted[1] < face && face < painted[2],
+            "{seats} seats: {painted:?}, face {face}"
+        );
+    }
+}
+
+#[test]
+fn only_the_body_above_an_earlier_face_leaves_the_gpu_pass() {
+    use crate::canvas::Face;
+    let (mut canvas, keys) = spread(3, 1.);
+    canvas.node_tier.max_dom = 0;
+    canvas.node_tier.forced = true;
+    for &key in &keys {
+        canvas.set_node_face(id(&canvas, key), Face::Derived);
+    }
+    let draw_at = |canvas: &mut Canvas, middle| {
+        canvas.land_paused_positions(&[
+            (keys[0], PortablePoint::zero()),
+            (keys[1], PortablePoint::new(middle, 0.)),
+            (keys[2], PortablePoint::new(100., 0.)),
+        ]);
+    };
+    draw_at(&mut canvas, 1.);
+    canvas.frame(800, 600);
+    let routed = |canvas: &Canvas| {
+        keys.iter()
+            .copied()
+            .map(|key| canvas.looks.marks(key) & marks::DIRECT != 0)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(canvas.body_scratch.len(), 3);
+    assert_eq!(
+        routed(&canvas),
+        [false, true, false],
+        "{:?}",
+        canvas.body_scratch
+    );
+    draw_at(&mut canvas, 50.);
+    canvas.frame(800, 600);
+    assert_eq!(routed(&canvas), [false; 3], "{:?}", canvas.body_scratch);
+    assert_eq!(canvas.last_translation_error(), None);
 }

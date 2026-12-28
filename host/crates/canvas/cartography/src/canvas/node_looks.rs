@@ -16,11 +16,11 @@ pub(crate) mod marks {
     pub const RETAINED: u16 = 1 << 3;
     pub const SUGGESTED: u16 = 1 << 4;
     pub const NEAR: u16 = 1 << 5;
-    pub const HELD: u16 = 1 << 6;
     pub const HOVERED: u16 = 1 << 7;
     pub const LABELLED: u16 = 1 << 8;
     pub const SEATED: u16 = 1 << 9;
     pub const ROUTE: u16 = 1 << 10;
+    pub const DIRECT: u16 = 1 << 11;
 
     pub const FORWARD: u16 = SELECTED | KEPT;
     pub const LOUD: u16 = FORWARD | HOVERED;
@@ -153,14 +153,6 @@ impl LookTable {
         self.edited.clear();
     }
 
-    pub(crate) fn rows(&self) -> &[Option<NodeLook>] {
-        &self.rows
-    }
-
-    pub(crate) fn marks_at(&self, index: usize) -> u16 {
-        self.marks.get(index).copied().unwrap_or(0)
-    }
-
     pub(crate) fn marked(&self) -> &[u32] {
         &self.marked
     }
@@ -215,10 +207,6 @@ impl Canvas {
             ],
             metric: self.importance_metric,
         }
-    }
-
-    pub(crate) fn fresh_looks(&self) -> Option<&LookTable> {
-        (self.looks.key == Some(self.look_key())).then_some(&self.looks)
     }
 
     pub(crate) fn node_look(&self, key: NodeKey) -> NodeLook {
@@ -373,7 +361,6 @@ impl Canvas {
             selected,
             pinned_nodes,
             grammar,
-            node_tier,
             graph_grammar,
             ..
         } = self;
@@ -403,9 +390,6 @@ impl Canvas {
                     looks.mark(neighbour, marks::NEAR);
                 }
             }
-        }
-        for (key, _) in node_tier.assigner.holders() {
-            looks.mark(key, marks::HELD);
         }
     }
 }

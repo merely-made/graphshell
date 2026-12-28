@@ -1,5 +1,6 @@
 use euclid::default::Box2D;
 use genet_scripted_dom::{NodeId as DomNodeId, ScriptedDom};
+#[cfg(test)]
 use kernel::graph::NodeKey;
 use paint_list_api::PaintCmd;
 use scenograph::link::LinkStratum;
@@ -47,18 +48,16 @@ impl Canvas {
         let Self {
             node_document,
             node_tier,
-            graph,
-            gnode_of,
+            map_scene,
             stage_node,
             fold_badge_nodes,
             caption_scale,
             ..
         } = self;
-        gnode_of.retain(|key, _| graph.get_node(*key).is_some());
         node_tier
             .assigner
-            .release(|key| graph.get_node(key).is_none());
-        let want = node_tier.wanted_elements(graph.node_count());
+            .release(|id| map_scene.page(id).is_none());
+        let want = node_tier.wanted_elements(map_scene.item_count());
         let held = node_tier.dom.len();
         if want <= held {
             return;
@@ -85,19 +84,28 @@ impl Canvas {
             genet_livery::StyleSet::cambium(&crate::canvas::build::NODE_SHEET),
             genet_livery::Device::screen(1.0, 1.0),
         );
-        self.gnode_of.clear();
         self.stage_node = stage;
         self.fold_badge_nodes.clear();
         self.caption_scale = 1.0;
         self.apply_node_font();
     }
 
-    pub(crate) fn tier_seat(&mut self, chosen: &[NodeKey]) {
+    pub(crate) fn seated_node(&self, id: sceno::InstanceId) -> Option<DomNodeId> {
+        let slot = self.node_tier.assigner.seat(id)?;
+        Some(self.node_tier.dom[slot].gnode)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn page_element(&self, key: NodeKey) -> Option<DomNodeId> {
+        self.seated_node(self.map_scene.primary(key)?)
+    }
+
+    pub(crate) fn tier_seat(&mut self, chosen: &[sceno::InstanceId]) {
         self.node_tier.assigner.assign(chosen);
-        self.gnode_of.clear();
-        for (key, slot) in self.node_tier.assigner.holders() {
-            self.gnode_of.insert(key, self.node_tier.dom[slot].gnode);
-            self.looks.mark(key, marks::SEATED);
+        for &id in chosen {
+            if let Some(key) = self.map_scene.page(id) {
+                self.looks.mark(key, marks::SEATED);
+            }
         }
         self.node_tier.stats.dom_nodes = self.node_tier.assigner.len();
     }
@@ -193,20 +201,16 @@ impl Canvas {
     }
 
     fn tier_row(&self, index: usize, shown: &ShownPages) -> [u32; 4] {
-        let key = NodeKey::new(index);
-        let (Some(look), Some(_)) = (self.looks.look(key), self.places.get(key)) else {
+        let Some(body) = self.map_scene.upload_body(index, &self.looks, shown) else {
             return [0; 4];
         };
-        if !shown.page(key) {
-            return [0; 4];
-        }
-        let marked = self.looks.marks_at(index);
-        let solid = look.solid(self.graph_grammar, marks::attention(marked));
+        let marked = body.marks;
+        let solid = body.solid;
         let half = solid.side * 0.5;
         if !(half.is_finite() && half > 0.0 && solid.height.is_finite()) {
             return [0; 4];
         }
-        let ink = self.body_ink(look, marked);
+        let ink = self.body_ink(body.look, marked);
         let shape = match solid.shape {
             NodeShape::Diamond => shape::DIAMOND,
             NodeShape::Hexagon => shape::HEXAGON,
@@ -215,8 +219,8 @@ impl Canvas {
         let boxed = shape == shape::ROUNDED;
         let mut bits = flags::VISIBLE;
         for (on, bit) in [
-            (marked & marks::SEATED == 0, flags::BODY),
-            (shown.links_of(key), flags::LINKED),
+            (marked & (marks::SEATED | marks::DIRECT) == 0, flags::BODY),
+            (body.linked, flags::LINKED),
             (marked & marks::LOUD != 0, flags::LOUD),
             (ink.fill.is_none(), flags::HOLLOW),
             (boxed && ink.underline, flags::UNDERLINE),
@@ -243,11 +247,7 @@ impl Canvas {
         let moved = cpu.places != Some(self.places.revision());
         if moved {
             cpu.positions.clear();
-            cpu.positions
-                .extend(self.places.rows().iter().flat_map(|point| {
-                    let shown = |value: f32| if value.is_finite() { value } else { 0.0 };
-                    [shown(point.x).to_bits(), shown(point.y).to_bits(), 0, 0]
-                }));
+            cpu.positions.extend(self.map_scene.upload_positions(&self.places));
             cpu.places = Some(self.places.revision());
             cpu.positions_changed = true;
         }
@@ -282,10 +282,12 @@ impl Canvas {
         cpu.edits_read = self.looks.edited().len();
         cpu.patched.clear();
         cpu.patched.extend_from_slice(self.looks.marked());
-        if moved || !same_rows || cpu.yaw.to_bits() != self.camera.yaw.to_bits() {
-            cpu.yaw = self.camera.yaw;
-            cpu.sort_bodies(self.camera.yaw);
-        }
+        let view = self.map_scene.view();
+        let order = view.items().filter_map(|item| {
+            let page = self.map_scene.page(item.instance)?;
+            Some(page.index() as u32)
+        });
+        cpu.set_order(order);
         self.node_tier.stats.nodes = cpu.order.len();
         self.node_tier.stats.links = cpu.links.len() / 4;
         self.node_tier.cpu = cpu;

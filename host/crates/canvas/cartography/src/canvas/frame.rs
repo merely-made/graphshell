@@ -2,7 +2,6 @@ use crate::canvas::underlay::canvas_paint_list_empty;
 use euclid::default::Point2D;
 use genet_scripted_dom::NodeId as DomNodeId;
 use kernel::geometry::PortablePoint;
-use kernel::graph::NodeKey;
 use layout_dom_api::LayoutDomMut;
 use netrender::Scene;
 use paint_list_api::{
@@ -19,9 +18,9 @@ use super::build::{
     background_cmds, bridge_ring_overlay, community_ring_overlay, field_overlay, hide_box,
     marquee_rect_cmds, qual, set_class, set_style,
 };
-use super::face_icon::DecodedIcon;
+use super::face_icon;
 use super::fold_projection::FoldProjection;
-use super::{Canvas, FACE_INSET, Face, NodeShape, NodeState, PAN_DECAY};
+use super::{Canvas, Face, NodeShape, NodeState};
 use bodies::ScreenBody;
 
 fn place_fold_badges(
@@ -83,103 +82,96 @@ impl Canvas {
         (scene, moving, observer.profile)
     }
 
-    fn face_layer(&mut self, bodies: &[ScreenBody]) -> (Vec<PaintCmd>, Vec<ImageResource>) {
-        let mut face_cmds: Vec<PaintCmd> = Vec::new();
-        let mut face_images: Vec<ImageResource> = Vec::new();
-        for item in bodies {
-            if item.side_px() < self.node_tier.min_face_side {
-                continue;
+    fn append_face(
+        &mut self, item: &ScreenBody, crowded: bool, face_cmds: &mut Vec<PaintCmd>,
+        face_images: &mut Vec<ImageResource>,
+    ) {
+        use super::node_looks::marks;
+        let mut minimum = self.min_face_side_px();
+        if self.adaptive_detail() {
+            if item.has(marks::FIRST) || self.map_scene.has_focus(item.instance) {
+                minimum = 0.0;
+            } else if crowded {
+                minimum = minimum.max(self.min_dom_side_px());
             }
-            let key = item.key;
-            let face = self.node_face(key);
-            let bounds = item.body.inset_screen_rect(FACE_INSET);
-            let bounds = LayoutRect::new(
-                LayoutPoint::new(bounds.min.x, bounds.min.y),
-                LayoutPoint::new(bounds.max.x, bounds.max.y),
-            );
-            if face == Face::Derived {
-                let Some(address) = self.graph.get_node(key).map(|node| node.url().to_owned())
-                else {
-                    continue;
-                };
-                let file = self
-                    .derived_face_cache
-                    .entry(pictograph::FaceKey::address(address))
-                    .or_insert_with_key(|face| {
-                        let file = face
-                            .derive()
-                            .expect("pictograph must encode every canonical node address");
-                        (file, DecodedIcon::default())
-                    });
-                file.1
-                    .draw(&file.0, self.derived_face_palette, bounds, &mut face_cmds);
-                continue;
-            }
-            if face != Face::Favicon {
-                continue;
-            }
-            let Some(favicon) = self
-                .graph
-                .get_node(key)
-                .and_then(|node| node.favicon().copied())
-            else {
-                continue;
-            };
-            if !self.resolved_images.touch(&favicon.digest) {
-                self.request_image(favicon);
-                continue;
-            }
-            let Some((rgba, fav_w, fav_h)) = self.resolved_images.peek(&favicon.digest) else {
-                continue;
-            };
-            if rgba.is_empty() || fav_w == 0 || fav_h == 0 {
-                continue;
-            }
-            let img_key = ImageKey::new(IdNamespace(0), face_images.len() as u32);
-            face_images.push(ImageResource {
-                key: img_key,
-                width: fav_w,
-                height: fav_h,
-                data: rgba.clone(),
-            });
-            face_cmds.push(PaintCmd::DrawImage(ImageItem {
-                placement: CommonPlacement::new(bounds),
-                image_key: img_key,
-                image_rendering: ImageRendering::Auto,
-                alpha_type: AlphaType::Alpha,
-                color: ColorF {
-                    r: 1.0,
-                    g: 1.0,
-                    b: 1.0,
-                    a: 1.0,
-                },
-            }));
         }
-        (face_cmds, face_images)
+        if item.side_px() < minimum {
+            return;
+        }
+        let Some(face) = self.map_face(item.instance) else {return};
+        let bounds = face_icon::inset(item.bounds);
+        if face == Face::Derived {
+            let Some(node) = self.map_scene.page(item.instance).and_then(|row| self.graph.get_node(row)) else {
+                return;
+            };
+            let address = node.url();
+            let file = match self.derived_face_cache.get_mut(address) {
+                Some(file) => file,
+                None => self.derived_face_cache.entry(address.to_owned())
+                    .or_insert_with(|| face_icon::derive(address)),
+            };
+            file.1
+                .draw(&file.0, self.derived_face_palette, bounds, face_cmds);
+            return;
+        }
+        if face != Face::Favicon {
+            return;
+        }
+        let Some(favicon) = self
+            .map_node(item.instance)
+            .and_then(|node| node.favicon().copied())
+        else {
+            return;
+        };
+        if !self.resolved_images.touch(&favicon.digest) {
+            self.request_image(favicon);
+            return;
+        }
+        let Some((rgba, fav_w, fav_h)) = self.resolved_images.peek(&favicon.digest) else {
+            return;
+        };
+        if rgba.is_empty() || fav_w == 0 || fav_h == 0 {
+            return;
+        }
+        let img_key = ImageKey::new(IdNamespace(0), face_images.len() as u32);
+        face_images.push(ImageResource {
+            key: img_key,
+            width: fav_w,
+            height: fav_h,
+            data: rgba.clone(),
+        });
+        face_cmds.push(PaintCmd::DrawImage(ImageItem {
+            placement: CommonPlacement::new(bounds),
+            image_key: img_key,
+            image_rendering: ImageRendering::Auto,
+            alpha_type: AlphaType::Alpha,
+            color: ColorF {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            },
+        }));
     }
 
-    fn height_stem_cmds(&self, bodies: &[ScreenBody]) -> Vec<PaintCmd> {
-        let mut stem_cmds: Vec<PaintCmd> = Vec::new();
-        for item in bodies {
-            let body = item.body;
-            if body.ground_anchor.y - body.center.y < 0.5 {
-                continue;
-            }
-            let (gx, gy) = (body.ground_anchor.x, body.ground_anchor.y);
-            stem_cmds.push(PaintCmd::DrawRect(RectItem {
-                placement: CommonPlacement::new(LayoutRect::new(
-                    LayoutPoint::new(gx - 1.0, body.center.y),
-                    LayoutPoint::new(gx + 1.0, gy),
-                )),
-                color: ColorF {
-                    r: 0.5,
-                    g: 0.55,
-                    b: 0.66,
-                    a: 0.5,
-                },
-            }));
+    fn append_stem(item: &ScreenBody, stem_cmds: &mut Vec<PaintCmd>) {
+        let body = item.body;
+        if body.ground_anchor.y - body.center.y < 0.5 {
+            return;
         }
-        stem_cmds
+        let (gx, gy) = (body.ground_anchor.x, body.ground_anchor.y);
+        stem_cmds.push(PaintCmd::DrawRect(RectItem {
+            placement: CommonPlacement::new(LayoutRect::new(
+                LayoutPoint::new(gx - 1.0, body.center.y),
+                LayoutPoint::new(gx + 1.0, gy),
+            )),
+            color: ColorF {
+                r: 0.5,
+                g: 0.55,
+                b: 0.66,
+                a: 0.5,
+            },
+        }));
     }
 
     fn scene_body_layers(&self) -> (Vec<PaintCmd>, Vec<PaintCmd>, Vec<ImageResource>) {
@@ -390,5 +382,7 @@ mod route_mark;
 pub use route_mark::RouteEmphasis;
 #[path = "frame/labels.rs"]
 pub(crate) mod labels;
+#[path = "frame/stack.rs"]
+mod stack;
 #[path = "frame/render_loop.rs"]
 mod render_loop;

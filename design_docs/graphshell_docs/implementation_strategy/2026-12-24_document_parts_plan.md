@@ -1,6 +1,6 @@
 # Document parts in Map and Co-op
 
-**Status (2026-12-26):** D1–D21 ruled. [Implementation handoff](#implementation-handoff)
+**Status (2026-12-27):** D1–D31 ruled. [Implementation handoff](#implementation-handoff)
 in progress. See Progress for verified behavior. Acceptance criteria are
 not claims of shipped behavior.
 
@@ -168,6 +168,83 @@ The accepted answers to questions 12–15 follow in order.
   access. A deposit does not become a live contribution or an owner grant.
 
   Links: area The stack · amends document-parts D9, document-parts D16, document-parts D19 · plans document-parts P4 · summary Warn that temporary deposits retain attribution and cannot gain recipients once their contributor identity ends.
+
+- **D22. Map keyboard shortcut (Mark, 2026-12-26).** “yeah, P on both and F4 as a native alias.”
+  Outcome: refines D10. In Map, P opens parts for the focused document on
+  native and browser hosts. F4 stays an alias on native. Text entry and
+  modified application shortcuts retain their normal behavior.
+
+  Links: area The stack · amends document-parts D10 · plans document-parts P2 · summary Use P for document parts on both Maps and keep F4 as a native alias.
+
+- **D23. Insert in a browser (Mark, 2026-12-26).** “Offer both a private editable note in the current personal graph and insertion through an available authorized native editor. Keep exact citations in either case. (Recommended)”
+  Outcome: refines D3 and D11. Insert chooses an editing destination.
+  Record the quoted edition and extent separately from editable prose.
+  A Co-op grant does not authorize a resident editor or publish the note.
+
+  Links: area The stack · amends document-parts D3, document-parts D11 · plans document-parts P3 · summary Insert exact citations in an editable private graph note or through an authorized native editor.
+
+- **D24. Video clips (Mark, 2026-12-26).** “Use available platform codecs: installed FFmpeg on desktop, browser media codecs in the tab. Show availability per file and refuse an unsafe or unsupported cut. (Recommended)”
+  Outcome: refines D3 and D7. Keep the selected track and time interval.
+  Reject a cut that would disclose any other material. Codec availability
+  does not authorize a network fetch or delegation to another device.
+
+  Links: area The stack · amends document-parts D3, document-parts D7 · plans document-parts P3 · summary Use installed platform codecs for safe video selections with per-file availability.
+
+- **D25. One-use local editor pairing (Mark, 2026-12-26).** “One-use local pairing (Recommended). An open Knot note offers a short-lived invitation. Review the quote and destination in Turnstone before insertion. Both apps must be on the same machine.”
+  Outcome: refines D23. The invitation names one editor admission. Decline,
+  expiry, use or a change of destination ends it. Never derive editor
+  authority from an invitation to a shared collection.
+
+  Links: area The stack · amends document-parts D23 · plans document-parts P3 · summary Review one locally paired insertion against the open native note.
+
+Mark, 2026-12-27: “yeah, let's go with your recommendations on both.”
+The two accepted recommendations from the handoff follow in order.
+
+- **D26. Exact original address in Knot (Mark, 2026-12-27).** “I recommend preserving the complete original part address in a versioned citation URI.”
+  Outcome: refines D23 and D25. Use the existing V2 evidence URI. Preserve
+  edition, part, inclusion path and original selectors separately from
+  positions in the retained quote. Refuse an address over 8 KiB rather
+  than abbreviating it or dropping any part of the target.
+
+  Links: area The stack · amends document-parts D23, document-parts D25 · plans document-parts P3 · summary Reopen exact source targets from versioned Knot evidence URIs.
+
+- **D27. Detached private records (Mark, 2026-12-27).** “I recommend extending Graphshell’s journal to preserve detached references independently of their source pages.”
+  Outcome: refines D11 and D14. Journal private associations and the
+  origins of retained guest selections in the personal graph. Removing
+  a source page must neither remove its references nor retain its text.
+  Reopening a private origin confers no permission to publish a draft.
+
+  Links: area The stack · amends document-parts D11, document-parts D14 · plans document-parts P2, document-parts P4 · summary Journal private references and retained guest origins independently of surface membership.
+
+- **D28. Exact selection in Read (Mark, 2026-12-27).** “Reveal natively where possible, otherwise show the exact selection in a labeled Read view with a return to Map. Don’t start playback or fetch missing bytes.”
+  Outcome: refines D2. Distinguish showing a selection in isolation
+  from a native reveal in context. When bytes are unavailable keep the
+  address and report the limitation. The return names the same edition,
+  occurrence and extent.
+
+  Links: area The stack · amends document-parts D2 · plans document-parts P2 · summary Prefer native reveal and otherwise give the exact selection its own labeled Read view.
+
+- **D29. Paint the actual selection (Mark, 2026-12-27).** “Fix the three paints in Genet, add the regression test and refresh native and browser resolutions.”
+  Outcome: applies D28. Use premultiplied color at the shared scene
+  boundary and check the rendered selection in the browser in addition
+  to the reported address.
+
+  Links: area The stack · draws on document-parts D28 · plans document-parts P2 · summary Verify visible text selection on both updated Genet consumers.
+
+- **D30. Adaptive Map detail (Mark, 2026-12-27).** “Also offer adaptive detail. Let users trade distant icons for simpler marks on crowded Maps, while keeping each target selectable and preserving full detail for focus.”
+  Outcome: refines D10. Adapt what is drawn, not the set of addresses,
+  the chosen presentation, the graph, or what another person sees.
+  Preserve each pick target and the focused representation. Measure
+  full and adaptive detail separately against the same Map budgets.
+
+  Links: area The stack · amends document-parts D10 · plans document-parts P6 · summary Offer simpler distant marks on crowded Maps while retaining full detail at focus.
+
+- **D31. Detail per Map (Mark, 2026-12-27).** “Per Map, with a saved default (Recommended). Add the default alongside GPU Map in Pandect and a browser-local preference; each view can override it without changing another person’s Map.”
+  Outcome: refines D30. A view can return to the default. The setting
+  belongs to the local application, not a contribution, arrangement
+  or Point. Old preferences retain their existing level of detail.
+
+  Links: area The stack · amends document-parts D30 · plans document-parts P6 · summary Store a private default and permit local overrides per Map.
 
 ## Existing contracts that carry over
 
@@ -605,7 +682,7 @@ and physical-peer evidence separately.
 
 ## Implementation handoff
 
-**Assignment.** Implement [D1–D21](#decisions) across P1–P6. “i want the
+**Assignment.** Implement [D1–D31](#decisions) across P1–P6. “i want the
 capability to be general to documents, not just web pages.” Carry a selection
 from a real reader through both Map presentations, clipping, contribution
 and a guest's annotation back to the exact source. The [findings](#findings)
@@ -646,42 +723,56 @@ Distinguish unverified paths. Check current work and resolved dependencies
 before editing. Preserve concurrent changes. Each lane has the same
 three-task cap including background jobs.
 
-**Continuation (2026-12-26).** Keep the assignment and the done-conditions
-above. D17: “Existing guests gain nothing automatically.” D20 offers a
-storage request at guest open; on rejection the identity stays in memory.
-D21: “Keep earlier attribution and freeze each approved audience when the
-identity ends. Live delivery stops.” Check the [verification notes](../../archive_docs/receipts/2026-12-24_document_parts_plan_receipts.md)
-before repeating a gate. The following remain open:
+### Handoff after the native and browser Read checks
 
-- **P1–P2:** Verify capabilities against every registered reader, including
-  native spans and non-text selections. Complete exact two-way reveal
-  beyond unique text, browser Read selection and observed content,
-  per-reader actions, and offer parity across Map, Roster and accessibility.
-  Check simultaneous views, crossing links, use-specific annotations,
-  chained context cards, reflow and stale actions in the actual hosts.
-- **P3:** Finish browser Insert and remaining native edit routes, capture
-  beyond held browser images and time selections beyond supported audio.
-  Verify crops at original resolution through each host, including explicit
-  optional structure. Do not substitute a whole source for an unavailable
-  selection. Exercise the complete set and reference lifecycle after restart.
-- **P4–P5:** Check the full producer-to-guest metadata negative controls
-  over the real carriers, including later audience changes, contributed
-  revisions and offline annotated deposits. Verify continuity after
-  affirmative browser persistence, Forget, owner restart, multiple actual
-  contributors, revocation and optional follow in independent layouts.
-- **P6:** Run both hosts against the same published dependency set. Verify
-  the complete cross-format trip with a stopped producer, both physical
-  hosting directions, and release-scale frame, input, memory, cancellation
-  and transfer budgets. A protocol fixture is not a full UI run.
+Carry out D1–D31 against the P1–P6 done-conditions above. See the
+[host checks](../../archive_docs/receipts/2026-12-24_document_parts_plan_receipts.md)
+for what ran, including failed controls. Preserve “P on both and F4 as
+a native alias” (D22), per-file video checks and refusal of unsafe cuts
+(D24), and one-use local review rather than direct editor access (D25).
+Existing guests gain nothing automatically. Losing a temporary identity
+freezes its earlier deposits' audiences (D17–D21).
 
-**Open question:** both hosts expose the Parts button. Native Map uses F4.
-The browser host's key vocabulary does not carry F4. The shared shortcut
-choice (P with a native F4 alias, P alone, or extend the host key vocabulary)
-is awaiting Mark; do not widen the change to Cambium implicitly. If a reader,
-custody rule or carrier cannot meet a requirement, bring the specific
-conflict and alternatives back to Mark before changing the behavior.
-A missing producer, a flattened preview or a same-host run cannot stand
-in for a required capability or physical-peer check.
+**Checks on D26–D27.** Do not infer success from matching text or from
+an in-memory graph. Check the reopened evidence and the replayed graph.
+For **My source** on a received annotation, recheck the admitted item,
+contributor, association, revision and disclosed bytes. Use the private
+return addresses in pull order. Two quotations with identical wording
+can name different inclusions. A return action never authorizes the
+recipient to open the contributor's original. Verify the source entry
+and the reviewed item separately.
+
+Keep the adjacent-panel, retained-first, original-pixel, regroup, retry
+and offline controls. Recheck the following in the actual interfaces:
+
+- **Readers and Map.** “Reveal natively where possible, otherwise show
+  the exact selection in a labeled Read view with a return to Map.
+  Don’t start playback or fetch missing bytes.” Keep D29's visible
+  paint check. The CSV drives on both hosts and the browser text drive
+  do not verify all native selectors. Check changes of edition, repeated
+  uses and crossings in both presentations. Check region and interval
+  returns in the actual hosts, including the missing-bytes path.
+- **Clipping and Co-op.** “Keep exact citations in either case.”
+  “Ordinary selections stay private.” Keep the D26 original address and
+  D27 offline origin separate from the approved guest address. Verify
+  one set from different formats all the way through contribution,
+  an annotation and return to each original, including with a producer
+  down. Check native and browser hosts, then distinct machines. The
+  two-machine HTML text plus pixels deposit and separate CSV Live update
+  are different tests. Preserve the metadata test and its broken controls.
+- **Scale.** “Let users trade distant icons for simpler marks on crowded
+  Maps, while keeping each target selectable and preserving full detail
+  for focus.” “Per Map, with a saved default.” Keep the local preference
+  separate from a shared arrangement. Compare the same 10,000-page grid
+  closed and expanded with 10,000 and 100,000 parts. Recheck both drawing
+  paths, detail levels, pan and incremental edits against the unchanged
+  budgets above. Include the full P6 workload and memory checks. Verify
+  the actual resolved renderer before comparing results: Graphshell's
+  mounted-scene changes landed after the adaptive measurements.
+
+**Open decisions:** none outstanding. Return new design alternatives
+to Mark with evidence. Keep performance failures distinct from passes
+of the tests that collect the timings.
 
 ## Findings
 
@@ -755,6 +846,19 @@ Implementation findings, 2026-12-26:
   tests in `turnstone/src/retained_clip/parts/tests/invited.rs` must stay
   separate from tests of portable clip dependency closure.
 
+**2026-12-27, after the handoff.** Incipit's
+[resource records](../../../host/crates/incipit/graph/src/graph/resource.rs)
+already have checked journal replay independently of shown surfaces.
+The missing part was a write path for these two detached records. Writing
+a surface facet against a nonexistent page would still be ignored on
+replay. Turnstone's `src/document_parts/associations/ledger.rs` uses a
+private, unshown resource and the existing resource record delta instead.
+An old detached facet is the fallback only until that field's first edit.
+Even the empty ledger overrides it. Registering a surface for the ledger,
+relaxing ordinary missing-page replay and changing the wire enum are
+unnecessary. **Next private reference** in the browser Inspector can
+read the ledger without a held document.
+
 ## Progress
 
 - 2026-12-24: recorded the scope, eleven design answers, owner boundaries
@@ -771,3 +875,37 @@ Implementation findings, 2026-12-26:
   local-file expansion, keyboard focus across expansion and offline
   retention lookup. See the continuation under Implementation handoff for
   open work. The feature has not passed all P1–P6 done-conditions.
+- 2026-12-27: D22–D25 recorded. P and F4 now open the retained item,
+  with return to the original through Source. Corrected WebRTC
+  starvation, paired-guest shutdown, private note journaling, scalar
+  extents in Knot, and the positioning of adjacent expansions. The
+  disclosure and cross-format tests passed. The release-scale whole
+  Map check still exceeds its budget. See the verification notes for
+  revisions, negative controls and host-specific evidence.
+- 2026-12-27: D26–D27 recorded. A real browser invitation reached native
+  review, then saved and reopened the original citation. Decline, replay,
+  expiry and a changed destination prevented insertion. A browser guest
+  reopened a deposit offline and reviewed a private note on reconnect.
+  Two physical machines exercised a reviewed Live revision and withdrawal.
+  See the [host checks](../../archive_docs/receipts/2026-12-24_document_parts_plan_receipts.md)
+  for the distinct journeys and remaining limits.
+- 2026-12-27: D26–D27 recorded. Browser and native private associations
+  and retained guest origins use detached resource records. The browser
+  Inspector can recover a tagged address after reopening the graph.
+- 2026-12-27: Turnstone `f996736b` and Graphshell `ff0544d7c` passed
+  the two-machine mixed browser test through return to the original,
+  offline reopen and explicit submission after a second reload. A Reader
+  exercised Point independently. The release run isolated parts paint,
+  cold expansion and teardown. D30 records the choice to offer adaptive
+  detail after measuring slow frames even without parts.
+- 2026-12-27: D28–D31. Turnstone `9a6dcec7` uses Genet `6fb784264f6`,
+  Mere `9f85453f8` and Graphshell `49c11e54e` in both builds. Native and
+  Chrome showed the selected cell and returned to its Map address.
+  Chrome also painted text selections and repeated the HTML deposit
+  through guest annotation, private return and offline review. Per-Map
+  detail can override and return to the saved default. The 10,000-page
+  release repeat took 15.06 ms closed and 18.53 / 19.69 ms with 18
+  visible parts from 10,000 / 100,000. The release tests used the Genet
+  revision just before the paint fix. **P6 remains open.**
+  See the [current handoff](#handoff-after-the-native-and-browser-read-checks)
+  for remaining host coverage and scale checks.

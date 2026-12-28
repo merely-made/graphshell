@@ -10,7 +10,7 @@ fn card(id: &str, x: f32, y: f32) -> BoardItem {
 }
 
 fn board_probe(stiffness: Option<f32>) -> (f32, u32) {
-    let mut board = PhysicsBoard::new();
+    let mut board = CardMotion::new();
     if let Some(stiffness) = stiffness {
         board.set_anchor_stiffness(stiffness);
     }

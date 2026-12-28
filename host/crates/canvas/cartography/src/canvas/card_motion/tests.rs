@@ -1,5 +1,7 @@
 use super::*;
+use crate::canvas::composition::PhysicsComposition;
 use crate::canvas::physics_catalog::PhysicsLaw;
+use crate::canvas::{DEFAULT_ANCHOR_STIFFNESS, SETTLE_TICKS};
 
 fn item(id: &str, x: f32, y: f32) -> BoardItem {
     BoardItem {
@@ -9,7 +11,7 @@ fn item(id: &str, x: f32, y: f32) -> BoardItem {
     }
 }
 
-fn settle(board: &mut PhysicsBoard) {
+fn settle(board: &mut CardMotion) {
     for _ in 0..SETTLE_TICKS {
         board.tick();
     }
@@ -18,7 +20,7 @@ fn settle(board: &mut PhysicsBoard) {
 #[test]
 fn items_hold_their_slots_and_a_new_one_joins_without_reseeding() {
     let pair = || vec![item("a", 0.0, 0.0), item("b", 300.0, 0.0)];
-    let mut gentle = PhysicsBoard::new();
+    let mut gentle = CardMotion::new();
     gentle.set_roles(RoleTable::uniform(Role::Anchored));
     gentle.sync(pair());
     settle(&mut gentle);
@@ -27,13 +29,13 @@ fn items_hold_their_slots_and_a_new_one_joins_without_reseeding() {
         (b.0 - 300.0).abs() < 60.0 && b.0 > 200.0,
         "the gentle anchor keeps the shape within a fifth: {b:?}"
     );
-    let mut seeded = PhysicsBoard::new();
+    let mut seeded = CardMotion::new();
     seeded.sync(pair());
     settle(&mut seeded);
     let free = seeded.position("b").unwrap();
     assert!(free.0 < b.0 - 1.0, "seeded drifts further: {free:?} {b:?}");
 
-    let mut board = PhysicsBoard::new();
+    let mut board = CardMotion::new();
     board.set_roles(RoleTable::uniform(Role::Anchored));
     board.set_anchor_stiffness(DEFAULT_ANCHOR_STIFFNESS);
     assert_eq!(
@@ -75,7 +77,7 @@ fn items_hold_their_slots_and_a_new_one_joins_without_reseeding() {
 
 #[test]
 fn drag_pins_one_item_and_release_returns_toward_its_slot() {
-    let mut board = PhysicsBoard::new();
+    let mut board = CardMotion::new();
     board.set_roles(RoleTable::uniform(Role::Anchored));
     board.set_anchor_stiffness(DEFAULT_ANCHOR_STIFFNESS);
     board.sync(vec![item("a", 0.0, 0.0), item("b", 220.0, 0.0)]);
@@ -106,7 +108,7 @@ fn drag_pins_one_item_and_release_returns_toward_its_slot() {
 
 #[test]
 fn halt_cancels_drag_and_sync_removal_clears_it() {
-    let mut board = PhysicsBoard::new();
+    let mut board = CardMotion::new();
     board.sync(vec![item("a", 0.0, 0.0), item("b", 120.0, 0.0)]);
     assert!(board.drag_start("a"));
     assert!(!board.drag_move(f32::NAN, 4.0));
@@ -128,7 +130,7 @@ fn charge_separates_overlapping_slots_and_orbit_never_rests() {
         ..PhysicsChoice::default()
     }
     .into_spec();
-    let mut anchored = PhysicsBoard::new();
+    let mut anchored = CardMotion::new();
     anchored.set_roles(RoleTable::uniform(Role::Anchored));
     anchored.sync(pair());
     anchored.set_stage(&charge).unwrap();
@@ -144,7 +146,7 @@ fn charge_separates_overlapping_slots_and_orbit_never_rests() {
     assert_eq!(anchored.anchored_home_count(), 2, "both came home at rest");
     assert_eq!(anchored.position("b"), Some((4.0, 2.0)), "exactly home");
 
-    let mut board = PhysicsBoard::new();
+    let mut board = CardMotion::new();
     board.sync(pair());
     board.set_stage(&charge).unwrap();
     for _ in 0..SETTLE_TICKS {
@@ -179,7 +181,7 @@ fn the_board_takes_a_stage_and_refuses_a_schedule() {
     use crate::canvas::dynamics_spec::{running_node, schedule_node};
     use crate::canvas::physics_catalog::PhysicsKindSource;
     use crate::canvas::schedule::{PhysicsStage, StageStop};
-    let mut board = PhysicsBoard::new();
+    let mut board = CardMotion::new();
     board.sync(vec![item("a", 0.0, 0.0), item("b", 4.0, 2.0)]);
     let mut stage = PhysicsChoice::default().into_spec();
     for composition in [
@@ -191,7 +193,10 @@ fn the_board_takes_a_stage_and_refuses_a_schedule() {
         stage.root = running_node(PhysicsLaw::Charge, Some(&composition), &[]).unwrap();
         board.set_stage(&stage).unwrap();
         assert_eq!(board.stage(), &stage);
-        assert_eq!(board.composition.as_ref(), Some(&composition));
+        assert_eq!(
+            board.shifter().forces().unwrap().composition.as_ref(),
+            Some(&composition)
+        );
         for _ in 0..SETTLE_TICKS {
             board.tick();
         }
@@ -225,7 +230,7 @@ fn card_links() -> Vec<(String, String)> {
         .collect()
 }
 
-fn card_bits(board: &PhysicsBoard) -> Vec<(u32, u32)> {
+fn card_bits(board: &CardMotion) -> Vec<(u32, u32)> {
     card_items()
         .iter()
         .map(|item| {
@@ -238,9 +243,9 @@ fn card_bits(board: &PhysicsBoard) -> Vec<(u32, u32)> {
 fn board_run(law: PhysicsLaw, remote: bool, ticks: u64) -> Vec<(u32, u32)> {
     let hub = super::super::tests::loopback::Loopback::new();
     let mut board = if remote {
-        PhysicsBoard::with_transport(hub.transport())
+        CardMotion::with_transport(hub.transport())
     } else {
-        PhysicsBoard::new()
+        CardMotion::new()
     };
     board.sync(card_items());
     board.set_links(card_links());
@@ -283,15 +288,22 @@ fn a_remote_board_settles_where_the_inline_one_does() {
         assert_eq!(board_run(law, true, 40), inline, "{}", law.id());
         moved += usize::from(inline != slots);
     }
-    assert!(moved >= PhysicsLaw::ALL.len() / 2, "{moved} laws moved the cards");
+    assert!(
+        moved >= PhysicsLaw::ALL.len() / 2,
+        "{moved} laws moved the cards"
+    );
 }
 
 #[test]
 fn a_remote_board_draws_at_the_slots_and_drags_through_commands() {
     let hub = super::super::tests::loopback::Loopback::new();
-    let mut board = PhysicsBoard::with_transport(hub.transport());
+    let mut board = CardMotion::with_transport(hub.transport());
     assert_eq!(board.sync(card_items()), 14);
-    assert_eq!(board.position("card3"), Some((120.0, 0.0)), "its slot, unanswered");
+    assert_eq!(
+        board.position("card3"),
+        Some((120.0, 0.0)),
+        "its slot, unanswered"
+    );
     for _ in 0..10 {
         hub.pump();
         board.tick();
@@ -314,9 +326,8 @@ fn a_remote_board_draws_at_the_slots_and_drags_through_commands() {
 
 #[test]
 fn a_board_with_an_unavailable_transport_keeps_the_slots() {
-    let mut board = PhysicsBoard::with_transport(Box::new(
-        crate::canvas::UnavailableTransport::default(),
-    ));
+    let mut board =
+        CardMotion::with_transport(Box::new(crate::canvas::UnavailableTransport::default()));
     board.sync(card_items());
     for _ in 0..30 {
         board.tick();
@@ -324,4 +335,38 @@ fn a_board_with_an_unavailable_transport_keeps_the_slots() {
     for item in card_items() {
         assert_eq!(board.position(&item.id), Some(item.slot), "{}", item.id);
     }
+}
+
+#[test]
+fn a_reused_card_name_does_not_reuse_a_body_or_a_sample() {
+    let mut board = CardMotion::new();
+    board.sync(vec![item("a", 5., 10.), item("b", 80., 40.)]);
+    let first = board.body("a").unwrap();
+    let second = board.body("b").unwrap();
+    assert!(board.set_item_role("a", Some(Role::Pinned)));
+    let before = board.shifter().sample();
+    board.sync(vec![item("b", 80., 40.)]);
+    board.sync(vec![item("b", 80., 40.), item("a", 20., 30.)]);
+    assert_ne!(board.body("a"), Some(first));
+    assert_eq!(board.body("b"), Some(second));
+    assert_eq!(board.role_of("a"), Some(Role::Seeded));
+    assert_eq!(board.position("a"), Some((20., 30.)));
+    assert!(board.shifter().accept(before).is_none());
+}
+
+#[test]
+fn a_paused_grab_neither_reseeds_nor_moves_another_body() {
+    let mut board = CardMotion::new();
+    board.sync(vec![item("a", 5., 10.), item("b", 80., 40.)]);
+    board.halt();
+    let b = board.position("b");
+    let id = board.body("a");
+    assert!(board.drag_start("a"));
+    assert!(board.drag_move(30., 60.));
+    assert_eq!(board.position("a"), Some((30., 60.)));
+    assert_eq!(board.position("b"), b);
+    assert!(board.cancel_drag());
+    assert_eq!(board.position("a"), Some((5., 10.)));
+    assert_eq!(board.body("a"), id);
+    assert_eq!(board.position("b"), b);
 }

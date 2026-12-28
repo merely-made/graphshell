@@ -11,9 +11,9 @@ fn store(backend: &MemoryBackend) -> AddressableGraphStore<MemoryBackend> {
     AddressableGraphStore::new(backend.clone(), GRAPH)
 }
 
-async fn publish(backend: &MemoryBackend, graph: &Graph, version: u8) -> String {
+async fn publish(backend: &MemoryBackend, graph: &Graph) -> String {
     let store = store(backend);
-    let prepared = store.prepare_with(graph, indexed_links, version).unwrap();
+    let prepared = store.prepare_with(graph, indexed_links).unwrap();
     let generation = prepared.generation.clone();
     store.commit_staged(store.stage(prepared)).await.unwrap();
     generation
@@ -122,7 +122,7 @@ fn readers_rebuild_the_writers_columns_from_version_2_records() {
                 .any(|e| e.from_node_id == e.to_node_id)
         );
         let backend = MemoryBackend::new();
-        publish(&backend, &graph, VERSION).await;
+        publish(&backend, &graph).await;
         let (_, catalog, _) = store(&backend).catalog().await.unwrap();
         assert_eq!(catalog.version, VERSION);
         for row in &catalog.entries {
@@ -130,8 +130,10 @@ fn readers_rebuild_the_writers_columns_from_version_2_records() {
                 .await
                 .unwrap()
                 .unwrap();
-            let old = decode::<StoredNodeV1>(&bytes).map(StoredNode::from);
-            assert!(old.is_err() || old.unwrap().edges().is_empty());
+            let record: serde_json::Value = decode(&bytes).unwrap();
+            let (_, fields) = record.as_object().unwrap().iter().next().unwrap();
+            let edges = fields["edges"].as_array().unwrap();
+            assert!(edges.iter().all(serde_json::Value::is_object), "{record}");
         }
 
         let full = store(&backend)
@@ -165,67 +167,48 @@ fn readers_rebuild_the_writers_columns_from_version_2_records() {
     });
 }
 
-fn swept() -> String {
-    format!("graphs/{GRAPH}/resident/v1/swept")
-}
-
 #[test]
-fn version_1_stores_read_the_same_and_the_next_publication_rewrites_them() {
+fn a_catalog_stored_whole_is_refused_by_name_and_left_as_it_is() {
     pollster::block_on(async {
         let (graph, _) = fixture();
-        let source = graph.to_snapshot_at(0);
         let backend = MemoryBackend::new();
-        publish(&backend, &graph, 1).await;
-        let (_, old, _) = store(&backend).catalog().await.unwrap();
-        assert_eq!(old.version, 1);
-
-        let view = store(&backend)
-            .open(ResidencyRoots::default())
-            .await
-            .unwrap();
-        same_columns(&materialized(&view).await, &source);
-        let read = view.graph().to_snapshot_at(0);
-        assert!(
-            encode(&read).unwrap() == encode(&source).unwrap(),
-            "the same graph"
-        );
-        assert_eq!(view.graph().facets(), graph.facets());
-
-        let mut next = graph.clone();
-        let key = next.get_node_key_by_id(Uuid::from_u128(7)).unwrap();
-        apply_graph_delta(
-            &mut next,
-            GraphDelta::SetNodeTitle {
-                key,
-                title: "next".into(),
-            },
-        );
-        let prepared = store(&backend).prepare_recorded_graph(&next).unwrap();
-        let mut want: BTreeSet<String> = (prepared.ops().iter())
-            .map(|op| match op {
-                muniment::WriteOp::Put { key, .. } => key.clone(),
-                muniment::WriteOp::Delete { key } => panic!("prepared delete {key}"),
-            })
-            .collect();
-        want.insert(swept());
-        let generation = publish(&backend, &next, VERSION).await;
-        let held: BTreeSet<String> = (backend.list(&store(&backend).key("")).await.unwrap())
-            .into_iter()
-            .collect();
-        assert_eq!(held, want);
-        let (head, new, _) = store(&backend).catalog().await.unwrap();
-        assert_eq!((head.as_str(), new.version), (generation.as_str(), VERSION));
-        let edged = old
-            .entries
-            .iter()
-            .filter(|row| new.row(row.address).unwrap().hash != row.hash)
-            .count();
-        assert!(edged > source.nodes.len(), "{edged} records rewritten");
-        let view = store(&backend)
-            .open(ResidencyRoots::default())
-            .await
-            .unwrap();
-        same_columns(&materialized(&view).await, &next.to_snapshot_at(0));
+        publish(&backend, &graph).await;
+        assert!(store(&backend).open(ResidencyRoots::default()).await.is_ok());
+        for version in [1, 2] {
+            let mut whole = store(&backend)
+                .prepare_recorded_graph(&graph)
+                .unwrap()
+                .catalog;
+            whole.version = version;
+            let bytes = encode(&whole).unwrap();
+            let generation = hash(&bytes);
+            let key = store(&backend).key(&format!("catalog/{generation}"));
+            backend
+                .apply(&[
+                    muniment::WriteOp::Put {
+                        key: key.clone(),
+                        value: bytes.clone(),
+                    },
+                    muniment::WriteOp::Put {
+                        key: store(&backend).key("head"),
+                        value: encode(&generation).unwrap(),
+                    },
+                ])
+                .await
+                .unwrap();
+            let refusal =
+                kernel::old_form::refusal(&format!("catalog/{generation}"), CATALOG_STORED_WHOLE);
+            let error = store(&backend).catalog().await.err().unwrap().to_string();
+            assert!(error.contains(&refusal), "{error}");
+            let error = store(&backend)
+                .open(ResidencyRoots::default())
+                .await
+                .err()
+                .unwrap()
+                .to_string();
+            assert!(error.contains(&refusal), "{error}");
+            assert_eq!(backend.get(&key).await.unwrap(), Some(bytes));
+        }
     });
 }
 
@@ -264,14 +247,10 @@ fn state(graph: &mut Graph, from: Uuid, to: Uuid, predicate: &str) {
         .unwrap();
 }
 
-fn rewritten(before: &Graph, after: &Graph, version: u8) -> BTreeSet<String> {
+fn rewritten(before: &Graph, after: &Graph) -> BTreeSet<String> {
     let store = store(&MemoryBackend::new());
     let keys = |graph| -> BTreeSet<String> {
-        let prepared = match version {
-            1 => store.prepare_with(graph, indexed_links, 1),
-            _ => store.prepare_recorded_graph(graph),
-        }
-        .unwrap();
+        let prepared = store.prepare_recorded_graph(graph).unwrap();
         (prepared.ops.into_iter())
             .filter_map(|op| match op {
                 muniment::WriteOp::Put { key, .. } if key.contains("/nodes/") => Some(key),
@@ -300,9 +279,7 @@ fn an_insert_between_existing_nodes_writes_only_its_two_records() {
         .unwrap();
     let mut after = before.clone();
     state(&mut after, ids[0], to, "urn:test:inserted");
-    let plain = rewritten(&before, &after, VERSION);
-    let indexed = rewritten(&before, &after, 1);
-    assert!(indexed.len() >= 20, "version 1 rewrote {}", indexed.len());
+    let plain = rewritten(&before, &after);
     let endpoints = BTreeSet::from([ids[0], to]);
     let changed: BTreeSet<Uuid> = (plain.iter())
         .map(|key| Uuid::parse_str(key.rsplit('/').nth(1).unwrap()).unwrap())
@@ -310,14 +287,7 @@ fn an_insert_between_existing_nodes_writes_only_its_two_records() {
     assert_eq!(
         (plain.len(), changed),
         (2, endpoints),
-        "version 2 rewrote {plain:?}; version 1 rewrote {} of {}",
-        indexed.len(),
-        snapshot.nodes.len() + snapshot.resources.len()
-    );
-    println!(
-        "insert at 40: version 2 rewrote {}, version 1 rewrote {} of {} records",
-        plain.len(),
-        indexed.len(),
+        "rewrote {plain:?} of {} records",
         snapshot.nodes.len() + snapshot.resources.len()
     );
 }
@@ -338,7 +308,7 @@ fn copies_of_an_edge_that_disagree_are_refused() {
     pollster::block_on(async {
         let (graph, pair) = fixture();
         let backend = MemoryBackend::new();
-        publish(&backend, &graph, VERSION).await;
+        publish(&backend, &graph).await;
         let view = store(&backend)
             .open(ResidencyRoots::default())
             .await
@@ -383,7 +353,7 @@ fn an_edge_one_resident_endpoint_omits_is_refused() {
     pollster::block_on(async {
         let (graph, pair) = fixture();
         let backend = MemoryBackend::new();
-        publish(&backend, &graph, VERSION).await;
+        publish(&backend, &graph).await;
         let view = store(&backend)
             .open(ResidencyRoots::default())
             .await

@@ -139,7 +139,7 @@ impl<B: Backend> ResidentGraph<B> {
                 {
                     old.clone()
                 } else {
-                    self.store.node(row, catalog.version).await?
+                    self.store.node(row).await?
                 };
                 selected.insert(address, record);
             }

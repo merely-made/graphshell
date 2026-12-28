@@ -25,14 +25,7 @@ impl Graph {
             let Ok(node_id) = Uuid::parse_str(&pnode.node_id) else {
                 continue;
             };
-            let node_url = {
-                let from_address = pnode.address.as_url_str();
-                if from_address.is_empty() {
-                    pnode.url.clone()
-                } else {
-                    from_address.to_string()
-                }
-            };
+            let node_url = pnode.address.as_url_str().to_string();
             let (key, inserted) =
                 graph.insert_node_if_missing(node_id, node_url, Point2D::new(0.0, 0.0));
             if !inserted {
@@ -55,62 +48,6 @@ impl Graph {
                 if node.content.is_some() {
                     node.body = None;
                 }
-            }
-            graph.set_node_facet(
-                key,
-                super::super::super::node_facets::PRESENTATION_TAGS,
-                &pnode.tag_presentation,
-            );
-            graph.set_node_facet(
-                key,
-                super::super::super::node_facets::PROVENANCE_IMPORT,
-                &pnode.import_provenance,
-            );
-            graph.set_node_facet(
-                key,
-                super::super::super::node_facets::SEMANTIC_CLASSIFICATIONS,
-                &pnode.classifications,
-            );
-            graph.set_node_facet(
-                key,
-                super::super::super::node_facets::SEMANTIC_PROPERTIES,
-                &pnode.properties,
-            );
-            graph.set_node_facet(
-                key,
-                super::super::super::node_facets::PROVENANCE_DERIVATIONS,
-                &pnode.derivations,
-            );
-            graph.set_node_facet(
-                key,
-                super::super::super::node_facets::ARRANGEMENT_PIN,
-                &pnode.is_pinned,
-            );
-            graph.set_node_facet(
-                key,
-                super::super::super::node_facets::ARRANGEMENT_FRAME_LAYOUT,
-                &pnode.frame_layout_hints,
-            );
-            graph.set_node_facet(
-                key,
-                super::super::super::node_facets::ARRANGEMENT_SPLIT_OFFER_SUPPRESSED,
-                &pnode.frame_split_offer_suppressed,
-            );
-            let last_visited_ms = pnode
-                .session_state
-                .as_ref()
-                .and_then(|session| session.last_visited_ms);
-            if let Some(last_visited_ms) = last_visited_ms {
-                graph.set_node_facet(
-                    key,
-                    super::super::super::node_facets::VISIT_HISTORY,
-                    &super::super::super::node_facets::VisitHistoryFacet {
-                        last_visited_ms: Some(last_visited_ms),
-                        last_session_visited: pnode.last_session_visited,
-                    },
-                );
-            } else if pnode.last_session_visited != 0 {
-                graph.set_node_last_session_visited(key, pnode.last_session_visited);
             }
         }
 
@@ -233,18 +170,7 @@ impl Graph {
             ));
         }
 
-        graph.import_records = if snapshot.import_records.is_empty() {
-            import_records_from_legacy_provenance(
-                snapshot.nodes.iter().filter_map(|pnode| {
-                    let node_id = Uuid::parse_str(&pnode.node_id).ok()?;
-                    Some((node_id, pnode.import_provenance.as_slice()))
-                }),
-                snapshot.timestamp_secs,
-            )
-        } else {
-            snapshot.import_records.clone()
-        }
-        .into();
+        graph.import_records = snapshot.import_records.clone().into();
         normalize_import_records(&mut graph.import_records);
         graph.sync_node_import_provenance_from_records();
 

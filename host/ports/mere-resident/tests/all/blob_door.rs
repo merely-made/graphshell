@@ -11,7 +11,7 @@ use mere_resident::door::resident_identity::ResidentIdentity;
 use djinn::door::app_admission::{AllowedAppRoutes, AppRouteGrants};
 use ostiary::app_admission::AppId;
 use ostiary::declaration::{AppDeclaration, NamePattern};
-use graphshell_door::blob_door::{BLOB_CUSTODY_ROUTE, BlobDoorClient, BlobDoorError, MigrationState};
+use graphshell_door::blob_door::{BLOB_CUSTODY_ROUTE, BlobDoorClient, BlobDoorError};
 use dramatis::view::{
     CarryView, IdentitySurfaceSnapshot, VaultLockView, VaultProtectionView, VaultView,
 };
@@ -135,20 +135,6 @@ async fn a_granted_application_holds_scoped_leases_over_the_door() {
     let mut app = connect(&endpoint, "blob-fixture").await.unwrap();
     assert_eq!(app.bind_scope(SCOPE).await.unwrap(), 0);
 
-    let legacy_root = temp.path().join("old.blobs");
-    let legacy = transport::BlobStore::open(&legacy_root).await.unwrap();
-    legacy.put_bytes_named(b"old evidence".to_vec(), b"old/a").await.unwrap();
-    legacy.shutdown().await.unwrap();
-    let source = legacy_root.display().to_string();
-    assert_eq!(
-        app.migrate_legacy(SCOPE, "legacy.fixture", &source).await.unwrap(),
-        (MigrationState::Copied, 1)
-    );
-    assert_eq!(
-        app.migrate_legacy(SCOPE, "legacy.fixture", &source).await.unwrap(),
-        (MigrationState::AlreadyComplete, 1)
-    );
-
     let bytes: Vec<u8> = (0..200_000u32).map(|n| (n % 253) as u8).collect();
     let hash = app.put(SCOPE, "fixture.evidence", b"one", &bytes).await.unwrap();
     assert_eq!(&hash, blake3::hash(&bytes).as_bytes());
@@ -174,7 +160,7 @@ async fn a_granted_application_holds_scoped_leases_over_the_door() {
     let ledger = app.ledger().await.unwrap();
     assert_eq!(ledger.app, "blob-fixture");
     assert_eq!(ledger.scopes.len(), 1);
-    assert_eq!(ledger.scopes[0].hashes.len(), 2, "the migrated blob and the new one");
+    assert_eq!(ledger.scopes[0].hashes.len(), 1);
     assert_eq!(ledger.scopes[0].readers.len(), 1);
 
     let mut intruder = connect(&endpoint, "blob-intruder").await.unwrap();
@@ -193,12 +179,12 @@ async fn a_granted_application_holds_scoped_leases_over_the_door() {
     ));
     assert_eq!(
         custody.blobs().leased_hashes(transport::BlobScope::new(SCOPE)).await.unwrap().len(),
-        2
+        1
     );
     assert!(connect(&endpoint, "blob-fixture").await.is_err());
     door.restore("blob-fixture");
     let mut again = connect(&endpoint, "blob-fixture").await.unwrap();
-    assert_eq!(again.bind_scope(SCOPE).await.unwrap(), 2, "serving custody is rebuilt from the leases");
+    assert_eq!(again.bind_scope(SCOPE).await.unwrap(), 1, "serving custody is rebuilt from the leases");
 
     server.abort();
 }

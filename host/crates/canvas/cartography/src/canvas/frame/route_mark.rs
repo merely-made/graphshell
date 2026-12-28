@@ -4,7 +4,6 @@
 use uuid::Uuid;
 
 use super::super::fold_projection::FOLD_SUMMARY_RADIUS;
-use super::super::node_billboard::{NodeBillboard, Projector};
 use super::super::node_looks::marks;
 use super::super::palette;
 use super::bodies::ScreenBody;
@@ -27,33 +26,28 @@ pub struct RouteEmphasis {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Seat {
-    Page(NodeBillboard),
+    Page { foot: Point2D<f32>, bounds: LayoutRect, shape: NodeShape, round: f32 },
     Fold { center: Point2D<f32>, radius: f32 },
 }
 
 impl Seat {
     fn foot(self) -> Point2D<f32> {
         match self {
-            Self::Page(body) => body.ground_anchor,
+            Self::Page {foot,..} => foot,
             Self::Fold { center, .. } => center,
         }
     }
 
     fn radius(self) -> f32 {
         match self {
-            Self::Page(body) => body.local_side * body.zoom * 0.5,
+            Self::Page {bounds,..} => bounds.width().min(bounds.height()) * 0.5,
             Self::Fold { radius, .. } => radius,
         }
     }
 
     fn halo(self) -> (NodeShape, LayoutRect, f32) {
         let (shape, center, half, round) = match self {
-            Self::Page(body) => (
-                body.silhouette,
-                body.center,
-                self.radius(),
-                body.corner_radius * body.zoom,
-            ),
+            Self::Page {bounds, shape, round,..} => return (shape, bounds.inflate(HALO,HALO),round+HALO),
             Self::Fold { center, radius } => (NodeShape::Square, center, radius, 0.0),
         };
         let half = half + HALO;
@@ -185,63 +179,29 @@ impl Canvas {
         self.route.as_ref()
     }
 
-    /// Route pages this Map leaves out. A page inside a fold is on the Map.
-    pub fn route_members_off_map(&self) -> Vec<Uuid> {
-        self.route
-            .iter()
-            .flat_map(|route| &route.members)
-            .copied()
-            .filter(|member| {
-                !self
-                    .graph
-                    .get_node_key_by_id(*member)
-                    .is_some_and(|key| self.scope_holds(key))
-            })
-            .collect()
-    }
-
-    pub(crate) fn route_keys(&self) -> Vec<NodeKey> {
-        self.route
-            .iter()
-            .flat_map(|route| &route.members)
-            .filter_map(|member| self.graph.get_node_key_by_id(*member))
-            .collect()
-    }
-
-    fn route_seat(&self, member: Uuid, folds: &[FoldProjection]) -> Option<(NodeKey, Seat)> {
-        let key = self.graph.get_node_key_by_id(member)?;
-        if !self.scope_holds(key) {
-            return None;
-        }
-        let place = |key| {
-            self.places
-                .get(key)
-                .map(|at| PortablePoint::new(at.x, at.y))
-        };
-        let page = |key| {
-            let solid = self
-                .looks
-                .look(key)?
-                .solid(self.graph_grammar, marks::attention(self.looks.marks(key)));
-            Some(Seat::Page(
-                Projector::new(self.camera)?.place(place(key)?, solid)?,
-            ))
-        };
-        let seat = match folds.iter().find(|fold| fold.hides(key)) {
-            None => page(key)?,
-            Some(FoldProjection {
-                stand_in: Some(stand_in),
-                ..
-            }) => page(*stand_in)?,
-            Some(fold) => {
-                let (x, y) = self.camera.to_screen(fold.summary_center(place)?);
-                Seat::Fold {
+    fn route_seat(&self, member: Uuid, folds: &[FoldProjection]) -> Option<Seat> {
+        let endpoint = self.route_endpoint(member, folds)?;
+        let id = match endpoint {
+            crate::canvas::map_scene::RouteEndpoint::Item(id) => id,
+            crate::canvas::map_scene::RouteEndpoint::Summary(at) => {
+                let (x, y) = self.camera.to_screen(at);
+                return Some(Seat::Fold {
                     center: Point2D::new(x, y),
                     radius: FOLD_SUMMARY_RADIUS * self.camera.zoom,
-                }
+                });
             },
         };
-        Some((key, seat))
+        let view = self.map_scene.view();
+        let item = view.item(id)?;
+        let foot = item.foot(&view.projector()?);
+        let solid = self.map_scene.solid(id)?;
+        let b = item.bounds;
+        Some(Seat::Page {
+            foot: Point2D::new(foot.x,foot.y),
+            bounds: LayoutRect::from_origin_and_size(LayoutPoint::new(b.origin.x,b.origin.y),LayoutSize::new(b.size.w,b.size.h)),
+            shape: solid.shape,
+            round: solid.corner_radius * self.camera.zoom,
+        })
     }
 
     /// The Map's own colour behind each caption the route runs under.
@@ -253,8 +213,7 @@ impl Canvas {
             .iter()
             .filter(|body| body.has(marks::LABELLED))
             .filter_map(|body| {
-                let label = labels::caption_text(&self.graph.node_display_label(body.key));
-                let rect = labels::caption_rect(body.body, label.chars().count(), scale);
+                let rect = self.map_caption_rect(body, scale);
                 let near = rect.inflate(CASING * 0.5, CASING * 0.5);
                 lines
                     .iter()
@@ -283,7 +242,7 @@ impl Canvas {
         let seats: Vec<_> = route
             .members
             .iter()
-            .map(|member| self.route_seat(*member, folds))
+            .map(|member| self.route_seat(*member, folds).map(|seat| (*member,seat)))
             .collect();
         let bent = if self.links_respond() {
             self.placed_link_segments(self.world_viewport())
@@ -300,7 +259,7 @@ impl Canvas {
                 continue;
             }
             let drawn = bent.iter().find_map(|link| {
-                let ends = (link.appearance.display_from, link.appearance.display_to);
+                let ends = (self.member_of(link.appearance.display_from)?, self.member_of(link.appearance.display_to)?);
                 let mut points: Vec<_> = link
                     .points
                     .iter()

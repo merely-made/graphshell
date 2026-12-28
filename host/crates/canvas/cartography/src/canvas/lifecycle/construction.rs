@@ -39,7 +39,8 @@ impl Canvas {
                 .filter_map(|key| self.graph.get_node(*key).map(|node| node.id))
                 .collect()
         });
-        let retired = std::mem::take(&mut self.cache_memberships);
+        let retired = self.map_scene.members().collect();
+        self.map_scene = Default::default();
         self.retire_member_caches(&retired);
         self.physics
             .sync_nodes_retiring(Vec::new(), retired.keys().copied().collect());
@@ -51,7 +52,6 @@ impl Canvas {
         self.sizes_sent = false;
         self.laws_built_from = None;
         self.wash = Default::default();
-        self.described_keys = Default::default();
         if let Some(roster) = self.exact_scope.clone() {
             self.scope = Some(self.resolve_exact_scope(&roster));
         } else if let Some(members) = scope_members {
@@ -112,7 +112,8 @@ impl Canvas {
         self.mosaic = Default::default();
         self.field_drag = None;
         self.marquee = None;
-        self.middle_drag = None;
+        self.map_gestures.cancel();
+        self.map_gestures.set_focus(None);
         self.folds.clear();
         self.fold_press = None;
         self.fold_undo.clear();
@@ -165,8 +166,7 @@ impl Canvas {
         );
         let mut canvas = Self {
             graph,
-            described_keys: Default::default(),
-            cache_memberships: Default::default(),
+            map_scene: Default::default(),
             reconciled: None,
             sizes_sent: false,
             laws_built_from: None,
@@ -180,7 +180,6 @@ impl Canvas {
             physics_paused: false,
             view: view.into(),
             node_document,
-            gnode_of: HashMap::new(),
             stage_node,
             stage_style: crate::canvas::build::stage_style(None),
             caption_color: None,
@@ -194,11 +193,9 @@ impl Canvas {
             generation: 0,
             last_translation_error: None,
             cursor: (0.0, 0.0),
-            pan_velocity: (0.0, 0.0),
+            map_gestures: scenery::Gestures::new(Self::map_gesture_defaults()),
             fit_visible_on_next_frame: false,
             follow: false,
-            middle_drag: None,
-            orbit_drag: None,
             drag: None,
             pinned_nodes: HashSet::new(),
             node_tier,
@@ -279,7 +276,6 @@ impl Canvas {
             weighted_edges: Default::default(),
             height_by_degree: false,
             marquee: None,
-            empty_press: None,
             self_link_press: None,
             context_request: None,
             ctrl: false,

@@ -227,6 +227,10 @@ pub fn physics_profile(id: &str) -> Option<&'static PhysicsProfile> {
 
 impl Canvas {
     pub(crate) fn controller_topology(&self) -> seiche::EdgeTopology {
+        self.folded_topology()
+    }
+
+    pub(super) fn unfolded_topology(&self) -> seiche::EdgeTopology {
         match &self.occurrence_edges {
             Some(edges) => edges.iter().copied().collect(),
             None => self.held_links().topology(),

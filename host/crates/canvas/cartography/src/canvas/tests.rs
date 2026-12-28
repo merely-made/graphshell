@@ -15,6 +15,8 @@ mod binding;
 mod bounded_scenes;
 mod cache_lifetimes;
 mod camera;
+#[cfg(feature = "physics-engine")]
+mod card_layouts;
 mod combinators;
 mod density;
 mod density_admits;
@@ -61,7 +63,6 @@ mod schedule;
 mod scope_and_cartography;
 mod score_and_physics;
 mod selection;
-mod shifter_matches_board;
 mod sizing;
 mod speed;
 pub(crate) mod through_view;

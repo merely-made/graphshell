@@ -1,5 +1,5 @@
 use super::actions::{ArrangementAction, PermittedActions};
-use super::at_rest::AtRest;
+use sceneshifter::Rest;
 use super::channels::Channel;
 use super::law_inputs::{
     law_inputs_without_relation_edges, with_meaning, with_registry,
@@ -46,7 +46,7 @@ pub(crate) struct ArrangementRoles {
     settled: Option<Vec<(NodeKey, PortablePoint)>>,
     settles: u64,
     stop_return: Option<StopReturn>,
-    rest: AtRest,
+    rest: Rest,
     pub(crate) actions: PermittedActions,
     pub(crate) key_move: Option<KeyMove>,
     pub(crate) last_key_move: Option<KeyMove>,
@@ -64,7 +64,7 @@ impl Default for ArrangementRoles {
             settled: None,
             settles: 0,
             stop_return: None,
-            rest: AtRest::default(),
+            rest: Rest::default(),
             actions: PermittedActions::default(),
             key_move: None,
             last_key_move: None,
@@ -73,7 +73,7 @@ impl Default for ArrangementRoles {
 }
 
 impl ArrangementRoles {
-    pub(super) fn retain_members(&mut self, keep: impl Fn(&NodeKey) -> bool) -> bool {
+    pub(super) fn retain_members(&mut self, keep: impl Fn(&NodeKey) -> bool, map: &super::map_scene::MapScene) -> bool {
         self.table.items.retain(|key, _| keep(key));
         self.pinned.retain(&keep);
         if let Some(settled) = &mut self.settled {
@@ -83,12 +83,13 @@ impl ArrangementRoles {
             ret.from.retain(|(key, _)| keep(key));
             ret.to.retain(|(key, _)| keep(key));
         }
-        self.rest.retain_members(&keep);
-        let cancelled = self.key_move.is_some_and(|move_| !keep(&move_.node));
+        self.rest.retain(&keep);
+        let gone = |m: KeyMove| map.page(m.item.id).is_none_or(|key| !keep(&key));
+        let cancelled = self.key_move.is_some_and(gone);
         if cancelled {
             self.key_move = None;
         }
-        if self.last_key_move.is_some_and(|move_| !keep(&move_.node)) {
+        if self.last_key_move.is_some_and(gone) {
             self.last_key_move = None;
         }
         cancelled
@@ -218,7 +219,7 @@ impl Canvas {
             .role(key, self.role_group_in(key, labels).as_deref())
     }
 
-    fn roles_of(&self, keys: impl IntoIterator<Item = NodeKey>) -> HashMap<NodeKey, Role> {
+    pub(super) fn roles_of(&self, keys: impl IntoIterator<Item = NodeKey>) -> HashMap<NodeKey, Role> {
         let labels = self.role_group_labels();
         keys.into_iter()
             .map(|key| (key, self.role_in(key, &labels)))

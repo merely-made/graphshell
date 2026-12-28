@@ -720,7 +720,6 @@ SPDX-License-Identifier: MPL-2.0
 - `host/crates/incipit/src/trail.rs`
 - `host/crates/incipit/src/view.rs`
 - `host/crates/incipit/src/view/attention.rs`
-- `host/crates/incipit/src/view/legacy_tag.rs`
 - `host/crates/incipit/src/view/tests.rs`
 - `host/crates/platen/platen/src/accessibility.rs`
 - `host/crates/platen/platen/src/lib.rs`
@@ -1065,8 +1064,8 @@ SPDX-License-Identifier: MPL-2.0
 - `host/ports/mere-resident/src/persona_settings_store.rs`
 - `host/ports/mere-resident/src/personal_sync.rs`
 - `host/ports/mere-resident/src/reservoir_custody.rs`
-- `host/ports/mere-resident/src/reservoir_migration.rs`
-- `host/ports/mere-resident/src/reservoir_migration_tests.rs`
+- `host/ports/mere-resident/src/reservoir_open.rs`
+- `host/ports/mere-resident/src/reservoir_open_tests.rs`
 - `host/ports/mere-resident/src/resident.rs`
 - `host/ports/mere-resident/src/resident_blob_door.rs`
 - `host/ports/mere-resident/src/resident_blob_door/tests.rs`

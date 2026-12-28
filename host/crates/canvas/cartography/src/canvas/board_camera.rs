@@ -1,5 +1,5 @@
 use crate::canvas::board_scene::{BoardRect, BoardScene};
-use crate::canvas::physics_board::PhysicsBoard;
+use crate::canvas::card_motion::CardMotion;
 
 impl BoardScene {
     pub fn links(&self) -> Vec<(String, String)> {
@@ -15,7 +15,7 @@ impl BoardScene {
             .collect()
     }
 
-    pub(crate) fn held_frame(&self, board: &PhysicsBoard) -> BoardRect {
+    pub(crate) fn held_frame(&self, board: &CardMotion) -> BoardRect {
         let mut held = self.cards.iter().map(|card| self.position(card, board));
         let Some((x, y)) = held.next() else { return self.bounds };
         let (mut x0, mut y0, mut x1, mut y1) = (x, y, x, y);
@@ -62,7 +62,7 @@ mod tests {
             relate(&format!("{p}1"), &format!("{p}2")), relate(&format!("{p}2"), &format!("{p}0"))];
         let split = |links: Vec<BoardRelation>| {
             let scene = BoardScene { cards: cards.clone(), relations: links, ..Default::default() };
-            let mut board = PhysicsBoard::new();
+            let mut board = CardMotion::new();
             board.sync(scene.items());
             board.set_links(scene.links());
             for _ in 0..SETTLE_TICKS * 4 {
@@ -94,7 +94,7 @@ mod tests {
     #[test]
     fn the_camera_zooms_the_layout_and_fixed_cards_keep_their_size() {
         let scene = BoardScene { cards: vec![card("a", 0.0, 0.0), card("b", 4000.0, 0.0)], ..Default::default() };
-        let mut board = PhysicsBoard::new();
+        let mut board = CardMotion::new();
         board.sync(scene.items());
         let rects = |fit: BoardFit, width| scene.card_rects(&board, width, 600, fit);
         let fixed = BoardFit::new(20.0, 20.0, 20.0, 20.0).fixed_cards(1.0);

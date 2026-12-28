@@ -25,9 +25,8 @@ pub(crate) use held::{HeldLink, HeldLinks, LinkMemo};
 
 #[path = "edge_cells/paint.rs"]
 mod paint;
-#[cfg(feature = "gpu-nodes")]
 pub(crate) use paint::{ARROW_FROM_PX, ARROW_LENGTH};
-pub(crate) use paint::{link_halos, link_overlay_from_segments, link_width, stratum_color};
+pub(crate) use paint::{link_halos, link_overlay_from_segments, link_width, stratum_color, stroke};
 
 fn hold_links(appearances: Vec<LinkAppearance>) -> Vec<HeldLink> {
     let mut links: Vec<HeldLink> = appearances
@@ -174,40 +173,45 @@ pub(crate) fn pair_offset(
     Vector2D::new(-along.y, along.x) * (offset / length)
 }
 
+pub(crate) fn place_pair(
+    link: &HeldLink,
+    position: &impl Fn(NodeKey) -> Option<Point2D<f32>>,
+    region: Option<Box2D<f32>>,
+    self_size: Option<f32>,
+) -> Option<[Point2D<f32>; 2]> {
+    let (mut from, mut to) = (position(link.from)?, position(link.to)?);
+    if link.paired && link.from != link.to {
+        let offset = pair_offset(from, to, link.appearance.key.stratum);
+        from += offset;
+        to += offset;
+    }
+    let reach = self_size.map_or(LINK_REACH, |side| side + SELF_LINK_REACH);
+    if region.is_some_and(|region| {
+        from.x.max(to.x) + reach < region.min.x
+            || from.x.min(to.x) - reach > region.max.x
+            || from.y.max(to.y) + reach < region.min.y
+            || from.y.min(to.y) - reach > region.max.y
+    }) {
+        return None;
+    }
+    Some([from, to])
+}
+
 pub(crate) fn place_links<'a>(
     links: impl IntoIterator<Item = &'a HeldLink>,
     position: impl Fn(NodeKey) -> Option<Point2D<f32>>,
     region: Option<Box2D<f32>>,
     node_size: impl Fn(NodeKey) -> f32,
 ) -> Vec<LinkAppearanceSegment> {
-    let misses = |from: Point2D<f32>, to: Point2D<f32>, reach: f32| {
-        region.is_some_and(|region| {
-            from.x.max(to.x) + reach < region.min.x
-                || from.x.min(to.x) - reach > region.max.x
-                || from.y.max(to.y) + reach < region.min.y
-                || from.y.min(to.y) - reach > region.max.y
-        })
-    };
     let mut segments = Vec::new();
     for link in links {
-        let (Some(mut from), Some(mut to)) = (position(link.from), position(link.to)) else {
+        let size = (link.from == link.to).then(|| node_size(link.from));
+        let Some([from, to]) = place_pair(link, &position, region, size) else {
             continue;
         };
-        let points = if link.from == link.to {
-            let size = node_size(link.from);
-            if misses(from, to, size + SELF_LINK_REACH) {
-                continue;
-            }
+        let points = if let Some(size) = size {
             self_link_points(from, size, link.appearance.key.stratum)
         } else {
-            if link.paired {
-                let offset = pair_offset(from, to, link.appearance.key.stratum);
-                from += offset;
-                to += offset;
-            }
-            if misses(from, to, LINK_REACH) {
-                continue;
-            }
             vec![from, to]
         };
         segments.push(LinkAppearanceSegment {

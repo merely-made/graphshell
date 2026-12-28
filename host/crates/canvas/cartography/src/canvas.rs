@@ -124,6 +124,7 @@ pub mod saved_scene;
 pub mod scene_host;
 pub use folds::FoldBadge;
 mod face_icon;
+pub mod saved_faces;
 mod frame;
 pub use frame::RouteEmphasis;
 mod frame_profile;
@@ -135,6 +136,7 @@ pub use seiche::{
 mod cull;
 mod host_results;
 mod input;
+mod map_scene;
 mod member_lifetimes;
 mod resolved_image_cache;
 pub use resolved_image_cache::DEFAULT_RESOLVED_IMAGE_CACHE_BYTES;
@@ -151,7 +153,8 @@ pub mod backdrop_surface;
 mod board_camera;
 pub mod board_relations;
 pub mod board_scene;
-pub mod physics_board;
+pub mod card_view;
+pub mod card_motion;
 #[cfg(feature = "gpu")]
 pub mod physics_device;
 #[cfg(feature = "gpu")]
@@ -196,7 +199,7 @@ pub use board_scene::{
 };
 pub use composition::{CompositionRefusal, GroupSource, PhysicsComposition, PhysicsGrouping};
 pub use dynamics_record::DynamicsReport;
-pub use physics_board::{BoardItem, PhysicsBoard};
+pub use card_motion::{BoardItem, CardMotion};
 pub use physics_catalog::{
     CANVAS_PHYSICS_DEPTH_SOURCES, CANVAS_PHYSICS_KIND_SOURCES, CANVAS_PHYSICS_LAWS,
     CANVAS_PHYSICS_MASS_SOURCES, CANVAS_PHYSICS_OVERLAYS, CANVAS_PHYSICS_PROFILES, LayoutStats,
@@ -241,14 +244,10 @@ const GLOSS_CLUSTER_RING_ALPHA: f32 = 0.9;
 const GLOSS_BRIDGE_RING_RGBA: [f32; 4] = [0.95, 0.96, 1.0, 0.92];
 pub const WHEEL_PAN_SCALE: f32 = 40.0;
 const ZOOM_STEP: f32 = 1.15;
-const PAN_DECAY: f32 = 0.85;
 const FOLLOW_EASE_SECONDS: f32 = 0.25;
 const MIN_ZOOM: f32 = 0.1;
 const SMALLEST_ZOOM: f32 = 0.001;
 const MAX_ZOOM: f32 = 8.0;
-const CLICK_SLOP: f32 = 4.0;
-const ORBIT_YAW_PER_PX: f32 = 0.005;
-const ORBIT_TILT_PER_PX: f32 = 0.004;
 const EDGE_PICK_TOL: f32 = 6.0;
 const NODE_HALF: f32 = 18.0;
 const FACE_INSET: f32 = 0.72;
@@ -256,15 +255,8 @@ const FACE_INSET: f32 = 0.72;
 #[derive(Clone, Copy)]
 struct Drag {
     node: NodeKey,
-    press: (f32, f32),
+    instance: sceno::InstanceId,
     moved: bool,
-}
-
-#[derive(Clone, Copy)]
-struct EmptyPress {
-    press: (f32, f32),
-    last: (f32, f32),
-    panning: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -289,8 +281,7 @@ pub struct Canvas {
     reconciled: Option<kernel::graph::GraphInputKey>,
     sizes_sent: bool,
     laws_built_from: Option<physics_catalog::LawKey>,
-    described_keys: reader::DescribedKeyRegistry,
-    cache_memberships: HashMap<NodeKey, (uuid::Uuid, kernel::graph::SurfaceNodeLifetime)>,
+    map_scene: map_scene::MapScene,
     result_owner: Arc<()>,
     physics: Tracked<Physics>,
     stepping: stepping::Stepping,
@@ -301,7 +292,6 @@ pub struct Canvas {
     physics_paused: bool,
     view: Tracked<LayoutView>,
     node_document: LiveryDocument<ScriptedDom>,
-    gnode_of: HashMap<NodeKey, DomNodeId>,
     stage_node: DomNodeId,
     stage_style: String,
     caption_color: Option<[u8; 3]>,
@@ -314,11 +304,9 @@ pub struct Canvas {
     projection_backdrops: Vec<projection_backdrops::ResolvedBackdrop>,
     generation: u64,
     cursor: (f32, f32),
-    pan_velocity: (f32, f32),
+    map_gestures: scenery::Gestures,
     fit_visible_on_next_frame: bool,
     follow: bool,
-    middle_drag: Option<(f32, f32)>,
-    orbit_drag: Option<(f32, f32)>,
     drag: Option<Drag>,
     pinned_nodes: HashSet<NodeKey>,
     node_tier: node_tier::NodeTier,
@@ -358,7 +346,7 @@ pub struct Canvas {
     node_shapes: Tracked<HashMap<NodeKey, NodeShape>>,
     node_faces: HashMap<uuid::Uuid, Face>,
     derived_face_palette: DerivedFacePalette,
-    derived_face_cache: HashMap<pictograph::FaceKey, (Vec<u8>, face_icon::DecodedIcon)>,
+    derived_face_cache: HashMap<String, (Vec<u8>, face_icon::DecodedIcon)>,
     node_sizes: Tracked<HashMap<uuid::Uuid, f32>>,
     node_sprites: HashMap<uuid::Uuid, String>,
     node_sprite_hulls: HashMap<uuid::Uuid, Vec<(f32, f32)>>,
@@ -408,7 +396,6 @@ pub struct Canvas {
     weighted_edges: std::cell::RefCell<gloss::WeightedEdges>,
     height_by_degree: bool,
     marquee: Option<(f32, f32)>,
-    empty_press: Option<EmptyPress>,
     self_link_press: Option<(LinkAppearance, (f32, f32))>,
     context_request: Option<ContextRequest>,
     ctrl: bool,
@@ -456,7 +443,7 @@ impl Default for Canvas {
 }
 
 mod actions;
-pub(crate) mod at_rest;
+
 mod attention;
 mod cartography;
 mod framing;
@@ -488,7 +475,8 @@ pub use actions::{
     AdvertisedAction, ArrangementAction, DRAG_INTENT, DRAG_SCHEMA, IntentEffect, IntentReference,
     PIN_INTENT, PIN_SCHEMA, PermittedActions,
 };
-pub use at_rest::{HOME_FRAMES, SETTLE_SPEED_FLOOR};
+pub const HOME_FRAMES: u32 = 18;
+pub const SETTLE_SPEED_FLOOR: f32 = 1.0;
 pub use reader::{CanvasDescription, DESCRIBED_ITEMS, DescribedItem};
 pub use roles::{SETTLED_ARRANGEMENT, StopReturn};
 pub use seiche::{Axes, DEFAULT_ANCHOR_STIFFNESS, Role, RoleTable};

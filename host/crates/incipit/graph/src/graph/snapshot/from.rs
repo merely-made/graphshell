@@ -2,7 +2,6 @@ use euclid::default::Point2D;
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
-use super::super::import_records::import_records_from_legacy_provenance;
 use super::super::*;
 use crate::persistence::{
     GraphSnapshot, PersistedCouplingResponse, PersistedFieldExtent, PersistedFieldLifecycle,

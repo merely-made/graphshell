@@ -123,9 +123,11 @@ fn legacy_view_without_link_hides_loads_empty_link_set() {
     let frame = fixture_frame();
     let path = view_intent_path(&dir, &frame, 1);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let relation =
+        HiddenRelationRecord::new(Uuid::from_u128(1), Uuid::from_u128(2), "urn:test:open");
     fs::write(
         &path,
-        r#"{"hidden_relations":[{"from_id":"00000000-0000-0000-0000-000000000001","to_id":"00000000-0000-0000-0000-000000000002","relation_tag":3}]}"#,
+        serde_json::json!({ "hidden_relations": [relation] }).to_string(),
     )
     .unwrap();
     let restored = load_view_intent(&dir, &frame, 1).unwrap().unwrap();
@@ -156,7 +158,7 @@ fn folds_round_trip_as_durable_view_state() {
 }
 
 #[test]
-fn a_saved_version_one_fold_migrates_on_load() {
+fn a_saved_version_one_fold_is_refused_by_name_and_left() {
     let dir = temp_session_dir("fold-v1");
     let frame = fixture_frame();
     let path = view_intent_path(&dir, &frame, 3);
@@ -173,23 +175,14 @@ fn a_saved_version_one_fold_migrates_on_load() {
         ),
     )
     .unwrap();
-    let restored = load_view_intent(&dir, &frame, 3).unwrap().unwrap();
-    let migrated = &restored.folds[0];
-    assert_eq!(migrated.version, crate::curation::FOLD_RECORD_VERSION);
-    assert_eq!(migrated.id.as_str(), fold.to_string());
-    assert_eq!(migrated.members, vec![a.to_string(), b.to_string()]);
-    assert_eq!(
-        migrated.stand_in,
-        crate::curation::FoldStandIn::Summary { label: None }
+    let before = fs::read(&path).unwrap();
+    let error = load_view_intent(&dir, &frame, 3).unwrap_err().to_string();
+    assert!(
+        error.contains(crate::curation::FOLD_BEFORE_STAND_INS),
+        "{error}"
     );
-    assert_eq!((&migrated.rule, &migrated.label), (&None, &None));
-    save_view_intent(&dir, &frame, 3, &restored).unwrap();
-    let written = fs::read_to_string(&path).unwrap();
-    assert!(written.contains(r#""version": 2"#), "{written}");
-    assert_eq!(
-        load_view_intent(&dir, &frame, 3).unwrap().unwrap(),
-        restored
-    );
+    assert!(error.contains("in an old form"), "{error}");
+    assert_eq!(fs::read(&path).unwrap(), before);
     fs::remove_dir_all(&dir).ok();
 }
 
@@ -335,36 +328,32 @@ fn relation_iri_round_trips_through_disk() {
 }
 
 #[test]
-fn an_old_relation_tag_reads_as_its_iri_and_saves_as_the_iri() {
+fn an_old_relation_tag_is_refused_by_name() {
     use kernel::workspace::{self, ids as ws};
-    let cases = [
-        (3, core::iri(ids::REL_CITES)),
-        (0, core::iri(ids::REL_HYPERLINK)),
-        (0x00ff_ffff, core::iri(ids::FAMILY_SEMANTIC)),
-        (1 << 24, workspace::iri(ws::FAMILY_TRAVERSAL)),
-        (2 << 24 | 2, core::iri(ids::REL_CONTAINMENT_FILESYSTEM)),
-        (3 << 24, workspace::iri(ws::REL_ARRANGEMENT_FRAME_MEMBER)),
-        (4 << 24 | 4, core::iri(ids::REL_IMPORTED_FILESYSTEM_IMPORT)),
-        (5 << 24 | 9, core::iri(ids::REL_PROVENANCE_MERGED_FROM)),
-    ];
-    for (tag, iri) in cases {
+    for tag in [3u32, 0, 0x00ff_ffff, 1 << 24, 5 << 24 | 9, 0xff00_0000] {
         let json = format!(
             r#"{{"from_id":"00000000-0000-0000-0000-000000000001","to_id":"00000000-0000-0000-0000-000000000002","relation_tag":{tag}}}"#
         );
-        let record: HiddenRelationRecord = serde_json::from_str(&json).unwrap();
-        assert_eq!(record.relation, iri, "tag {tag:#x}");
-        let saved = serde_json::to_value(&record).unwrap();
-        let uuid = mere::model::relation::stored::predicate_uuid(iri);
-        let off_core = mere::model::relation::stored::stored_iri(iri);
-        assert_eq!(saved["relation"]["uuid"], serde_json::json!(uuid));
+        let error = serde_json::from_str::<HiddenRelationRecord>(&json)
+            .unwrap_err()
+            .to_string();
         assert_eq!(
-            saved["relation"].get("iri").and_then(|v| v.as_str()),
-            off_core
+            mere::model::old_form::form_in(&error),
+            Some(RELATION_ORDINAL_TAG),
+            "tag {tag:#x}: {error}"
         );
-        assert!(saved.get("relation_tag").is_none());
-        let again: HiddenRelationRecord = serde_json::from_value(saved).unwrap();
-        assert_eq!(again, record);
     }
+    let record = HiddenRelationRecord::new(
+        Uuid::from_u128(1),
+        Uuid::from_u128(2),
+        core::iri(ids::REL_CITES),
+    );
+    let saved = serde_json::to_value(&record).unwrap();
+    assert!(saved.get("relation_tag").is_none());
+    assert_eq!(
+        serde_json::from_value::<HiddenRelationRecord>(saved).unwrap(),
+        record
+    );
     assert!(
         mere::model::relation::stored::stored_iri(workspace::iri(ws::FAMILY_TRAVERSAL)).is_some()
     );
@@ -383,9 +372,4 @@ fn an_old_relation_tag_reads_as_its_iri_and_saves_as_the_iri() {
     );
     saved["relation"].as_object_mut().unwrap().remove("iri");
     assert!(serde_json::from_value::<HiddenRelationRecord>(saved).is_err());
-    let unknown: HiddenRelationRecord = serde_json::from_str(
-        r#"{"from_id":"00000000-0000-0000-0000-000000000001","to_id":"00000000-0000-0000-0000-000000000002","relation_tag":4278190080}"#,
-    )
-    .unwrap();
-    assert_eq!(unknown.relation, "urn:mere:relation-tag:0xff000000");
 }

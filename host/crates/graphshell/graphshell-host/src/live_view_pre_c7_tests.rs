@@ -2,7 +2,7 @@ use super::*;
 use muniment::{Backend, MemoryBackend};
 
 #[test]
-fn a_record_written_before_c7_loads_with_its_attention_ignored() {
+fn a_record_written_before_c7_is_refused_by_name() {
     let text = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/tests/fixtures/pre_c7_live_view.json"
@@ -32,16 +32,19 @@ fn a_record_written_before_c7_loads_with_its_attention_ignored() {
         }
 
         let id = ManifestId::of_blob(&payload);
-        let record = load_live_view_record(&mut store, id)
+        let error = load_live_view_record(&mut store, id)
             .await
-            .expect("a pre-C7 record loads")
-            .expect("it is present");
-        assert_eq!(record.view.strategy.as_deref(), Some("timeline.updated"));
-        assert_eq!(record.view.hidden_relations.len(), 1);
-        assert_eq!(record.view.folds.len(), 1);
-        let again = serde_json::to_string(&record.view).unwrap();
-        for word in ["camera", "focus", "mirror_tiles"] {
-            assert!(!again.contains(word), "{word} is not arrangement");
+            .expect_err("a pre-C7 record names a hidden relation by ordinal tag");
+        assert!(
+            error
+                .to_string()
+                .contains(incipit::view::RELATION_ORDINAL_TAG),
+            "{error}"
+        );
+        for (key, value) in dump["entries"].as_object().unwrap() {
+            let held = store.get(key).await.unwrap().expect("the entry is kept");
+            let hex: String = held.iter().map(|byte| format!("{byte:02x}")).collect();
+            assert_eq!(hex, value.as_str().unwrap(), "{key} is left as it is");
         }
     });
 }

@@ -1,7 +1,7 @@
 use super::*;
 use kernel::graph::apply::assert_relation;
 use kernel::graph::fixtures::GraphFixtures;
-use kernel::graph::{Graph, RelationClaim};
+use kernel::graph::{Graph, NodeKey, RelationClaim};
 use mere::profile::core::ids;
 
 fn row() -> (Canvas, [NodeKey; 3], [Uuid; 3]) {
@@ -36,6 +36,7 @@ fn route(members: &[Uuid]) -> Option<RouteEmphasis> {
 
 fn drawn(canvas: &mut Canvas) -> Vec<PathItem> {
     canvas.refresh_looks();
+    let _ = canvas.screen_bodies((900,600), &Default::default());
     let folds = canvas.fold_projections();
     canvas
         .route_cmds(&folds, &[])
@@ -113,7 +114,7 @@ fn a_route_changes_only_what_is_drawn() {
 fn plates(canvas: &mut Canvas) -> usize {
     canvas.refresh_looks();
     let folds = canvas.fold_projections();
-    let mut bodies = canvas.screen_bodies((900, 600), |_| true);
+    let mut bodies = canvas.screen_bodies((900, 600), &Default::default());
     canvas.label_bodies(&mut bodies);
     let cmds = canvas.route_cmds(&folds, &bodies);
     cmds.iter()

@@ -88,11 +88,6 @@ pub enum BlobOp {
         ranges: Vec<ChunkInterval>,
     },
     BaoClose { resource: String },
-    MigrateLegacy {
-        scope: String,
-        namespace: String,
-        source: String,
-    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,18 +98,8 @@ pub enum BlobOutcome {
     Hash { hash: String },
     MaybeHash { hash: Option<String> },
     Bool { value: bool },
-    Migration { state: MigrationState, blobs: u64 },
     Bao { resource: String, total_len: u64 },
     Refused { reason: String },
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum MigrationState {
-    SourceAbsent,
-    AlreadyShared,
-    AlreadyComplete,
-    Copied,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -481,25 +466,6 @@ impl BlobDoorClient {
             hash: hex32(&hash),
         })
         .await
-    }
-
-    pub async fn migrate_legacy(
-        &mut self,
-        scope: [u8; 32],
-        namespace: &str,
-        source: &str,
-    ) -> Result<(MigrationState, u64), BlobDoorError> {
-        match self
-            .call(BlobOp::MigrateLegacy {
-                scope: hex32(&scope),
-                namespace: namespace.into(),
-                source: source.into(),
-            })
-            .await?
-        {
-            BlobOutcome::Migration { state, blobs } => Ok((state, blobs)),
-            other => Err(unexpected("a migration", &other)),
-        }
     }
 
     pub async fn bao_open(

@@ -52,7 +52,7 @@ fn score_representation_changes_the_class_painted_by_frame() {
     ] {
         canvas.set_projection_score(Some(one_item_score(id, representation)));
         canvas.frame(800, 600);
-        let gnode = canvas.gnode_of[&key];
+        let gnode = canvas.page_element(key).unwrap();
         let painted = canvas
             .node_document
             .dom()

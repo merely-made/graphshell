@@ -56,9 +56,6 @@ pub enum ResourceSnapshotError {
         index: usize,
         surface_id: Uuid,
     },
-    LegacySemanticAggregate {
-        edge_index: usize,
-    },
     RepeatedAssertionHandle(AssertionHandleRepeat),
     ConflictingShownResource {
         surface_id: Uuid,
@@ -76,6 +73,7 @@ pub enum ResourceSnapshotError {
         index: usize,
     },
     InvalidFacets(ContentError),
+    OldForm(&'static str),
 }
 
 impl fmt::Display for ResourceSnapshotError {
@@ -142,10 +140,6 @@ impl fmt::Display for ResourceSnapshotError {
                 f,
                 "{column}[{index}] references absent surface {surface_id}"
             ),
-            Self::LegacySemanticAggregate { edge_index } => write!(
-                f,
-                "resource_edges[{edge_index}] has semantic data without exact assertion handles"
-            ),
             Self::RepeatedAssertionHandle(repeat) => fmt::Display::fmt(repeat, f),
             Self::ConflictingShownResource {
                 surface_id,
@@ -168,6 +162,7 @@ impl fmt::Display for ResourceSnapshotError {
                 "nodes[{index}] repeats surface {surface_id} of nodes[{first_index}]"
             ),
             Self::InvalidFacets(error) => write!(f, "facets refused: {error}"),
+            Self::OldForm(form) => f.write_str(&crate::old_form::refusal("the graph snapshot", form)),
         }
     }
 }
@@ -188,7 +183,27 @@ fn parse_id(
     })
 }
 
+fn old_form(snapshot: &GraphSnapshot) -> Option<&'static str> {
+    use crate::old_form::*;
+    if snapshot.assertion_schema == 0 {
+        Some(SNAPSHOT_BEFORE_ASSERTION_SCHEMA)
+    } else if snapshot.legacy_node_facet_count() > 0 {
+        Some(NODE_METADATA_COLUMNS)
+    } else if snapshot.legacy_image_count() > 0 {
+        Some(IMAGES_INSIDE_THE_GRAPH)
+    } else if (snapshot.nodes.iter())
+        .any(|node| node.address.as_url_str().is_empty() && !node.url.is_empty())
+    {
+        Some(ADDRESS_IN_URL_ALONE)
+    } else {
+        None
+    }
+}
+
 fn validate_snapshot(snapshot: &GraphSnapshot) -> Result<(), ResourceSnapshotError> {
+    if let Some(form) = old_form(snapshot) {
+        return Err(ResourceSnapshotError::OldForm(form));
+    }
     snapshot
         .navigation
         .check_indices()
@@ -242,7 +257,7 @@ fn validate_resource_columns(
             if records && legacy {
                 return Err(ResourceSnapshotError::MixedAssertionFormat { column, edge_index });
             }
-            if snapshot.assertion_schema == 1 && !records && legacy {
+            if !records && legacy {
                 return Err(ResourceSnapshotError::MissingCanonicalAssertions {
                     column,
                     edge_index,
@@ -301,49 +316,35 @@ fn validate_resource_columns(
 
     let mut handles = AssertionHandles::new();
     let repeated = ResourceSnapshotError::RepeatedAssertionHandle;
-    if snapshot.assertion_schema == 1 {
-        for (index, edge) in snapshot.edges.iter().enumerate() {
-            if edge.retained_assertions().is_empty() {
-                continue;
-            }
-            let from = parse_id(&edge.from_node_id, "edges", index, "source")?;
-            let to = parse_id(&edge.to_node_id, "edges", index, "target")?;
-            for (role, value, id) in [
-                ("source", &edge.from_node_id, from),
-                ("target", &edge.to_node_id, to),
-            ] {
-                if value != &id.to_string() {
-                    return Err(ResourceSnapshotError::NonCanonicalUuid {
-                        column: "edges",
-                        edge_index: index,
-                        role,
-                        value: value.clone(),
-                    });
-                }
-                if !surfaces.contains(&id) {
-                    return Err(ResourceSnapshotError::MissingSurface {
-                        column: "edges",
-                        index,
-                        surface_id: id,
-                    });
-                }
-            }
-            handles
-                .admit(GraphStratum::Surface, edge)
-                .map_err(repeated)?;
+    for (index, edge) in snapshot.edges.iter().enumerate() {
+        if edge.retained_assertions().is_empty() {
+            continue;
         }
-    } else {
-        for edge in snapshot.edges.iter().filter(|edge| {
-            [&edge.from_node_id, &edge.to_node_id]
-                .into_iter()
-                .all(|id| {
-                    Uuid::parse_str(id)
-                        .ok()
-                        .is_some_and(|id| surfaces.contains(&id))
-                })
-        }) {
-            handles.hold_legacy_surface(edge);
+        let from = parse_id(&edge.from_node_id, "edges", index, "source")?;
+        let to = parse_id(&edge.to_node_id, "edges", index, "target")?;
+        for (role, value, id) in [
+            ("source", &edge.from_node_id, from),
+            ("target", &edge.to_node_id, to),
+        ] {
+            if value != &id.to_string() {
+                return Err(ResourceSnapshotError::NonCanonicalUuid {
+                    column: "edges",
+                    edge_index: index,
+                    role,
+                    value: value.clone(),
+                });
+            }
+            if !surfaces.contains(&id) {
+                return Err(ResourceSnapshotError::MissingSurface {
+                    column: "edges",
+                    index,
+                    surface_id: id,
+                });
+            }
         }
+        handles
+            .admit(GraphStratum::Surface, edge)
+            .map_err(repeated)?;
     }
     for (index, edge) in snapshot.resource_edges.iter().enumerate() {
         let from = parse_id(&edge.from_node_id, "resource_edges", index, "source")?;
@@ -369,14 +370,6 @@ fn validate_resource_columns(
                     resource_id: id,
                 });
             }
-        }
-        if edge.assertions.is_none()
-            && edge.semantic.as_ref().is_some_and(|semantic| {
-                semantic.statements.is_empty()
-                    && (!semantic.sub_kinds.is_empty() || semantic.predicate.is_some())
-            })
-        {
-            return Err(ResourceSnapshotError::LegacySemanticAggregate { edge_index: index });
         }
         handles
             .admit(GraphStratum::Resource, edge)

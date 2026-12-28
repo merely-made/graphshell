@@ -31,6 +31,7 @@ impl Canvas {
                 ..ElapsedStepReport::default()
             }
         } else {
+            self.prepare_summary_step();
             let report = match elapsed {
                 Some(elapsed) => {
                     self.physics
@@ -41,6 +42,7 @@ impl Canvas {
                     ..ElapsedStepReport::default()
                 },
             };
+            self.carry_summary_riders();
             self.apply_strategy_to_view();
             self.stepping.read = Some([self.physics.edits(), self.view.edits(), arrived]);
             report

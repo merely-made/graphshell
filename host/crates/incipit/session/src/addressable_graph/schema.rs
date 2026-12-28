@@ -82,6 +82,7 @@ pub(super) struct NavigationIndex {
     pub digest: String,
 }
 pub(super) const VERSION: u8 = 3;
+pub(crate) const CATALOG_STORED_WHOLE: &str = "a catalog stored whole, before trees";
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) enum StoredNode {
     Surface {
@@ -99,41 +100,6 @@ impl StoredNode {
         match self {
             Self::Surface { edges, .. } => edges.iter().map(|edge| &edge.edge).collect(),
             Self::Resource { edges, .. } => edges.iter().collect(),
-        }
-    }
-}
-#[derive(Deserialize)]
-#[cfg_attr(test, derive(Serialize))]
-pub(super) enum StoredNodeV1 {
-    Surface {
-        node: PersistedNode,
-        facets: Vec<(String, serde_json::Value)>,
-        edges: Vec<(usize, PersistedSurfaceEdge)>,
-    },
-    Resource {
-        record: PersistedResourceRecord,
-        edges: Vec<(usize, PersistedEdge)>,
-    },
-}
-impl From<StoredNodeV1> for StoredNode {
-    fn from(node: StoredNodeV1) -> Self {
-        fn plain<E>(edges: Vec<(usize, E)>) -> Vec<E> {
-            edges.into_iter().map(|(_, e)| e).collect()
-        }
-        match node {
-            StoredNodeV1::Surface {
-                node,
-                facets,
-                edges,
-            } => Self::Surface {
-                node,
-                facets,
-                edges: plain(edges),
-            },
-            StoredNodeV1::Resource { record, edges } => Self::Resource {
-                record,
-                edges: plain(edges),
-            },
         }
     }
 }
@@ -167,11 +133,7 @@ pub(super) fn checked<T: serde::de::DeserializeOwned>(
     }
     decode(bytes)
 }
-pub(super) enum Stored {
-    Whole(Box<Catalog>),
-    Root(Box<Root>),
-}
-pub(super) fn parse_catalog(bytes: &[u8], generation: &str) -> Result<Stored, StoreError> {
+pub(super) fn parse_catalog(bytes: &[u8], generation: &str) -> Result<Root, StoreError> {
     #[derive(Deserialize)]
     struct Version {
         version: u8,
@@ -180,8 +142,11 @@ pub(super) fn parse_catalog(bytes: &[u8], generation: &str) -> Result<Stored, St
         return Err(fail("addressable record checksum mismatch"));
     }
     match decode::<Version>(bytes)?.version {
-        1 | 2 => finish(decode(bytes)?).map(|catalog| Stored::Whole(Box::new(catalog))),
-        3 => Ok(Stored::Root(Box::new(decode(bytes)?))),
+        1 | 2 => Err(fail(kernel::old_form::refusal(
+            &format!("catalog/{generation}"),
+            CATALOG_STORED_WHOLE,
+        ))),
+        VERSION => decode(bytes),
         _ => Err(fail("unsupported addressable graph version")),
     }
 }
@@ -229,19 +194,13 @@ impl<B: Backend> AddressableGraphStore<B> {
             .required(&self.key(&format!("catalog/{generation}")))
             .await?;
         let mut size = bytes.len();
-        let catalog = match parse_catalog(&bytes, &generation)? {
-            Stored::Whole(catalog) => *catalog,
-            Stored::Root(root) => tree::load_catalog(self, *root, &mut size).await?,
-        };
+        let root = parse_catalog(&bytes, &generation)?;
+        let catalog = tree::load_catalog(self, root, &mut size).await?;
         Ok((generation, catalog, size))
     }
-    pub(super) async fn node(&self, row: &IndexRow, version: u8) -> Result<StoredNode, StoreError> {
+    pub(super) async fn node(&self, row: &IndexRow) -> Result<StoredNode, StoreError> {
         let key = self.record_key(row.address, &row.hash);
         let bytes = self.required(&key).await?;
-        match version {
-            1 => checked::<StoredNodeV1>(&bytes, &row.hash).map(StoredNode::from),
-            _ => checked(&bytes, &row.hash),
-        }
-        .map_err(|error| named(&key, error))
+        checked(&bytes, &row.hash).map_err(|error| named(&key, error))
     }
 }

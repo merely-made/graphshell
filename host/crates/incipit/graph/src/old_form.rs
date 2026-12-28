@@ -1,6 +1,11 @@
 pub(crate) const FAMILY_NAMES: &str = "relations named by family and sub-kind";
 pub(crate) const TRIGGER_NAME: &str = "a navigation trigger named before D34";
 
+pub const SNAPSHOT_BEFORE_ASSERTION_SCHEMA: &str = "a snapshot before the assertion schema";
+pub const NODE_METADATA_COLUMNS: &str = "node metadata columns";
+pub const IMAGES_INSIDE_THE_GRAPH: &str = "images inside the graph";
+pub const ADDRESS_IN_URL_ALONE: &str = "a node address in the url field alone";
+
 const PHRASE: &str = "in an old form this build does not read (";
 
 pub(crate) fn refuse<E: serde::de::Error>(form: &str) -> E {

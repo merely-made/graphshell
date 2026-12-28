@@ -8,7 +8,7 @@ fn class_of(canvas: &Canvas, key: NodeKey) -> String {
         .node_document
         .dom()
         .attribute(
-            canvas.gnode_of[&key],
+            canvas.page_element(key).unwrap(),
             &Namespace::from(""),
             &LocalName::from("class"),
         )
@@ -118,7 +118,7 @@ fn retained_and_suggested_nodes_carry_their_marks() {
         .node_document
         .dom()
         .attribute(
-            canvas.gnode_of[&keys[4]],
+            canvas.page_element(keys[4]).unwrap(),
             &Namespace::from(""),
             &LocalName::from("style"),
         )
@@ -240,7 +240,7 @@ fn sites_and_territory_take_the_themes_category_colours() {
             .node_document
             .dom()
             .attribute(
-                canvas.gnode_of[&key],
+                canvas.page_element(key).unwrap(),
                 &Namespace::from(""),
                 &LocalName::from("style"),
             )

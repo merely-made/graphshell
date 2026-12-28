@@ -1,6 +1,5 @@
 #![doc(html_no_source)]
 
-
 pub(crate) type DroppedChoice = pandect::DroppedChoice<kernel::graph::Graph>;
 pub(crate) type GraphAdmissionValidator = pandect::GraphAdmissionValidator<kernel::graph::Graph>;
 pub(crate) type GraphCandidate = pandect::graph_codicil::GraphCandidate<kernel::graph::Graph>;
@@ -50,7 +49,7 @@ pub mod resident_projection;
 pub mod resident_reservoir;
 pub mod retained_custody;
 pub mod reservoir_custody;
-mod reservoir_migration;
+mod reservoir_open;
 pub mod session_workers;
 pub mod supervisor;
 #[cfg(feature = "test-fixtures")]

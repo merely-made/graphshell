@@ -8,6 +8,24 @@ pub(super) fn decode_view(state: &ViewState) -> Option<ViewIntent> {
         .or_else(|| state.decode(VIEW_INTENT_SCHEMA_V1))
 }
 
+pub(super) fn refuse_old_views<B: Backend>(session: &GraphSession<B>) -> Result<(), MereHostError> {
+    for (key, state) in session.views() {
+        if state.schema != VIEW_INTENT_SCHEMA && state.schema != VIEW_INTENT_SCHEMA_V1 {
+            continue;
+        }
+        let Err(error) = serde_json::from_value::<ViewIntent>(state.value.clone()) else {
+            continue;
+        };
+        if let Some(form) = mere::model::old_form::form_in(&error.to_string()) {
+            let view = format!("view {}/{}", key.app(), key.view());
+            return Err(MereHostError::InvalidSnapshot(kernel::old_form::refusal(
+                &view, form,
+            )));
+        }
+    }
+    Ok(())
+}
+
 fn slot_key(root_graph: uuid::Uuid) -> String {
     format!("graphs/{root_graph}/views/v1/attention")
 }

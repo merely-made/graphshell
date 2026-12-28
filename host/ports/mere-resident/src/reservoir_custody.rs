@@ -86,7 +86,7 @@ impl ReservoirCustody {
         &self,
         root: &Path,
     ) -> Result<Protected<muniment::RedbBackend>, String> {
-        crate::reservoir_migration::open(root, self).await
+        crate::reservoir_open::open(root, self).await
     }
 
     pub fn open_sessions(

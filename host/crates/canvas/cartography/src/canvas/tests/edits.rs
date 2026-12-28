@@ -123,12 +123,12 @@ fn assert_as_rebuilt(canvas: &mut Canvas, step: usize) {
         .collect();
     assert_eq!(canvas.strategy_footprints, sizes, "sizes after edit {step}");
     let members: HashMap<NodeKey, uuid::Uuid> = canvas
-        .cache_memberships
-        .iter()
-        .map(|(key, (id, _))| (*key, *id))
+        .map_scene
+        .members()
+        .map(|(key, (id, _))| (key, id))
         .collect();
     assert_eq!(members, live, "members after edit {step}");
-    let mut described: Vec<_> = canvas.described_keys.by_member.keys().copied().collect();
+    let mut described: Vec<_> = canvas.member_actions().keys().copied().collect();
     let mut ids: Vec<_> = live.values().copied().collect();
     described.sort_unstable();
     ids.sort_unstable();
@@ -188,8 +188,9 @@ fn drawn(canvas: &mut Canvas) -> Vec<String> {
     let mut drawn: Vec<String> = scene.ops.iter().map(placed).collect();
     let dom = canvas.node_document.dom();
     let (space, name) = (Namespace::from(""), LocalName::from("class"));
-    drawn.extend(canvas.gnode_of.iter().map(|(page, gnode)| {
-        let class = dom.attribute(*gnode, &space, &name).unwrap_or_default();
+    drawn.extend(canvas.node_tier.assigner.holders().map(|(id, slot)| {
+        let page = canvas.map_scene.page(id).unwrap();
+        let class = dom.attribute(canvas.node_tier.dom[slot].gnode, &space, &name).unwrap_or_default();
         format!("{page:?} is {class}")
     }));
     if canvas.gpu_node_tier_active() {
@@ -216,7 +217,8 @@ fn redrawn_from_the_start(canvas: &Canvas, seated: &[NodeKey]) -> Vec<String> {
     fresh.set_graph_grammar(canvas.graph_grammar());
     fresh.node_tier.forced = canvas.node_tier.forced;
     fresh.set_max_dom_gnodes(canvas.node_tier.max_dom);
-    fresh.node_tier.assigner.assign(seated);
+    let ids: Vec<_> = seated.iter().map(|&key| fresh.map_scene.primary(key).unwrap()).collect();
+    fresh.node_tier.assigner.assign(&ids);
     let places: Vec<(NodeKey, PortablePoint)> = canvas
         .view
         .positions()
@@ -255,7 +257,7 @@ fn any_run_of_edits_draws_what_a_rebuild_draws() {
             canvas.frame(800, 600);
             canvas.park_physics();
             canvas.fit_visible();
-            let seated: Vec<NodeKey> = canvas.gnode_of.keys().copied().collect();
+            let seated: Vec<NodeKey> = canvas.node_tier.assigner.holders().map(|(id, _)| canvas.map_scene.page(id).unwrap()).collect();
             let kept = drawn(&mut canvas);
             let fresh = redrawn_from_the_start(&canvas, &seated);
             let differs = (0..kept.len().max(fresh.len())).find(|&at| kept.get(at) != fresh.get(at));

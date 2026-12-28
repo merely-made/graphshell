@@ -12,11 +12,11 @@ categories = ["gui"]
 publish = true
 
 [features]
-front-canvas = ["cartography/canvas", "cartography/meaning"]
+front-canvas = ["cartography/canvas", "cartography/meaning", "scenery/paint", "dep:scenotime"]
 front-physics = ["front-canvas", "cartography/physics-engine"]
 front-images = ["front-canvas", "cartography/image-decode"]
 subgraph = ["incipit/arrangement", "dep:serde", "dep:serde_json"]
-query = ["subgraph", "mere/query", "mere/bundled-contexts", "dep:sceno"]
+query = ["subgraph", "mere/query", "mere/bundled-contexts"]
 query-editor = ["query"]
 workbench-editor = ["dep:platen", "platen/workspace-editor"]
 presentation-editor = []
@@ -39,7 +39,9 @@ mere.workspace = true
 sprigging = { workspace = true }
 uuid = { workspace = true }
 serde = { workspace = true, optional = true }
-sceno = { workspace = true, optional = true }
+sceno.workspace = true
+scenery.workspace = true
+scenotime = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 accesskit = { workspace = true, optional = true }
 inker = { workspace = true, optional = true }
@@ -47,6 +49,7 @@ tracing = { workspace = true, optional = true }
 uxtree = { workspace = true, optional = true }
 
 [dev-dependencies]
+paint_list_api.workspace = true
 pandect.workspace = true
 scenograph.workspace = true
 projection-editor.workspace = true
@@ -61,6 +64,13 @@ cambium-desktop = { workspace = true }
 genet-scripted-dom = { workspace = true }
 taproot = { workspace = true, features = ["image-decode"] }
 layout_dom_api = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+genet-livery.workspace = true
+genet-presenter = { git = "https://github.com/merely-made/genet.git", branch = "main" }
+image = { version = "0.25", default-features = false, features = ["png"] }
+paint_list_render.workspace = true
+wgpu.workspace = true
 
 [build-dependencies]
 control-tokens = { workspace = true }

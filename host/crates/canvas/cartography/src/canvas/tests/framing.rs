@@ -73,7 +73,7 @@ fn visible_fit_ignores_scoped_outlier_and_preserves_positions_and_focus() {
     canvas.scope_to_members(ids);
     canvas.select_only(keys[0]);
     canvas.camera.offset = (-9000.0, 2300.0);
-    canvas.pan_velocity = (500.0, -600.0);
+    canvas.map_gestures.restore_glide(sceno::Vec2::new(500., -600.));
     canvas.set_view_follow(true);
     let before = keys
         .iter()
@@ -94,7 +94,7 @@ fn visible_fit_ignores_scoped_outlier_and_preserves_positions_and_focus() {
             .collect::<Vec<_>>()
     );
     assert!(!canvas.view_follows());
-    assert_eq!(canvas.pan_velocity, (0.0, 0.0));
+    assert_eq!(canvas.viewport().pan_velocity, (0.0, 0.0));
     assert!(
         !canvas.follow_step(1.0),
         "fit must stay put while physics runs"
@@ -146,7 +146,7 @@ fn empty_nonfinite_and_hidden_selection_leave_viewport_unchanged() {
     let id = canvas.graph.get_node(keys[0]).unwrap().id;
     canvas.scope_to_members([id]);
     canvas.selected.extend(keys.iter().copied());
-    canvas.pan_velocity = (11.0, 13.0);
+    canvas.map_gestures.restore_glide(sceno::Vec2::new(11., 13.));
     canvas.set_view_follow(true);
     let before = canvas.viewport();
     assert!(!canvas.can_fit_selection());

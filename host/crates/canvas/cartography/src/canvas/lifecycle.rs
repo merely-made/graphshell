@@ -34,33 +34,7 @@ impl Canvas {
     }
 
     pub(crate) fn content_fit(&self) -> Option<CameraView> {
-        let mut min = (f32::INFINITY, f32::INFINITY);
-        let mut max = (f32::NEG_INFINITY, f32::NEG_INFINITY);
-        let mut any = false;
-        for (key, _node) in self.graph.nodes() {
-            let Some(p) = self.view.position_of(key) else {
-                continue;
-            };
-            if !p.x.is_finite() || !p.y.is_finite() {
-                continue;
-            }
-            any = true;
-            min = (min.0.min(p.x), min.1.min(p.y));
-            max = (max.0.max(p.x), max.1.max(p.y));
-        }
-        if !any {
-            return None;
-        }
-        const MARGIN: f32 = 160.0;
-        let (w, h) = (self.view_w as f32, self.view_h as f32);
-        let span_w = (max.0 - min.0) + MARGIN * 2.0;
-        let span_h = (max.1 - min.1) + MARGIN * 2.0;
-        let zoom = (w / span_w).min(h / span_h).clamp(SMALLEST_ZOOM, MAX_ZOOM);
-        let center = ((min.0 + max.0) / 2.0, (min.1 + max.1) / 2.0);
-        Some(CameraView {
-            offset: (w / 2.0 - center.0 * zoom, h / 2.0 - center.1 * zoom),
-            zoom,
-        })
+        self.fitted_camera(self.graph.nodes().filter_map(|(key, _)| self.world_position_of(key)))
     }
 
     pub fn graph_visible(&self) -> bool {
