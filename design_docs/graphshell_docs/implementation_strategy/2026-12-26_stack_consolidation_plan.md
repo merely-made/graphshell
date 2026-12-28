@@ -1,64 +1,424 @@
 # Stack consolidation: eliminating repository dependency loops
 
-**Status: plan, 2026-12-26.** Docs and measurement script only; zero code,
-manifest or layout changes have been made. Companion to
-[the host ownership split plan](2026-12-26_host_ownership_split_plan.md).
+**Status: plan revised 2026-12-28.** Manifest simulation and source audit only.
+The [host ownership split](2026-12-26_host_ownership_split_plan.md) is outstanding.
+**The first stretch leaves one four-repository loop. Zero after S10 is conditional.**
 
-## Goal, scope and invariants
+## What counts
 
-- **Goal:** reach zero dependency loops (strongly connected components of size
-  2 or more) between repositories under `Code/repos` across `normal` (including
-  `build-dependencies`), `optional` and `dev` edges on `main`, with `[patch]`
-  tables excluded from graph edges. Repository retirements are a side effect
-  rather than the target.
-- **Out of scope:** upstream forks (`bole`, `vano`, `didgeridoo`, `p2mere`),
-  `retinue`'s Reticulum license boundary (never merge `retinue` into an MPL-2.0
-  repository), and merging end-user applications (`turnstone`, `knot-editor`,
-  `cleromancy`, `woodshed`, `isocosm`).
-- **Crate-cone safeguard `[Inferred]`:** merging two repositories hides any
-  un-inverted crate edge that crossed their former boundary. Every merge step
-  therefore pairs its repository-loop check with a `cargo metadata` crate-cone
-  done-condition proving headless contracts (`chirograph`,
-  `graphshell-endpoint`, `sceno`, `scenotime`, `uxtree` default, `esp`, `mere`
-  root) pull zero `winit`, `genet` or `inker` crates.
+The target is zero strongly connected components (SCCs) of two or more
+repositories on Git `main`. Count normal (including build), optional and dev
+dependencies, including target-specific declarations. Report `all`, `non-dev`
+and `normal-only` in that order. Exclude `[patch]` from graph edges but migrate
+the patches. A loop here is between repositories, not a Cargo package cycle.
 
-Receipts, the unedited pre-measurement blind draft, and the rerunnable manifest
-scanner live at
-`design_docs/archive_docs/receipts/2026-12-26_stack_consolidation_plan_receipts.md`
-and `design_docs/archive_docs/receipts/measure_repo_graph.ps1`.
+- **Measured:** existing declarations, source uses and callers on fetched
+  `origin/main`. **Simulated:** project those same crate edges onto new owners.
+  **Conditional:** also assumes a code cut, a new binding or an unresolved
+  placement. **Inferred:** proposed engineering procedure. **Open:** Mark has
+  not ruled. None of the simulations establishes that a build or cutover works.
+- Keep upstream forks separate, Reticulum-licensed transport isolated in
+  `retinue` and products independently releasable. Keep family Git dependencies
+  on `branch = "main"`. Intra-repository paths can connect separate workspaces.
+  Retiring repositories is not a success criterion.
+- A repository merge can hide a bad crate dependency. Check each headless
+  package with `cargo tree -p <package> -e normal,build` in its own root and
+  verify resolved package sources with `cargo metadata --format-version 1`.
+  Keep `chirograph`, `graphshell-endpoint`, `sceno`, `scenotime`, `esp` and Mere's
+  headless engine free of window/engine/reader dependencies. A reader-free
+  default `uxtree` is a separate S8b goal, not true today.
 
-## Step 1: Measured baseline (`origin/main`, 2026-12-26)
+[Script](../../archive_docs/receipts/measure_repo_graph.ps1) ·
+[commands, input tips and historical draft](../../archive_docs/receipts/2026-12-26_stack_consolidation_plan_receipts.md).
+The scanner reads committed manifests, resolves workspace inheritance,
+aliases, paths and registry names, and skips vendored packages, patches and
+name claims for name inference. Include the four fork indexes from sibling
+`Code/crates` when absent from `Code/repos`. A family name match is a graph
+convention, not proof of which source Cargo will resolve.
 
-All 33 checkouts under `Code/repos` were fetched on 2026-12-26; 27 clean
-repositories fast-forwarded to `origin/main` and 6 dirty working trees
-(`dramatis`, `eidetic`, `graphshell`, `mere`, `scenograph`, `turnstone`) were
-read directly from `origin/main` via `git cat-file --batch` without touching
-uncommitted work `[Measured]`.
+## Baseline and result
 
-`measure_repo_graph.ps1` indexes every non-vendored `[package].name` across
-`Code/repos` (skipping `vendor/`, `patches/`, `support/patches/` and
-`support/name-claims/`), resolves `workspace = true` (inline, dotted and
-sub-table forms) and `[target.'cfg(...)']` tables, and omits `[patch]`.
+**Measured, 2026-12-28:** 194 directed repository edges (160 normal, 26
+optional-only, 8 dev-only). The same two SCCs occur under all three filters:
 
-- **Baseline edges `[Measured]`:** `191` directed repo-to-repo edges (`158`
-  normal, `25` optional-only, `8` dev-only).
-- **Baseline loops `[Measured]`:** `2` SCCs under `all`, `non-dev` and
-  `normal-only` alike (full crate-pair list in the receipts file):
-  1. **2-repo loop (`genet, wgpu-cue`):** `genet -> wgpu-cue`
-     (`genet-cue -> webcue, wgpu-cue`) and `wgpu-cue -> genet`
-     (`webcue -> document-session-api`; `cue-execution-proof -> genet-cue`
-     normal and `genet-presenter` optional/dev).
-  2. **12-repo loop (`cambium, distillery, dramatis, eidetic, gemot, graphshell, inker, mere, murm, retinue, scenograph, seiche`):**
-     held together by `dramatis-surface -> chirograph/graphshell-endpoint/sceno/scenotime`,
-     `eidetic <-> dramatis`, `sceneshifter -> seiche -> eidetic`,
-     `graphshell/host -> {cambium, distillery, dramatis, eidetic, gemot, inker, mere, murm, retinue, scenograph, seiche}`,
-     `cambium -> {graphshell, inker, scenograph, eidetic, dramatis}`,
-     `inker -> {graphshell, scenograph, murm, eidetic}`,
-     `distillery -> {cambium, graphshell, scenograph, murm, mere, gemot, dramatis, eidetic}`,
-     `gemot -> {mere, murm, retinue, dramatis, eidetic}`, `murm -> retinue`, and
-     `retinue -> {cambium, graphshell, scenograph, seiche, mere, murm, dramatis, eidetic}`.
+1. `genet, wgpu-cue`: Genet consumes Cue. `webcue` re-exports the document
+   contract and `cue-execution-proof` consumes Genet.
+2. `cambium, distillery, dramatis, eidetic, gemot, graphshell, inker, mere,
+   murm, retinue, scenograph, seiche`. The surface, identity, radio, host and
+   document edges below close different paths through this component.
 
-## Step 2: Claim and correction audit (`origin/main`, 2026-12-26)
+| Counterfactual | SCCs (all / non-dev / normal) | Remaining members or qualification |
+| --- | --- | --- |
+| First stretch only, S1 through S5a excluding S4b | 1 / 1 / 1 | `cambium, distillery, graphshell, inker`. Manifest moves only. |
+| Required actions only through S10a | 0 / 0 / 0 | Conditional on the cuts below, including the resident split. |
+| All reviewer recommendations together through S10b | 0 / 0 / 0 | Conditional. Cue home, S4b included, D109 retained, Q1/Q2 applied, Q7–Q9 separate. For open Q3/Q4 model scripts staying and generic UX events. Retain the plan's optional S8b and S10b for this comparison. |
+| Same, whole resident in Mere | 1 / 1 / 1 | `gemot, mere`. |
+| Same, extract only site bindings from the resident in Mere | 0 / 0 / 0 | Conditional diagnostic, not an alternative ruling. All non-site resident edges remain. |
+| Same, whole resident in Armillary | 1 / 1 / 1 | `armillary, cambium, distillery, eidetic, gemot, inker, mere, murm, seiche`. Normal-only drops Inker (8). |
+| Same split, Q2 quartet in Inker with hooks intact | 1 / 1 / 0 | `cambium, distillery, inker, mere`. The return via `mere-fetch -> pandect` is optional. |
+
+## Critical path
+
+**Required** means skipping this action, keeping the other required actions,
+leaves an `all` loop in this model. It does not prove that this is the only
+architecture that can cut it. `-Mode omissions` reruns the end state from
+scratch for each omission. The following results are **conditional**, not
+a count of loops immediately after each step.
+
+| In dependency order | Required action | SCC if omitted (all) |
+| --- | --- | --- |
+| S1 | Lift `dramatis-surface` to Graphshell | Cambium, Eidetic, Inker, Murm, Scenograph, Seiche |
+| S2 | Break Dramatis ↔ Eidetic (merge modeled) | Dramatis, Eidetic |
+| S3 | Extract Signalman and station packages | Cambium, Distillery, Inker, Mere, Murm, Retinue |
+| S4a | Move the three contracts **and** put the execution proof in Genet | Genet, wgpu-cue if either move is omitted |
+| S5a | Move `tinct` to Netrender | Cambium, Inker |
+| S6 | Remove both Athanor and FLORA reverse dependencies | Distillery, Mere without S6a; Distillery, Gemot, Mere without S6f (dev) |
+| S7 | Separate the owners and remove the host back-edges | Cambium, Distillery, Gemot |
+| S8a | Move `script-didge` out of Inker | Cambium, Inker |
+| S10a | Unite generic Graphshell and Cambium | Cambium, Graphshell |
+
+S1 precedes the modeled S2 merge. S3, S4a and S5a do not depend on host
+decisions. S6 protects S7; S5a and S8a remove the two Inker return paths before
+S10a. The labels below retain the original step numbers for handoffs.
+
+## First stretch: independent handoffs
+
+**Inferred publication procedure, common to each handoff.** Paths below are
+relative to the named repository; append `/Cargo.toml` to each directory,
+`.` means its root. Braces enumerate **all** alternatives, not a wildcard.
+These are declarations to edit, including workspace sources, target tables
+and patches. Inherited member references keep their names. Use `-Mode
+consumers` before each handoff to find new callers. Where S3 has landed,
+substitute `signalman` for `retinue` on the eight moved paths.
+
+Use the [rehearsed overlap procedure](../../archive_docs/2026-12-14/2026-12-13_cambium_split_plan.md#rehearsed-handoff-and-publication-checks):
+publish the receiver with the donor still available. Before changing a
+shared supplier, protect every affected downstream **root** with temporary
+source redirects for the moved packages only, including transitive users.
+A dependency's patch table does not propagate. Use donor Git → receiver Git
+(or receiver-local paths in its root); during staging keep the unswitched
+root on a single old source. Switch downstream roots before their suppliers
+as listed below. Treat mutual consumers as an overlap group: protect **all**
+roots before switching any shared type. Retire donor copies last, then remove
+temporary redirects. Preserve public names, aliases, feature gates, history
+and notices. Run the following checks at each public boundary, including
+after redirect removal; if a root fails, keep both sources available and
+repair forward before the next push.
+
+- From each affected root on fresh resolution, run `cargo metadata
+  --format-version 1`, `cargo tree -d` and `cargo check --workspace --all-targets`
+  (use the actual target for guest/web roots). Check all resolved identities,
+  including registry copies; require one source per shared type, not merely
+  one version string. Check dependents as well as the changed workspace.
+- The commands below are future acceptance checks, not build results. Set
+  `$scan` to the absolute path of `design_docs/archive_docs/receipts/measure_repo_graph.ps1`
+  in this planning checkout. Refresh `origin/main` in each affected checkout
+  before running `& $scan -Mode gate -Gate <step>`. It must exit successfully
+  on **actual** package owners and edges, not projected ones. The receiver
+  must be present in `Code/repos`. Keep the scanner available through retirement.
+
+### S1. Lift the Dramatis surface
+
+**Change.** Move `dramatis/crates/dramatis-surface` beside the pane in
+`graphshell/host/crates/views`. Adapt its manifest to the host workspace.
+Remove the member, path declaration and now-unused UI contracts from
+`dramatis/.`; change `graphshell/host` to the local path. The inherited
+`graphshell/host/crates/views/dramatis-pane` dependency stays. Change
+`turnstone/.` too: `src/personae_surface.rs` uses `dramatis_surface::Worker`
+and `endpoint()` directly. These are the two callers; the old sole-caller
+claim was stale.
+
+**Push.** Graphshell (add and bind) → Turnstone (workspace Git URL) →
+Dramatis (remove). **Done:** `& $scan -Mode gate -Gate S1` finds one surface
+in Graphshell and zero Dramatis edges to Graphshell, Scenograph or Cambium;
+`cargo test --manifest-path host/Cargo.toml -p dramatis-surface -p graphshell-dramatis-pane`
+in Graphshell and `cargo check -p turnstone` in Turnstone pass.
+
+### S2. Break the identity and storage loop
+
+**Open choice.** The merge modeled here moves Dramatis into Eidetic, including
+`identity/` and the custody fixtures, keeping their tests. It internalizes 14
+crate pairs. A one-way cut also works if actually implemented: `cut-e2d`
+abstracts `insigne/personae` in `servitor`, `stickleback` and `eidetic`;
+`cut-d2e` abstracts journals/digests in `castellan*`, `djinn-custodian`,
+`dramatis-resident`, `sporran` and `gaz`. The switches simulate removing
+those dependencies, not the verifier or journal APIs. This handoff and
+its gate are for the **merge** after S1.
+
+**Change.** Convert both directions to paths within Eidetic. Migrate every
+Dramatis Git declaration, including renamed `identity`, patch keys and
+values (notably Gemot site-model and Isocosm wing integration). These 38
+source-bearing manifests include the receiver:
+
+| Repository | Directories |
+| --- | --- |
+| eidetic | `.`; also import the donor root and nested `identity` workspace |
+| cambium | `.` |
+| cleromancy | `.`, `core` |
+| distillery | `.`, `crates/distillery/probe/remote-fixture` |
+| gemot | `.`, `crates/{gemot,site-host,site-model}`, `probes/spaces-eval` |
+| graphshell | `host`, `host/ports/domain-store` |
+| isocosm | `.`, `crates/{campaign-sharing,isocosm-genet,isonetry}`, `shared/wing-integration` |
+| knot-editor | `.`, `crates/{knot-editor,knot-versions}` |
+| mere | `.`, `support/fixtures/custody-projection/{custody,custody-types}` |
+| merelyllc.com | `crates/repo-graph` |
+| murm | `.`, `testing/transport-conformance` |
+| retinue | `apps/{signalman-desktop,signalman-records}`, `crates/{signalman-messages,station-custody}` |
+| turnstone | `.` |
+| woodshed | `.`, `crates/{woodshed-core,woodshed-genet,woodshed-notation}`, `ports/hocket`, `validation/relationship-recipe` |
+
+**Push.** Eidetic adds the trees while keeping its old consumer bindings
+available. Protect downstream roots first, including the old Dramatis root
+against duplicate identity types. Switch Turnstone, Isocosm, Knot Editor,
+Cleromancy, Woodshed and merelyllc.com → Graphshell, Distillery and Cambium →
+Gemot, Mere, Murm and Retinue → Eidetic internal paths. Verify the donor's
+consumers have switched before retiring Dramatis. Scan the active checkouts after donor retirement. **Done:** `& $scan -Mode gate -Gate S2`
+finds the twelve production packages in Eidetic and zero Dramatis repo
+edges. `cargo test --workspace` passes in the combined root and nested
+identity workspace; the custody fixtures resolve there too.
+
+### S3. Extract Signalman from Retinue
+
+**Change.** New `signalman/.` and donor `retinue/.`: adjust members, defaults,
+excludes and workspace lints. Preserve the nested roots. All eight moving
+manifests are MPL-2.0; outside callers of these eight: zero. Keep Reticulum
+transport in Retinue. Keep paths among moved packages; replace paths to
+remaining transport crates with Retinue Git `main`, removing obsolete
+Retinue self-patches from the two app roots.
+
+| Under today's `retinue` | Binding to change or verify |
+| --- | --- |
+| `apps/signalman` | `outrider, pipit, postilion, radio-hand, retinue, tulle, selvage`; remove local `retinue/truchman` patch; carry the `testing/mixed-propagation/radio_bridge.rs` target |
+| `apps/signalman-desktop` | `postilion, radio-hand, retinue, tulle, outrider, selvage` including dev and `retinue` patch |
+| `apps/signalman-records` | `conversation-records` takes `retinue` from Git; keep `signalman-messages` local |
+| `apps/signalman-records/authority-guest` | Keep `conversation-records` at `..` |
+| `apps/linkboy` | Rebind root lints; keep catalog test inputs available |
+| `crates/signalman-messages` | `outrider, pipit, retinue` |
+| `crates/station-custody` | Workspace `outrider, postilion, radio-hand, retinue, selvage`; keep messages and route local |
+| `crates/station-route` | Keep Graphshell, Scenograph and Armillary declarations with the station, not with the radio |
+
+**Push.** Signalman against still-complete Retinue → Retinue removal.
+Include test fixtures for `apps/linkboy/src/catalog/tests.rs`, its
+`newest`/`stage` tests, `src/package/template/tests.rs` and
+`apps/signalman/src/firmware/tests.rs`: they read `firmware/packages` outside
+the moved trees. **Done:** `& $scan -Mode gate -Gate S3` finds all eight
+in Signalman and zero outgoing family edges from Retinue. Check both
+top-level workspaces, the three app and two station workspaces and the
+authority guest (`cargo check --target wasm32-unknown-unknown` there);
+`cargo test -p linkboy` and the Signalman firmware tests must find their data.
+
+### S4a. Move session contracts and the execution proof
+
+**Misplaced-crate test.** Look at what the three crates import, who uses
+them and what a consumer must fetch versus compile. In `genet/components/`,
+`shared/document-session-api` needs `genet-host-api`, `shared/source-splice`,
+Serde and optionally AccessKit and Unicode segmentation. The host API needs
+Serde and URL; splice has no dependencies. **Measured:** the group uses
+nothing from Netrender or Cue. Unlike Netrender's renderer packages,
+`wgpu-cue/crates/webcue/src/lib.rs` directly re-exports these document
+contracts. Other direct consumer repos are Genet, Cambium, Graphshell,
+Inker and Turnstone. A patch alone is not a consumer.
+
+| Home (open) | What a contract-only Git consumer fetches | What it builds |
+| --- | --- | --- |
+| `wgpu-cue` (reviewer preference) | Cue source, including adjacent adapters. Webcue can use local paths. Genet already takes Cue; Graphshell gains a Cue source edge. Under optional S4b the URL moves again and fetches the combined bridges tree. | Only the requested contract's dependency closure above. Cue, Graft, Weld, Servo, CEF and wgpu do not become compile dependencies just by sharing a repository. |
+| `netrender` | Netrender source, including device and paint crates. Webcue needs an external Git reference. Both Genet and Cue already have repo edges there; Graphshell has optional/dev uses. | Same closure. Neither Vello nor the renderer is built just to use the contracts. |
+
+**Conditional:** both homes give zero SCCs through S10. Netrender saves
+one repository edge, but gives the group no local consumer. Cue puts it
+beside the renderer-free interface that uses it. That is the case for Cue,
+not a claim that the group implements rendering. Workspace-wide builds
+can still select unrelated members. Move `wgpu-cue/support/execution-proof`
+to Genet in either case: its `genet-cue` normal and `genet-presenter`
+optional/dev edges independently keep the loop alive.
+
+**Change.** Migrate the following source declarations and registry redirects
+for `document-session-api`, `genet-host-api` and `source-splice`. Check
+`-Mode consumers` for inherited members. Preserve intra-group paths and
+public crate names; give the receiver workspace the inherited fields.
+
+| Repository | Directories |
+| --- | --- |
+| genet | `.` (members, workspace dependencies, both Git and registry patches), `components/{genet-livery,genet-scripted-dom,genet-worker-process,netfetcher,taproot,shared/document-session-api}`, `ports/ortet`; move `components/{genet-host-api,shared/source-splice}` with the API |
+| wgpu-cue | `.` (Webcue inherits), `support/execution-proof` (independent workspace; rebind Webcue, Cue and `cue-netrender` paths and patches to Git, Genet packages to local paths) |
+| netrender | `.` only if selected as receiver |
+| cambium, cleromancy, inker | `.` in each |
+| distillery, graphshell | `distillery/crates/athanor`, `graphshell/host` |
+| isocosm | `.`, `cosmograph-host`, `eponym`, `mesocosm`, `shared/{isomere,isometer,wing-integration}` |
+| knot-editor | `.`, `crates/knot-document` |
+| merelyllc.com | `crates/repo-graph` |
+| signalman (Retinue before S3) | `apps/signalman-desktop` |
+| turnstone | `.` (including target tables), `ports/graphshell/web` |
+| woodshed | `.`, `ports/{hocket,redshank,ringdown}`, `validation/relationship-recipe` |
+
+**Push.** Add the three packages in Cue (or Netrender) with old Webcue
+bindings still usable. Add the proof in Genet against published Cue.
+Protect consumer roots → switch Turnstone, Woodshed, Isocosm, Cleromancy,
+Knot Editor, Signalman and merelyllc.com → Graphshell, Distillery, Cambium
+and Inker → switch Genet and Webcue under overlap → remove old proof from
+Cue and old contracts from Genet → clean redirects. If Cue is the receiver,
+its root must unify incoming Genet copies with its new local contracts
+before switching Webcue. Never make proof support a dependency of Webcue.
+
+**Done:** `& $scan -Mode gate -Gate S4a -ContractHome wgpu-cue` (substitute
+`netrender` if ruled) finds one home per package and zero Cue/Netrender
+edges to Genet. Run `cargo test -p document-session-api -p genet-host-api
+-p source-splice` at the receiver, `cargo check -p webcue` in Cue,
+`cargo check -p genet-cue` in Genet and `cargo check --all-targets` in the
+relocated proof workspace. Inspect `cargo tree -p document-session-api`
+with and without `--features document-session-api/accesskit` against the
+closure above.
+
+### S5a. Move Tinct only
+
+**Change.** Add `graphshell/crates/tinct` to `netrender/.` with the Serde
+workspace dependency and inherited repository/lints. It has zero **family**
+dependencies, not zero dependencies. Change `graphshell/.` (member and
+workspace path) and `graphshell/host` (alias `tincture`, self-patch);
+Cartography inherits the alias. Change `cambium/.`, `cleromancy/.`,
+`inker/crates/system/document-lanes`, `isocosm/shared/isomere`,
+`knot-editor/apps/desktop`, `turnstone/.` and
+`woodshed/{.,ports/hocket,ports/redshank}`. The return edge is
+`mere-lanes -> tinct` in `src/smolweb/palette.rs`.
+
+**Push.** Netrender addition → protect consumers → Turnstone, Isocosm,
+Cleromancy, Knot Editor and Woodshed → Graphshell host binding, Cambium
+and Inker → Graphshell donor removal and redirect cleanup. **Done:**
+`& $scan -Mode gate -Gate S5a` finds Tinct only in Netrender, with zero
+return edges from Netrender to Graphshell, Cambium or Genet.
+`cargo test -p tinct` in Netrender and `cargo test -p mere-lanes` in Inker
+pass. `script-didge -> hest` still connects Inker to Graphshell until S8a.
+
+## Remaining required work
+
+### S6. Remove Distillery's reverse edges before Mere takes the host
+
+- **S6a:** move `distillery/crates/athanor` to its consumer Turnstone.
+  `src/lib.rs` and `src/workshop_destination.rs` bind Pandect, Mere and
+  the graph kernel; include session references. Update the parent exclusion
+  and Turnstone's source declaration.
+- **S6f:** transfer `crates/distillery/tests/flora_social_receipt.rs` and its
+  `gemot, mien, mooting` dev dependencies to a Gemot integration test.
+  Keep its `distillery::flora` and `esp` imports. The simulation adds that
+  reverse dev edge, so **Gemot temporarily joins the four-repo SCC** under
+  `all` until S7. Merely deleting the test dependencies hides this effect.
+- **Done:** both projects' `cargo test` runs exercise the moved targets with
+  their features enabled; a fresh baseline contains neither `distillery ->
+  mere` nor `distillery -> gemot`. Splitting `distillery-decision` from the
+  UI is optional for loops: it changes no repo edge. If done, move the GPU
+  helpers used by `src/decision/inkling.rs` and `src/decision_checkpoint.rs`
+  out of the UI-bound `inference` module with it; verify its headless tree.
+
+### S7. Host ownership split (conditional)
+
+Carry out [P1–P6 and the dependency ledger](2026-12-26_host_ownership_split_plan.md).
+The model redistributes resident declarations to named crates, redirects
+callers, moves the Mere half of `graphshell-host`, and assumes specific
+source cuts in generic host and scene crates. It keeps Q2's hooks. It
+does **not** establish that runtime negotiation, tests or new APIs work.
+
+**Conditional result after S7:** only `cambium, graphshell, inker` remain. Both
+whole-resident controls fail at S10. Moving the gateway alone misses
+`site_model` uses in the doors and holder. Conversely a complete split is
+an architectural proposal, not a mathematical necessity: `-Resident sites`
+leaves the assembly in Mere, rehomes just the four Gemot-facing bindings
+and shares the site dependencies. This also gives conditional zero. Keep
+the full plan for the ownership reasons in resident D1–D7; the graph
+alone cannot justify each of those extractions.
+
+**Done:** P1–P6 pass, `-Mode baseline` on the actual new manifests gives
+the three-member SCC on this route, Graphshell has zero edges to Mere,
+Gemot, Retinue or Distillery, and Armillary stays domain-free. Recheck
+`cleromancy`, `distillery`, `graphshell`, `inker`, `isocosm`, `knot-editor`,
+`mere`, `merelyllc.com`, `signalman`, `turnstone` and `woodshed` with
+fresh resolution, including Incipit patches and nested workspaces.
+
+### S8a. Remove Inker's remaining return path
+
+Move `inker/crates/script/didge` to Cambium. Its `src/command.rs` imports
+`hest`, and the manifest has a Scenograph dev edge. Update both roots,
+`graphshell/host` (command packs), `knot-editor` (editor and readings)
+and `turnstone` (Graphshell port). **Done:** `cargo test -p script-didge`
+and consumer checks pass, Inker has zero edges to Graphshell, Cambium or
+Scenograph, and only Cambium ↔ Graphshell remains. Cambium still uses
+Inker via Pelt and Tabard; reversing `uxtree` alone cannot do this job.
+
+### S10a. Fold the generic Graphshell host and contracts into Cambium
+
+Keep a headless contract workspace. Transfer both Graphshell roots with
+their script and hosting packages. Change direct and patch references in
+Cambium, Cleromancy, Distillery and its probe, Isocosm, Knot Editor,
+Mere presentation, merelyllc.com, Signalman, Turnstone and Woodshed.
+Recheck `chirograph`, `graphshell-endpoint`, `hest` and script imports.
+Keep Scenograph references external unless S10b is separately chosen.
+
+**Done:** `-Mode baseline` against fresh active checkouts gives zero loops
+in all three filters. Run the headless tree checks above and `cargo check
+--target wasm32-unknown-unknown` for the four contracts `chirograph`,
+`graphshell-endpoint`, `sceno` and `scenotime` in their owning workspaces,
+plus host and product checks. A simulated zero cannot close this gate.
+
+## Optional changes
+
+- **S4b, four wgpu repositories.** Q6 would unite `wgpu-{cue,graft,scry,weld}`
+  in `wgpu-bridges`, with separate roots for independent releases, Graft
+  patches and Weld's C++/CMake/CEF build. Repoint Cambium, Genet, Graphshell
+  host, Inker, Knot Editor and Turnstone plus S4a consumers if Cue owns the
+  group. Check each workspace separately; contract-only builds must not
+  invoke Weld. S4a works without this migration.
+- **S5b, Emblem/Pictograph.** Leave both in Emblem under the recommendation.
+  The comparison switch assumes moving `SymbolImage` to Turnstone and
+  removing `pictograph/livery` from Cartography before a Netrender fold.
+  That would contradict D109. Keeping the Livery edge in Netrender would
+  close Genet ↔ Netrender. Neither change belongs to S5a.
+- **S8b, reader-free UX tree.** `cambium/crates/forme/uxtree/src/lib.rs`
+  imports `inker`; `src/tests.rs` uses document fixtures. Keep structural
+  traits in Cambium; put the adapter in a downstream consumer such as Pelt,
+  **not** an Inker crate that would import Cambium. Require `cargo tree -p
+  uxtree` to exclude Inker and Nematic if selected.
+- **S9, Errand.** Keeping the protocol repo avoids pushing Murm and Gemot
+  toward Inker. The Inker variant requires S8a and dropping `mere-gather`'s
+  transport dev edge; the Murm variant makes Inker and Woodshed fetch
+  Murm. Check the protocol trees and rerun the graph if either is chosen.
+- **S10b, Scenograph.** One-way use from Cambium suffices after curation
+  inversion. If folded, migrate `sceno*` declarations and patches with
+  S10a and repeat the scene contract checks.
+- **S11, Seiche.** A whole move into Cambium without S10b creates
+  Cambium ↔ Scenograph (`sceneshifter -> seiche`); after S10b it is
+  loop-neutral. Keeping it separate isolates Burn, CubeCL and Rapier.
+  Both `seiche/src/gpu.rs` and Isocosm's Isometer lens use
+  `conatus::resident`; splitting 2D from 3D does not remove that shared
+  need. If folded, test `conatus`, `seiche` and `numen` and their consumers.
+
+## Open questions for Mark
+
+**Reviewer recommendations, not rulings.** The joint run is a comparison,
+not authority to implement these choices.
+
+| Key | Decision | Reviewer recommendation and consequence |
+| --- | --- | --- |
+| Q1 | Community ports and release service | `mere-moot` and `community-list` with their guests → Turnstone; `release-gateway` → Gemot. Isocosm's `crates/isocosm-genet` then fetches Turnstone for `community-list`. |
+| Q2 | Fetch and reading hooks | `mere-fetch`, `mere-ipfs-reader`, `smolweb-gateway` and `friend-reads` → `mere/presentation`. Inker with unchanged hooks restores the four-repo loop above. |
+| Q3 | Script hosts, settings WIT and WASI pane | **Open until host split.** Keep through S10a or extract separately. |
+| Q4 | `ux-events` | **Open until host split.** Generalize its addresses or move it to Mere presentation. Keeping its current graph import in generic hosting fails. |
+| Q5 | D109 and `SymbolImage` | Keep D109. Emblem and Pictograph stay put. |
+| Q6 | Bridge repositories | Merge all four, optional and outside the critical path. |
+| Q7 | Murm and Gemot | Keep separate. Gemot consumes Murm. |
+| Q8 | Errand | Keep separate as a wire-protocol library. |
+| Q9 | Seiche | Keep separate as the shared spatial runtime. |
+
+**Before authorizing the first stretch:** confirm the S1 host destination,
+the S2 merge into Eidetic versus a one-way cut, the S3 standalone Signalman
+boundary, the S4a contract home plus proof move, and the S5a Tinct destination.
+These are proposed handoffs, not additional rulings. Q1–Q9 need not block
+them; D109 remains in force.
+
+## Earlier claim audit (2026-12-26 snapshot)
+
+Historical findings below refer to that scan, not today's publication order.
+In particular, the current scan fixes the optional classification of the
+quoted Retinue entry in Gemot's site-host and checks both S4a homes.
+
 
 - **Claim a (`12` repos form one loop):** **Confirmed for that SCC; incomplete
   stack-wide `[Measured]`.** Those exact 12 repos form one SCC across `all`,
@@ -144,45 +504,27 @@ sub-table forms) and `[target.'cfg(...)']` tables, and omits `[patch]`.
   `scenograph.git`. Inside `host/`, `gemot`, `retinue` and `distillery` leave
   with the host split, whereas `murm` (`mere-transport`, `murm-webrtc`) is also
   used by generic `graphshell-host` and `graphshell-door`. In `retinue`, moving
-  `apps/signalman*` and `apps/linkboy` alone leaves `crates/station-route/Cargo.toml:445-452`
+  `apps/signalman*` and `apps/linkboy` alone leaves `crates/station-route/Cargo.toml`
   linking `chirograph`, `graphshell-endpoint`, `graphshell-door` and `sceno`
   (creating `cambium -> murm -> retinue -> cambium` when `graphshell` joins
   `cambium`). Moving `station-route`, `station-custody` and `signalman-messages`
   (all `MPL-2.0`, consumed exclusively by Signalman) with Signalman leaves
   `retinue` with `0` outgoing family edges.
 
-## Pre-plan drift checks
-
-### 1. Blind draft diff and disagreements with the proposed step order
-
-The pre-measurement blind draft is preserved unedited in
-`archive_docs/receipts/2026-12-26_stack_consolidation_plan_receipts.md` (lines
-1 to 75). Diffing it against `origin/main` and the proposed 8 steps:
-
-| Blind draft boundary | Today on `origin/main` | Disposition and disagreements with proposed Steps 1 to 8 |
-| --- | --- | --- |
-| `eidetic` unites identity, custody and memory; `dramatis-surface` moves up | Split across `eidetic` and `dramatis` (`dramatis-surface` in `dramatis`) | Matches Steps 1 and 2 (`merge` option). |
-| `retinue` holds radio transport only; `signalman` + `station-*` leave | `apps/signalman*` and `crates/station-*` live in `retinue` | **Disagrees with proposed 1 to 8** (omitted there; required as `S3` to break `murm <-> retinue` and `cambium -> murm -> retinue -> cambium`). |
-| `netrender` holds `netrender`, `tinct`, `emblem`/`pictograph`, `webcue`/`wgpu-cue` and the 3-crate session contract group; only C++/Servo bridges (`weld`, `graft`) isolate toolchains | `netrender`, `emblem`, `wgpu-cue`, `wgpu-graft`, `wgpu-scry`, `wgpu-weld` (6 repos); contract group in `genet`; `tinct` in `graphshell` | **Disagrees with Step 3:** `wgpu-cue -> wgpu-graft` (`grafting` normal dep on Windows/Linux/macOS in `wgpu-cue/Cargo.toml:26-41`) blocks `wgpu-cue` from entering `netrender` unless `grafting` also enters `netrender` or `wgpu-cue` drops `grafting` `[Measured]`. Step 3's `wgpu-bridges` repo keeps `cue` with `{graft, scry, weld}` while the 3-crate contract group, `emblem` and `tinct` enter `netrender` (`Q6`). |
-| `gemot` unites `murm` and `gemot` | Separate `murm` and `gemot` (`gemot -> murm` one-way) | **Disagrees with Steps 1 to 8:** `murm` and `gemot` have zero loop between them `[Measured]`. Kept separate here under Drift Check 5; listed for Mark (`Q7`). |
-| `inker` holds `errand`, `nematic`, `fetch`, `smolweb-gateway`, `inker` | `errand` separate; `fetch` and `smolweb-gateway` in `graphshell` | Matches Step 6 (`Errand -> Inker` variant), subject to `Q8` because `murm` and `gemot` pull protocols from `errand`. |
-| `cambium` unites widgets, `scenograph`, `seiche` and generic `graphshell` (with `uxtree` inverted and `script-didge` moved up) | 4 separate repos (`cambium`, `scenograph`, `seiche`, `graphshell`) | **Disagrees with proposed order in two places:** (a) requires an explicit `Cambium <-> Inker` inversion (`S8`) omitted from Steps 1 to 8; (b) moving `Seiche -> Scenograph` early (`Step 5`) and later `Scenograph -> Cambium` (`Step 8`) migrates `seiche` consumers twice, whereas `Seiche` already has zero loops after `S1` (`Q9`). |
-| `distillery` separates headless `esp`/`mesh`/compute from Cambium UI and `athanor` | `distillery` links `cambium`, `murm-sync` and `sceno*` unconditionally; `athanor -> mere` and `flora_social_receipt -> gemot` | **Disagrees with Step 7:** carving out `distillery-decision` alone leaves `mere <-> distillery` (`athanor`) and `mere -> distillery -> gemot -> mere` (`flora_social_receipt`), plus `cambium` linked in `trainer`/`inference`. `S6` decouples `athanor` and `flora_social_receipt` too. |
-
-### 2. Burden-of-proof audit on repository boundaries
+### Boundary reasons (earlier assessment)
 
 | Repository (after plan) | Valid boundary reason (`upstream`, `license`, `audience/release`, `toolchain`) | Assessment |
 | --- | --- | --- |
 | `bole`, `vano`, `didgeridoo`, `p2mere` | Upstream Git history | Pass `[Measured]`. |
 | `retinue` (transport only) | Reticulum license quarantine | Pass `[Measured]`. |
-| `wgpu-bridges` (`graft`, `scry`, `weld`, `cue`) | Toolchain isolation (`weld` C++/CMake/CEF; `graft` Servo patch set) + standalone crate publishing for external wgpu toolkits (`demo-servo-egui/iced/gpui/xilem`) | Pass for `weld` and `graft` `[Measured]`. Including `scry` and `cue` is justified by their direct `grafting` dependency (`scrying -> grafting`, `wgpu-cue -> grafting`); question `Q6` notes the pure-Rust vs C++ split option. |
+| `wgpu-bridges` (`graft`, `scry`, `weld`, `cue`) | Toolchain isolation (`weld` C++/CMake/CEF; `graft` Servo patch set) + standalone crate publishing for external wgpu toolkits (`demo-servo-egui/iced/gpui/xilem`) | Pass for `weld` and `graft` `[Inferred]`. Including `scry` and `cue` is justified by their direct `grafting` dependency (`scrying -> grafting`, `wgpu-cue -> grafting`); question `Q6` notes the pure-Rust vs C++ split option. |
 | `armillary`, `netrender`, `genet` | Standalone external audience and engine compile weight (`genet` 80 pkgs) | Pass `[Inferred]`. |
 | `eidetic` (merged with `dramatis`) | Shared trust/identity/storage foundation below all domains | Pass; separate `dramatis` had zero license or toolchain boundary `[Measured]`. |
-| `murm`, `gemot`, `errand` | Peer transport vs governance vs pure wire protocols | `errand` has standalone zero-family-dep protocol audience; `murm` vs `gemot` has no loop (`Q7`, `Q8`). |
+| `murm`, `gemot`, `errand` | Peer transport vs governance vs pure wire protocols | `errand` has standalone zero-family-dep protocol audience; `gemot -> murm` has no direct reverse edge (`Q7`, `Q8`). |
 | `inker`, `cambium`, `mere` | Distinct domain layers (documents vs UI/app-hosting vs linked-data/graphs) | Pass `[Inferred]`. |
 | `turnstone`, `knot-editor`, `cleromancy`, `woodshed`, `isocosm`, `distillery`, `signalman`, sites | Independent end-user products | Pass; `signalman` already has its own binaries and workspace roots (`retinue b312b23b0`) `[Measured]`. |
 
-### 3. Git change-history evidence (`[Measured]`)
+### Git change-history evidence (`[Measured]`)
 
 Across `3,914` non-merge, non-sweep commits since `2026-11-15`:
 - **Cross-repo co-change:** `cambium <-> graphshell` leads the stack (`11` shared
@@ -195,7 +537,7 @@ Across `3,914` non-merge, non-sweep commits since `2026-11-15`:
   times with only `2` sibling co-changes; `dramatis::dramatis-surface` changed
   `10` times with `4` sibling co-changes (mostly contract bumps).
 
-### 4. Single-consumer library crates (`[Measured]` via `-Mode single-consumers`)
+### Single-consumer library crates (`[Measured]` via `-Mode single-consumers`)
 
 Excluding upstream forks, binaries, demos, probes and Wasm test fixtures, every
 1-consumer library crate falls into one of four categories:
@@ -204,7 +546,7 @@ Excluding upstream forks, binaries, demos, probes and Wasm test fixtures, every
   `inker`), `genet-didge` (`turnstone`), `mere-ipfs-reader` (`mere-fetch`;
   isolates `rust-ipns`), `audio-stems` (`hocket-genet`; isolates `esp` ML).
 - **Sub-workspace / target / testkit boundary (keep as crate):** `djinn-testkit`
-  (`mere-resident` dev; moves to `armillary` for all Djinn providers),
+  (`mere-resident` dev; modeled in `armillary`),
   `responsa` and `line-ceiling` (`house`), `cleromancy-core` (shared with Wasm
   `cdylib` authority guest), `eponym-motion` (`eponym-client`; deterministic
   no-IO solver isolation), `station-custody` (`signalman-desktop`).
@@ -221,358 +563,28 @@ Excluding upstream forks, binaries, demos, probes and Wasm test fixtures, every
   in `cambium` is a retired rename shim ready to delete once downstream caches
   clear; `ux-events` (D39) and `mod-targets` (MP8) are held for active plans.
 
-### 5. The opposite trap: real past changes simplified, or marked optional
-
-- **Earned by real past multi-repo friction `[Measured]`:**
-  - `S1` (`dramatis-surface` out): eliminates `dramatis` overlap/repin commits
-    `30e9cc9`, `c28b4cc`, `689c77f`, `b38ef35`, `cb2f714`, `fe3ffae`.
-  - `S2` (`eidetic + dramatis` merge): eliminates 22-manifest transitive
-    `[patch.crates-io]` duplication and cross-repo persona/log coordination
-    (`eidetic 2ee7795`, `dramatis 756b748`).
-  - `S3` (`signalman + station-*` out of `retinue`): finishes `retinue b312b23b0`
-    (`Make Signalman and station-route their own workspace roots`) and breaks
-    `murm <-> retinue`.
-  - `S4` (`wgpu-bridges` + contract group `-> netrender` + `execution-proof -> genet`):
-    eliminates the three-way publish/patch dance in `wgpu-cue 4aa54e5`,
-    `dd59b65`, `1ce8bb8`, `ef4e727`, `9290b80`, `4b72973`.
-  - `S5` (`emblem + pictograph + tinct -> netrender`): eliminates `emblem d722dd0`
-    (`Pin Netrender's crates at =0.2.0`) and `c7900bc` (`Repin genet`), plus
-    `inker -> graphshell` (`tinct`).
-  - `S6` (`distillery` decision split + `athanor`/`flora` decoupling): unblocks
-    lightweight `ModelDecider` consumers without linking `cambium`/`murm-sync`
-    and prevents `mere <-> distillery` when `mere-cartography`/`mere-host` move.
-  - `S7`, `S8`, `S10` (Host split, `Cambium <-> Inker` inversion, `Graphshell + Scenograph -> Cambium`):
-    eliminates the highest-frequency cross-repo co-change tax (`11` shared tags
-    and Scenograph overlap `cambium 6f814a7d`, `ac9cf4cc`).
-- **Marked optional under Drift Check 5:**
-  - `S9` (`Errand -> Inker` or `Murm`): **Optional** `[Measured]`. `errand` has
-    `0` outgoing family edges and `0` loops today; only one paired change
-    (`errand 571d8ca` with `graphshell 368a8f553`) crossed it recently.
-  - `S11` (`Seiche -> Cambium`): **Optional** `[Measured]`. After `S1`, `seiche`
-    participates in `0` loops, and its December feature commits (`5646a62`,
-    `5cc493a`, `ad56220`, `be5f339`) served `isocosm` hunks/atlas work rather
-    than `scenograph`.
-
-## Step 3: Consolidation sequence (reordered from graph reruns)
-
-### Why the graph shows a better order than proposed Steps 1 to 8 `[Measured]`
-
-1. **Missing loop cuts inserted (`S3`, `S4` contract/proof move, `S6` `athanor`/`flora`, `S8` `Cambium <-> Inker`):**
-   running proposed Steps 1 to 8 literally (`-Mode literal-steps`) leaves **3
-   SCCs** (`{genet, wgpu-bridges}`, `{cambium, inker}`, and `{distillery, gemot,
-   mere, murm, retinue}`).
-2. **`Cambium <-> Inker` (`S8`) before `Errand -> Inker` (`S9`):** moving
-   `Errand` into `Inker` before cutting `inker -> graphshell` (`tinct`,
-   `script-didge`) creates a transient `graphshell -> murm -> inker -> graphshell`
-   loop (`-Mode steps -Order proposed`, Step 8b).
-3. **`Signalman + station-*` (`S3`) early:** immediately drops `retinue`,
-   `murm`, `gemot` and `mere` out of the 12-repo SCC (shrinking it `8 -> 4`).
-4. **Single hop for `Seiche` (`S11`, optional) and batched `Netrender` additions (`S4`, `S5`):**
-   moving `Seiche -> Scenograph` in Step 5 and `Scenograph -> Cambium` in Step 8
-   forces `isocosm` (6 roots), `turnstone`, `cleromancy`, `knot-editor` and
-   `merelyllc.com` to migrate `seiche` URLs twice. Folding `Seiche` last (if at
-   all) does it once, and batching `Netrender` moves updates downstream
-   `[patch]` tables in one pass.
-
-### S1. Move `dramatis-surface` out of `dramatis`
-
-- **Edges cut or moved `[Measured]`:** cuts `dramatis -> graphshell`
-  (`dramatis-surface -> chirograph, graphshell-endpoint`) and
-  `dramatis -> scenograph` (`dramatis-surface -> sceno, scenotime`); moves
-  `dramatis-surface` beside `graphshell-dramatis-pane` in `graphshell/host/`
-  (later `cambium` in `S10`), adding `dramatis-surface -> dramatis` onto the
-  existing `graphshell -> dramatis` edge.
-- **Loops left (`-Order optimal`) `[Measured]`:** `3` SCCs: `{genet, wgpu-cue}`,
-  `{dramatis, eidetic}`, and `{cambium, distillery, gemot, graphshell, inker,
-  murm, retinue}` (`7` non-dev/normal; `8` with `mere` under `all`).
-- **Consumer manifests and `[patch]` changes:** `dramatis/Cargo.toml`,
-  `graphshell/host/Cargo.toml` and `graphshell/host/crates/views/dramatis-pane/Cargo.toml`
-  (sole consumer of `dramatis-surface`). Zero `[patch]` entries name `dramatis-surface`.
-- **Needs first / blocks:** needs nothing; unblocks `S2` and drops `seiche` and
-  `scenograph` out of all loops.
-- **Done-condition:** `cargo metadata --manifest-path repos/dramatis/Cargo.toml`
-  resolves zero packages from `graphshell`, `scenograph` or `cambium`.
-
-### S2. Merge `eidetic` and `dramatis` (compared against cutting one direction)
-
-- **Merge vs one-way cut comparison `[Measured]`:**
-  - **Merge (`dramatis` into `eidetic`, preserving history):** cuts all `14`
-    cross-repo crate pairs (`dramatis -> eidetic`: `castellan-client`,
-    `djinn-custodian`, `dramatis-resident`, `sporran`, `castellan`, `gaz` ->
-    `eidetic`, `muniment`; `eidetic -> dramatis`: `servitor`, `stickleback`,
-    `eidetic` -> `insigne`, `personae`). Drops total repo edges `189 -> 174`
-    (`-15` edges) and retires repeated `[patch.crates-io]` blocks between the two.
-  - **Cut `eidetic -> dramatis` instead (`-EideticDramatis cut-e2d`):** `188`
-    edges (`144` at `S10` vs `130` merged). Requires abstracting `Personae` root
-    keys and `Insigne` signature verification out of `stickleback` and
-    `servitor` behind generic verifier traits, splitting tests like `eidetic 2ee7795`.
-  - **Cut `dramatis -> eidetic` instead (`-EideticDramatis cut-d2e`):** `188`
-    edges (`144` at `S10`). Requires abstracting `Muniment` journals and
-    `Eidetic` pack digests out of `sporran`, `gaz`, `castellan*`,
-    `djinn-custodian` and `dramatis-resident`.
-- **Loops left `[Measured]`:** `2` SCCs: `{genet, wgpu-cue}` and the `8`-repo
-  (`all`) / `7`-repo (`non-dev`, `normal-only`) upper SCC.
-- **Consumer manifests and `[patch]` changes:** `cambium`, `cleromancy` (2 roots),
-  `distillery` (2 roots), `gemot` (4 roots), `graphshell`, `isocosm` (3 roots),
-  `knot-editor`, `mere`, `merelyllc.com`, `murm`, `retinue` (4 roots),
-  `turnstone`, `woodshed` (3 roots) repoint `dramatis.git` declarations and
-  `insigne`/`personae` patches in `isocosm/shared/wing-integration/Cargo.toml`
-  to `eidetic.git`.
-- **Needs first / blocks:** needs `S1` (so `eidetic` gains zero UI/Graphshell
-  edges); simplifies every downstream manifest touch in `S3` to `S10`.
-- **Done-condition:** `measure_repo_graph.ps1 -Mode baseline` shows zero SCCs
-  containing `eidetic` (and `dramatis.git` is retired if merged), and `cargo test --workspace`
-  in `eidetic` passes with `genet-text` (in `eidetic-search`) as its sole non-`armillary` family dependency.
-
-### S3. Extract Signalman and `station-*` out of `retinue`
-
-- **Edges cut or moved `[Measured]`:** moves MPL-2.0 packages `apps/signalman`,
-  `apps/signalman-desktop`, `apps/signalman-records`,
-  `apps/signalman-records/authority-guest`, `apps/linkboy`,
-  `crates/station-route`, `crates/station-custody` and
-  `crates/signalman-messages` to a top-level `signalman` application repo. Cuts
-  `100%` of `retinue`'s outgoing family edges (`retinue -> cambium, dramatis,
-  eidetic, graphshell, mere, murm, scenograph, seiche, armillary, p2mere` all
-  drop to `0`), converting them to downward edges from `signalman`.
-- **Loops left `[Measured]`:** `2` SCCs: `{genet, wgpu-cue}` and **`4` repos
-  `{cambium, distillery, graphshell, inker}`** across `all`, `non-dev` and
-  `normal-only` (`retinue`, `murm`, `gemot` and `mere` all leave the loop!).
-- **Consumer manifests and `[patch]` changes:** zero outside repositories consume
-  any of the 8 moved packages `[Measured]`; only internal path declarations in
-  `signalman`'s workspace manifests change to `retinue.git`.
-- **Needs first / blocks:** independent of `S1`/`S2`; required before `S10`
-  (otherwise `cambium -> murm -> retinue -> cambium` persists via `station-route`).
-- **Done-condition:** `measure_repo_graph.ps1` reports `0` outgoing family edges
-  from `retinue`, and `cargo check` passes across `retinue` and `signalman`.
-
-### S4. Move session contracts to `netrender`, `execution-proof` to `genet`, and unite `wgpu-*` in `wgpu-bridges`
-
-- **Edges cut or moved `[Measured]`:**
-  1. Moves `{document-session-api, genet-host-api, source-splice}` from `genet`
-     to `netrender` (cutting `wgpu-cue::webcue -> genet`).
-  2. Moves `wgpu-cue/support/execution-proof` (`cue-execution-proof`) to `genet`
-     (cutting `wgpu-cue -> genet-cue, genet-presenter`).
-  3. Combines `wgpu-graft`, `wgpu-scry`, `wgpu-weld` and `wgpu-cue` into
-     `wgpu-bridges` as four isolated Cargo workspaces (`graft/`, `scry/`,
-     `weld/`, `cue/`) so `graft`'s freetype/fontconfig patches and `weld`'s
-     C++/CMake/CEF build stay isolated while crates remain independently publishable.
-- **Loops left `[Measured]`:** **`1` SCC (`4` repos: `cambium, distillery,
-  graphshell, inker`)** across `all`, `non-dev` and `normal-only`. `{genet, wgpu-cue}`
-  is gone (`164` total repo edges).
-- **Consumer manifests and `[patch]` changes:**
-  - `document-session-api` / `genet-host-api` / `source-splice` (`genet.git -> netrender.git`,
-    including `[patch.crates-io]` entries): `cambium`, `cleromancy`,
-    `distillery/crates/athanor`, `genet`, `graphshell/host`, `inker`, `isocosm`
-    (7 manifests), `knot-editor` (2), `merelyllc.com`, `signalman-desktop`,
-    `turnstone` (3), `wgpu-cue`, `woodshed` (5).
-  - `wgpu-{cue,graft,scry,weld}` (`-> wgpu-bridges.git`): `cambium`, `genet`,
-    `graphshell/host`, `inker`, `knot-editor`, `turnstone` (2).
-- **Needs first / blocks:** contract group and `execution-proof` moves must
-  accompany or precede `wgpu-bridges`; unblocks `S5`.
-- **Done-condition:** `measure_repo_graph.ps1` reports `0` SCCs containing
-  `genet`, `netrender` or `wgpu-bridges`, and `cargo check` passes in each of
-  `wgpu-bridges`'s four workspaces without invoking CEF outside `weld/`.
-
-### S5. Move `emblem`, `pictograph` and `tinct` into `netrender`
-
-- **Edges cut or moved `[Measured]`:** moves `pictograph`'s 48-line
-  `symbols/image.rs` (`SymbolImage` implementing `genet_livery::VectorImage`) to
-  `turnstone/ports/graphshell` (pending Mark's ruling on `mere:engine-split D109`,
-  `Q5`) and drops `"pictograph/livery"` from `mere-cartography/Cargo.toml`;
-  folds `emblem` and `pictograph` into `netrender` (retiring `emblem.git`); and
-  moves zero-dep `tinct` (`1,093` lines) from `graphshell/crates/tinct` into
-  `netrender` (cutting `inker::mere-lanes -> graphshell::tinct`).
-- **Loops left `[Measured]`:** `1` SCC (`4` repos: `cambium, distillery,
-  graphshell, inker`), `161` edges.
-- **Consumer manifests and `[patch]` changes:**
-  - `emblem` / `pictograph`: `graphshell/host`, `merelyllc.com`, `turnstone`.
-  - `tinct`: `cambium`, `cleromancy`, `graphshell`, `inker`, `isocosm`,
-    `knot-editor`, `turnstone`, `woodshed`.
-- **Needs first / blocks:** `SymbolImage` relocation (`Q5`) before `pictograph`
-  enters `netrender` (otherwise `netrender -> genet` loops with `genet -> netrender`);
-  partially unblocks `S8` (`Cambium <-> Inker`).
-- **Done-condition:** `cargo metadata --manifest-path repos/netrender/Cargo.toml`
-  resolves zero `genet`, `cambium` or `graphshell` packages.
-
-### S6. Extract `distillery`'s decision crate and decouple `athanor` and `flora_social_receipt`
-
-- **Edges cut or moved `[Measured]`:**
-  1. Moves `GpuClasses` and `best_gpu_inference_device` (`src/inference/gpu.rs`)
-     into `esp` (or a new `distillery-decision` crate in `distillery.git`), and
-     extracts `src/decision.rs`, `src/decision/inkling.rs` and
-     `src/decision_checkpoint.rs` into `crates/decision` (`distillery-decision`)
-     depending only on `esp`, `eidetic`, `serde`, `serde_json` and `sha2`.
-  2. Moves excluded single-consumer `crates/athanor` (`mere-athanor`) to
-     `turnstone` (its sole consumer) so `distillery.git` drops `distillery -> mere`
-     and `incipit-graph`/`incipit-session`.
-  3. Moves `crates/distillery/tests/flora_social_receipt.rs` to `gemot` (cutting
-     `distillery -> gemot` dev-deps).
-- **Loops left `[Measured]`:** `1` SCC (`4` repos: `cambium, distillery,
-  graphshell, inker`), `159` edges; prevents `mere <-> distillery` and
-  `mere -> distillery -> gemot -> mere` from forming in `S7`.
-- **Consumer manifests and `[patch]` changes:** `distillery/Cargo.toml`,
-  `turnstone/Cargo.toml`, `gemot/Cargo.toml`. No external repo stays changed for
-  `distillery-decision` until callers opt in.
-- **Needs first / blocks:** must precede `S7` (`mere/presentation/` creation).
-- **Done-condition:** `cargo metadata --manifest-path repos/distillery/Cargo.toml`
-  shows `distillery-decision` pulls zero `cambium`, `chirograph`,
-  `graphshell-endpoint`, `sceno*` or `murm-sync` crates, and `distillery.git`
-  has zero edges to `mere.git` or `gemot.git`.
-
-### S7. Execute the host ownership split (`graphshell`, `mere`, `armillary`, `gemot`, `inker`)
-
-- **Edges cut or moved `[Measured]`:** carries out P1 to P6 of
-  [2026-12-26_host_ownership_split_plan.md](2026-12-26_host_ownership_split_plan.md):
-  inverts `scenograph -> mere-curation` and moves `mere-curation`,
-  `incipit-graph`, `incipit-session` and `graphshell-rdf-trail` to `mere/`;
-  moves `incipit`, `mere-cartography`, `platen`, `mere-view`, `mere-overmap`,
-  `mere-host`, `domain-store`, `mere-cli`, `mere-panel` and Mere's Djinn provider
-  to `mere/presentation/`; lifts generic `djinn` and `djinn-testkit` to
-  `armillary`; moves `mere-moot`, `community-list` and `release-gateway` to
-  `gemot`; moves `mere-fetch`, `mere-ipfs-reader`, `smolweb-gateway` and
-  `friend-reads` to `inker` (inverting `pandect`, `mere-transport` and `retinue`
-  hooks); severs `authority-host`, `sheet-leaf`, `graphshell-client-tests` and
-  `ux-events` from Mere.
-- **Loops left `[Measured]`:** **`1` SCC (`3` repos: `cambium, graphshell,
-  inker`)** across `all`, `non-dev` and `normal-only` (`distillery` drops out of
-  all loops!).
-- **Consumer manifests and `[patch]` changes:** `cleromancy`, `distillery`,
-  `graphshell`, `inker`, `isocosm` (6 roots), `knot-editor` (2), `mere`,
-  `merelyllc.com` (2), `signalman` (2), `turnstone` (2), `woodshed` (5) update
-  moved package URLs and `[patch]` entries (`incipit` patch in `cleromancy`,
-  `merelyllc.com`, `turnstone`).
-- **Needs first / blocks:** needs `S6`; unblocks `S8` and `S10`.
-- **Done-condition:** `graphshell` has zero dependencies on `mere.git`,
-  `distillery.git`, `gemot.git` or `retinue.git`, and `measure_repo_graph.ps1`
-  reports `{cambium, graphshell, inker}` as the sole remaining SCC.
-
-### S8. Invert `Cambium <-> Inker`
-
-- **Edges cut or moved `[Measured]`:**
-  1. Moves `inker/crates/script/didge` (`script-didge`) into `cambium` (beside
-     or ahead of `command-packs`, cutting `inker -> hest` and `inker -> scenograph`).
-  2. Inverts `cambium/crates/forme/uxtree/Cargo.toml`: `uxtree` defines generic
-     AccessKit/structural traits with zero `inker` or `nematic` dependency, and
-     `inker` (or `pelt`) supplies the document projection implementation.
-- **Loops left `[Measured]`:** **`1` SCC (`2` repos: `cambium, graphshell`)**
-  across `all`, `non-dev` and `normal-only` (`inker` leaves all loops; `Cambium`
-  sits strictly above `Inker` via `pelt`, `tabard-workshop`, `cambium/highlight`,
-  `document-host` and `mod-host`).
-- **Consumer manifests and `[patch]` changes:** `inker/Cargo.toml`,
-  `cambium/Cargo.toml`, `graphshell/host/Cargo.toml` (`command-packs`),
-  `knot-editor/Cargo.toml` (`knot-editor`, `knot-readings`), and
-  `turnstone/Cargo.toml` (`ports/graphshell`).
-- **Needs first / blocks:** needs `S5` (`tinct -> netrender`); unblocks `S9`
-  (`Errand -> Inker`) and `S10` (`Graphshell + Scenograph -> Cambium`).
-- **Done-condition:** `inker` has zero edges to `cambium`, `graphshell` or
-  `scenograph`, and `cargo metadata` on `uxtree` (default features) resolves
-  zero `inker` or `nematic` packages.
-
-### S9 (Optional). Decide `Errand`: `Inker`, `Murm`, or leave standalone
-
-- **Rerun comparison across all three choices (`-Mode steps -Order optimal`) `[Measured]`:**
-
-  | Option | Edges at `S9` / `S10` (`S11`) | Loops at `S9` / `S10` | Architectural consequence |
-  | --- | --- | --- | --- |
-  | **`Errand -> Inker`** (drop `mere-gather -> mere-transport` dev-dep) | `160` / `130` (`120`) | `1` (`{cambium, graphshell}`) / **`0`** | Unites smolweb wire protocols with `nematic` readers and `fetch`, **but** headless `murm` (`mere-comms -> misfin`) and `gemot` (`site-host`/`site-model -> gemini/scroll/spartan`) point at `inker.git` (which houses `genet` and `wgpu-bridges` adapters). |
-  | **`Errand -> Murm`** | `161` / `131` (`121`) | `1` (`{cambium, graphshell}`) / **`0`** | Keeps `murm.git` 100% headless; folds `gemot -> errand` into existing `gemot -> murm`; `inker` and `woodshed::redshank-feed` pull smolweb protocols from `murm.git`. |
-  | **Leave `Errand` standalone** | `166` / `136` (`126`) | `1` (`{cambium, graphshell}`) / **`0`** | Keeps `errand.git` a zero-family-dependency wire-protocol leaf (`14` crates) shared cleanly by `murm`, `gemot`, `inker` and `woodshed`. |
-
-- **Consumer manifests and `[patch]` changes (if moved):** `cambium`, `cleromancy`,
-  `gemot`, `graphshell/host`, `inker`, `isocosm`, `knot-editor`, `murm`,
-  `signalman-desktop`, `turnstone` (2), `woodshed` (4) carry `errand` /
-  `*-protocol` `[patch.crates-io]` or dependency entries.
-- **Needs first / blocks:** if `Errand -> Inker` is chosen, `S8` **must** run
-  first (otherwise `murm -> inker -> graphshell` loops with `graphshell -> murm`).
-- **Done-condition:** `measure_repo_graph.ps1` reports `0` loops involving
-  `inker`, `murm` or `errand`, and protocol crates resolve zero `genet` or `wgpu` deps.
-
-### S10. Fold `graphshell` and `scenograph` into `cambium`
-
-- **Edges cut or moved `[Measured]`:** merges `graphshell` (contract crates +
-  slimmed generic host/script crates) and `scenograph` (`sceno`, `scenotime`,
-  `sceno-backdrops`, `scenograph`, `scenomise`, `scenery`, `sceneshifter`) into
-  `cambium.git`, retiring `graphshell.git` and `scenograph.git` and eliminating
-  `cambium <-> graphshell` (`26` edge reductions).
-- **Loops left `[Measured]`:** **`0` SCCs across `all`, `non-dev` and
-  `normal-only`** (`130` edges with `Errand -> Inker`, `131` with `Errand -> Murm`,
-  `136` with `Errand` standalone). **Stack goal is met here.**
-- **Consumer manifests and `[patch]` changes:** `cambium`, `cleromancy`,
-  `distillery` (`distillery` and `probe`), `inker` (`hest` patch retired by `S8`),
-  `isocosm` (6 roots), `knot-editor` (2), `mere/presentation`, `merelyllc.com`
-  (2), `signalman` (2), `turnstone` (2), `woodshed` (5) repoint `graphshell.git`
-  and `scenograph.git` entries and `[patch.crates-io]` rows (`chirograph`,
-  `graphshell-endpoint`, `hest`, `sceno*`) to `cambium.git`.
-- **Needs first / blocks:** needs `S1`, `S3`, `S5`, `S7` and `S8`.
-- **Done-condition:** `measure_repo_graph.ps1 -Mode baseline` reports `0` SCCs
-  across `all`, `non-dev` and `normal-only`, and
-  `cargo metadata --no-deps` / `cargo tree -p chirograph -p graphshell-endpoint -p sceno -p scenotime`
-  resolves zero `winit`, `genet` or `inker` crates (`cargo check --target wasm32-unknown-unknown`
-  passes for all four headless crates).
-
-### S11 (Optional). Fold `seiche` whole into `cambium` (compared against splitting with `isocosm`)
-
-- **Whole move vs split with `isocosm` `[Measured]`:**
-  - **Move whole into `cambium` (beside `sceneshifter`):** drops total repo
-    edges `130 -> 120` (`0` SCCs before and after). Cost: `cambium.git` absorbs
-    `rapier3d`, `burn` and `cubecl` workspaces (`conatus`, `numen`), and
-    `isocosm`'s simulation/voxel crates (`eponym-motion`, `isometer-space`,
-    `isometer-tactile`, `isometer-lens`, `mesocosm-genet`) pull `conatus`,
-    `nisus`, `modulus` and `tenant` from `cambium.git`.
-  - **Split `seiche` with `isocosm` instead:** cannot cleanly separate `2D` graph
-    physics from `3D` game physics because `seiche/src/gpu.rs:5-6` directly
-    re-exports and calls `conatus::resident` (`ResidentClient`, `Exclusion`),
-    while `isocosm`'s `isometer-lens` (`src/tracer/lease.rs:9,30,94`) also uses
-    `conatus::resident` (`PagedView`, `PlaneElementType`) alongside `modulus`,
-    `nisus` and `tenant`. Splitting `nisus`/`modulus`/`tenant` into `isocosm`
-    still leaves `conatus` shared below both `cambium` (`seiche`) and `isocosm`,
-    saving zero repositories while severing `modulus` brick-atlas tests from
-    `conatus::resident`.
-  - **Leave `seiche.git` standalone:** `0` loops after `S1`, keeps Burn/CubeCL/Rapier3D
-    isolated in a 7-crate spatial-runtime repo shared by `cambium`, `mere` and `isocosm`.
-- **Consumer manifests and `[patch]` changes (if moved):** `cambium`,
-  `cleromancy`, `isocosm` (`Cargo.toml`, `eponym`, `mesocosm`, `shared/isometer`),
-  `knot-editor`, `mere/presentation`, `merelyllc.com`, `signalman-desktop`,
-  `turnstone`. Zero `[patch]` tables currently patch `seiche`.
-- **Needs first / blocks:** optional after `S10`.
-- **Done-condition:** `measure_repo_graph.ps1 -Mode baseline` reports `0` SCCs
-  and `cargo test -p conatus -p seiche -p numen` passes without `winit` or `genet`.
-
-## Open questions for Mark
-
-- **Q5 (`SymbolImage` vs `mere:engine-split D109`):** overturn D109 and move
-  48-line `SymbolImage` (`genet-livery` adapter) from `pictograph` to
-  `turnstone` so `emblem` and `pictograph` can fold into `netrender` (`S5`), or
-  keep D109 and place `emblem`/`pictograph` above `genet` (e.g. in `cambium`)?
-- **Q6 (`wgpu-bridges` scope vs `netrender`):** put all four (`graft`, `scry`,
-  `weld`, `cue`) in `wgpu-bridges` as four workspaces (`S4`), or keep only
-  non-Rust toolchain bridges (`graft`, `weld`) there and decouple `wgpu-cue`
-  from `grafting` so pure-Rust `cue` enters `netrender`?
-- **Q7 (`murm` and `gemot`):** blind draft united `murm` and `gemot` as one peer
-  and commons repo; `origin/main` has a clean one-way `gemot -> murm` edge with
-  zero loop. Merge them or leave them separate?
-- **Q8 (`Errand` home in `S9`):** leave `errand.git` standalone (`0` family deps,
-  `0` loops), fold into `inker.git` (`murm` and `gemot` then depend on `inker.git`),
-  or fold into `murm.git` (`inker` and `woodshed` then pull smolweb protocols from `murm.git`)?
-- **Q9 (`Seiche` in `S11`):** leave `seiche.git` standalone (`0` loops after
-  `S1`, isolating Burn/CubeCL/Rapier3D), or fold whole into `cambium.git`?
-
 ## Findings
 
-- 2026-12-26: `[Measured]` Resolving registry-spelled family packages (skipping
-  `vendor/`, `patches/`, `support/patches/` and `support/name-claims/`) finds
-  `191` repo edges and `2` baseline SCCs on `origin/main`: `{genet, wgpu-cue}`
-  (`2` repos) and `{cambium, distillery, dramatis, eidetic, gemot, graphshell,
-  inker, mere, murm, retinue, scenograph, seiche}` (`12` repos).
-- 2026-12-26: `[Measured]` Literal execution of proposed Steps 1 to 8 leaves `3`
-  SCCs (`{genet, wgpu-bridges}`, `{cambium, inker}`, and `{distillery, gemot,
-  mere, murm, retinue}`). Adding `S3` (`signalman + station-*`), `S4`'s
-  contract-group and `execution-proof` moves, `S6`'s `athanor`/`flora` cuts,
-  `S7`'s `release-gateway -> gemot` placement, and `S8`'s `Cambium <-> Inker`
-  inversion reaches `0` SCCs across `all`, `non-dev` and `normal-only`.
+- 2026-12-26: The earlier 191-edge snapshot and historical steps are in the
+  [receipts](../../archive_docs/receipts/2026-12-26_stack_consolidation_plan_receipts.md).
+  The draft called “blind” was **informed**, not independent: it already
+  inverts `uxtree` and moves `script-didge`. Its text is preserved unchanged.
+  Agreement with it is not evidence for the sequence.
+- 2026-12-28: [Measured] `turnstone/src/personae_surface.rs` is a second
+  surface caller. `crates/tinct/Cargo.toml` uses Serde. The contract group
+  uses neither renderer nor bridge. [Conditional] Restoring any one of
+  four Gemot-facing dependencies from the Mere provider closes a loop;
+  cutting the gateway alone is insufficient. The FLORA test adds a real
+  reverse test dependency in the proposed move.
+- 2026-12-28: [Conditional] The first stretch leaves one SCC. Required
+  changes alone and the combined recommendations both reach zero only
+  with the specified host back-edges removed. S4b, S5b, S8b and S10b are independently
+  dispensable. S11 is unsafe by itself.
 
 ## Progress
 
-- 2026-12-26: Saved pre-measurement blind draft, fetched all 33 checkouts,
-  built and ran `measure_repo_graph.ps1`, audited Claims `a` to `i` and
-  Corrections 1 to 4, completed Drift Checks 1 to 5, and drafted `S1` to `S11`.
+- 2026-12-26: Saved the informed draft, built the graph scanner, audited
+  claims a–i and drafted S1–S11.
+- 2026-12-28: Rechecked fetched manifests and source sites, modeled separate
+  resident pieces, tested intact alternatives and omissions, and prepared
+  five handoffs. Implementation and build verification remain open.

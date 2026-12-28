@@ -1,5 +1,12 @@
 # Stack consolidation plan receipts
 
+> **2026-12-28 editorial note: informed, not independent.** The draft
+> below already includes the Uxtree inversion and Script Didge move from
+> the critique. Its original heading and text are preserved verbatim.
+> Agreement is not corroboration. The December 26 S7 and later outcomes
+> below were conditional on dropped edges, even where not labeled. The
+> [review rerun](#2026-12-28-review-rerun) supersedes them.
+
 ## 2026-12-26: Blind draft (saved unedited before measurement)
 
 Written from `mere/design_docs/TERMINOLOGY.md`, application responsibilities in
@@ -182,3 +189,105 @@ powershell -NoProfile -ExecutionPolicy Bypass -File design_docs/archive_docs/rec
 ### Git co-change summary (`3,914` non-merge, non-sweep commits since 2026-11-15)
 
 Top cross-repo pairs sharing feature/plan prefixes: `cambium <-> graphshell` (`11` tags, including `cambium` 27 commits, `mere-resident` 35, `rootstock` 8, `host` 6, `document-host` 4, `table` 6), `graphshell <-> mere` (`4` tags), `cambium <-> scenograph` (`3` tags), `graphshell <-> scenograph` (`3` tags), `graphshell <-> turnstone` (`3` tags), `murm <-> retinue` (`transport`: `17` commits). Intra-repo isolation since 2026-11-01: `emblem::pictograph` (`16` commits, `0` co-changes with `emblem`), `inker::script-didge` (`11` commits, `2` co-changes), `dramatis::dramatis-surface` (`10` commits, `4` co-changes).
+
+## 2026-12-28 review rerun
+
+Fetched `origin/main` without checking out sibling changes. The planning
+worktree merges Graphshell main into the reviewed branch; the scanner reads
+the fetched refs, not the worktree. Snapshot IDs below are evidence only.
+
+- `armillary 27ec1f7`, `cambium cf5e0028`, `cleromancy 6d591a1`,
+  `distillery b7659fb`, `dramatis 17add36`, `eidetic a52b0a1`, `emblem f67e58e`,
+  `errand 0a966efb`, `gemot 47bfc69`, `genet e0d1bc583f3`,
+  `graphshell eccd7e641`, `inker 0cc25e6`, `isocosm 3deed0f7`,
+  `knot-editor a2a1ab2`, `mer3ly.net f5cc156`, `mere 9f85453f8`,
+  `merely-made.github f8267bd`, `merelyllc.com 2f05166`, `murm 27698c4`,
+  `netrender 5296b4472`, `paredros cda5fac76`, `retinue f8ea3677fbe`,
+  `rtc 6732ec9`, `scenograph 019a5ce`, `seiche 750ecc6`, `soothsayer 8636979`,
+  `turnstone 98562597`, `wgpu-cue 58dfee0`, `wgpu-graft aca9574`,
+  `wgpu-scry f82ef40`, `wgpu-weld e2f70d8`, `woodshed 18927fd9`.
+- Sibling fork indexes under `Code/crates`: `bole 94f713c8`,
+  `didgeridoo 1ec9a9c`, `p2mere 7f01bcf4`, `vano 98a627d0`.
+  Without P2mere's registry names a repos-only scan here saw 79 resident
+  declarations. Including the three P2mere rows gives 82 including self.
+  Quoted inline fields in Gemot site-host make Retinue optional, not normal.
+
+### Reproduction (PowerShell, from the planning checkout)
+
+The PowerShell entry point invokes Python 3.11 or newer for its standard
+library TOML reader. It reads Git blobs and does not run Cargo. The
+first revision exceeded the hook's 600-line ceiling; the single-file
+revision replaces the custom parser and uses mutual reachability for
+SCCs. The earlier PowerShell/Tarjan run and the compact implementation
+agree on the review results.
+
+```powershell
+$scan = './design_docs/archive_docs/receipts/measure_repo_graph.ps1'
+& $scan -Mode baseline
+& $scan -Mode consumers
+& $scan -Mode resident
+& $scan -Mode first-stretch
+& $scan -Mode review
+& $scan -Mode omissions
+& $scan -Mode cuts
+& $scan -Mode steps -MergeWgpu -ContractHome wgpu-cue -ErrandTarget leave
+& $scan -Mode steps -MergeWgpu -Resident mere
+& $scan -Mode steps -MergeWgpu -Resident armillary
+& $scan -Mode steps -MergeWgpu -Resident sites
+& $scan -Mode steps -MergeWgpu -FetchHome inker
+& $scan -Mode steps -ContractHome netrender
+```
+
+`review` compares both homes, all resident placements and intact Inker
+hooks in one scan. `steps` defaults to split, Cue, the identity merge,
+readers in Mere, D109 intact, separate bridges and standalone Errand.
+`-MergeWgpu` adds S4b, `-MoveEmblem` assumes S5b's Livery cut. Read the
+joint result at **S10b**, before the optional S11 comparison. `literal-steps`
+and `-Order proposed` retain the old host assumptions for historical
+comparison only. Use the script at the original review commit to reproduce
+the December 26 invocation semantics.
+
+### Results
+
+Measured baseline: 194 directed edges (160 normal, 26 optional-only, 8
+dev-only). Both SCCs (2 and 12 repositories) survive all three filters.
+The following are simulations. The first five steps change ownership only;
+S6 onward also assumes code changes. The S6 dev edge accounts for the
+transferred FLORA test's actual Distillery imports.
+
+| Step with joint choices | Edges | SCC sizes: all / non-dev / normal-only |
+| --- | ---: | --- |
+| S1 | 192 | 2+2+8 / 2+2+7 / 2+2+7 |
+| S2 | 177 | 2+8 / 2+7 / 2+7 |
+| S3 | 178 | 2+4 / 2+4 / 2+4 |
+| S4a | 179 | 4 / 4 / 4 |
+| S5a (end of first stretch) | 180 | 4 / 4 / 4 |
+| S4b | 169 | 4 / 4 / 4 |
+| S6 | 168 | 5 / 4 / 4 |
+| S7 | 177 | 3 / 3 / 3 |
+| S8a, S8b, S9 leave | 175 | 2 / 2 / 2 |
+| S10a | 158 | 0 / 0 / 0 |
+| S10b | 145 | 0 / 0 / 0 |
+
+- Joint S10b: 122 normal, 18 optional-only, 5 dev-only. Netrender home
+  instead: 144 total, still zero loops. Required actions alone: Cue 169,
+  Netrender 168, both zero. Each of ten single omissions from the required
+  set (counting the proof and FLORA separately) leaves one all-edge loop.
+  S11 without S10b adds Cambium ↔ Scenograph; after S10b it adds none.
+- Intact in Mere: 144 edges, one SCC (2/2/2). Intact in Armillary: 153,
+  one SCC (9/9/8). Sites-only control: 145, zero. Inker with hooks:
+  146, one SCC of four under all and non-dev, zero normal-only.
+- The 30 individual all-edge restorations in `cuts` each produce one SCC
+  except `graphshell-host -> mere-gather` (zero). All five `gate` checks
+  reject the current, unmigrated manifests as expected. These are negative
+  controls, not successful cutovers.
+- Cross-check: a separate Python `tomllib` read of Git blobs and
+  mutual-reachability calculation agreed on baseline and scenario SCCs.
+  The 82 package/kind entries and every receiver in the host table matched
+  the script. The exercise did not compile or resolve a proposed workspace.
+- Gate self-check: all five passed on **in-memory** relocated owner and
+  target records, and a deliberately reclassified resident entry failed
+  the inventory check. The actual checkouts remained unchanged.
+- Separate merge check: `cargo check --workspace` passed with warnings
+  in the existing Graphshell contract root. That excludes `host/` and
+  says nothing about whether a proposed move builds.

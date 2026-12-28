@@ -1,6 +1,6 @@
 # Resident split plan
 
-**Status:** 2026-11-05: plan. Nothing has moved. D1 to D6 settle the graph-free pieces and the
+**Status:** 2026-12-28: plan, not a landing. D1 to D6 settle the graph-free pieces and the
 inference protocol; D7 sends key-agreement carriage to its own plan. S6's remaining candidates
 come back as forks.
 
@@ -16,6 +16,13 @@ resident inference lane's own phases (`2026-10-28_resident_inference_plan.md`); 
 semantics (`2026-10-28_device_pairing_plan.md`).
 
 Receipts go to `archive_docs/receipts/2026-11-05_resident_split_plan_receipts.md` (DOC_POLICY §8).
+
+The [host split ledger](2026-12-26_host_ownership_split_plan.md#s7-dependency-ledger-2026-12-28)
+maps the current manifest and source cuts to these decisions. Here “stays”
+means the concrete Mere binding, currently assembled in Graphshell. Its
+proposed home is Mere presentation; that relocation and the generic broker
+are conditional. The November inventory below is historical. The ledger
+updates it without reopening D1–D7 or choosing the remaining sync forks.
 
 ## Constraints
 
@@ -60,7 +67,7 @@ Measured 2026-11-05 at `44db9bccd`. "Graph refs" counts graph-type references in
 
 Each slice updates members, paths, features, scripts, notices and documentation readers
 together, compares donor and receiver blobs before deleting the donor, and runs targeted owner
-tests plus locked checks of every actual consumer. Headed or process tests run only where
+tests plus fresh Git main checks of every actual consumer. Headed or process tests run only where
 runtime behaviour changes.
 
 ### S1. Device conditions to mesh-host (D1)
@@ -196,9 +203,20 @@ into a transport library.
 - 2026-11-05: seven pieces (12 files, 5,125 lines) carry no graph type; the rest of the
   resident is coupled to graph routes, the reservoir or the doors.
 
+- 2026-12-28: [Measured] `identity_ui.rs` imports `cambium-dialog` as
+  `light_file_dialog`. `resident_blobs.rs` now binds Murm's store and
+  `DomainMediaCache`; `resident_events.rs` calls its diagnostics module.
+  [Inferred] D2 needs an injected dialog backend under the proposed
+  identity merge. D4 needs a backend interface and a separate graph cache.
+  D6 moves the writer, not the registry sink. The D5 adapter now uses
+  `ListedKeys` and `PersonalSyncHost` in `resident_inference/mesh_discovery.rs`.
+  See P5 for the split simulation and the source files behind these cuts.
+
 ## Progress
 
 - 2026-11-05: inventory and D1 to D4; no source moved.
 - 2026-11-05: S5, S6 and F1 read by subagents and spot-checked; D5 to D7; no source moved.
 - 2026-11-06: D7's plan opened (`2026-11-06_key_lane_plan.md`).
 - 2026-11-06: constraint and D2's outcome narrowed (cycle breaks D1, D14): the registry and Mere's own domains' registration stay; Knot's and Cleromancy's registrations leave.
+- 2026-12-28: Cross-checked D1–D7 against the host ownership ledger. The
+  source moves, acceptance tests and remaining S6 choices are outstanding.
