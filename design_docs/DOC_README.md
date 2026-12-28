@@ -93,7 +93,7 @@ This is the canonical index of this repository's active design documents (`DOC_P
 - [cartography_aether_layout_seam](graphshell_docs/technical_architecture/2026-05-29_cartography_aether_layout_seam.md): how cartography's arrangements relate to gyre's physics.
 - [field_system_extraction](graphshell_docs/technical_architecture/2026-05-30_field_system_extraction.md): fields as a kernel primitive; settled positions are projections, not data; physics proposes, the record disposes.
 - [peripheral_panes_architecture](graphshell_docs/technical_architecture/2026-06-06_peripheral_panes_architecture.md): the peripheral-pane slot: gloss, apparatus, roster.
-- [interaction_model_spine](graphshell_docs/technical_architecture/2026-06-18_interaction_model_spine.md): one fetch, render, represent, arrange, interact and semantic pipeline over the supported formats.
+- [interaction_model_spine](graphshell_docs/technical_architecture/2026-06-18_interaction_model_spine.md): one fetch, render, represent, arrange, interact and semantic pipeline over the supported formats. Includes [Gemini Pelt fetch admission](graphshell_docs/technical_architecture/2026-06-18_interaction_model_spine.md#q6-gemini-pelt-fetch-admission).
 - [one_node_facets_layer_map](graphshell_docs/technical_architecture/2026-07-18_one_node_facets_layer_map.md): **ruled and executed**; one neutral node with atomic facets.
 - [shelfmark_format_note](graphshell_docs/technical_architecture/2026-08-16_shelfmark_format_note.md): **ruled 2026-08-16**; the scene citation format, housed in chirograph and re-exported by incipit.
 - [resident_host_design](graphshell_docs/technical_architecture/2026-10-09_resident_host_design.md): **approved 2026-10-09**; the initial Graphshell and Djinn resident display.

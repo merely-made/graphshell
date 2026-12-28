@@ -50,12 +50,47 @@ this spine treats genet / scrying only as the embedded-frame compositing case.
 
 ## The pipeline, stage by stage
 
-### 1. Fetch (unified, no owner needed)
+### 1. Fetch and admit each hop
 
 One off-thread fetch actor (`crates/meerkat/src/fetch.rs` *(historical citation)* <!-- doc-audit: historical-path -->), scheme-routed (http(s) → netfetcher
 WHATWG Fetch; gemini / gopher / finger / spartan / nex / guppy / titan → errand), folding every
 result into one `Fetched { content_type, body }`. Favicons + subresources ride the same actor.
-Already unified; documented here as the entry contract, no plan needed.
+The current actor lives in [mere-fetch](../../../host/crates/system/fetch/Cargo.toml).
+
+#### Q6. Gemini Pelt fetch admission
+
+**Planned 2026-12-28.** The browser scenario and comparison with Turnstone
+live in `turnstone/design_docs/2026-08-03_turnstone_engine_adoption_plan.md`
+under Q6. The host supplies the effective scheme policy. The fetch actor
+reports whether it could acquire the response. Inker chooses a reader
+only once the host has the media type.
+
+1. Exercise a Gemini-only consumer of the host workspace's `mere-fetch`.
+   Isolate the actor and Errand's narrow client from HTTP fetching and
+   other protocol dispatch. Audit the [manifest](../../../host/crates/system/fetch/Cargo.toml)
+   and workspace defaults. Keep network reachability checks, limits,
+   cancellation and trust storage available to this path.
+2. Extend [fetch tests](../../../host/crates/system/fetch/src/tests.rs)
+   with an HTTPS destination reached directly and by a Gemini redirect.
+   Use a counting listener and change the effective policy between hops.
+   Check compiled support and current permission before connecting.
+   Distinguish missing transport, disabled transport, offline state and
+   an attempted exchange that failed. Return a typed reason for the
+   originating load and rejected hop, with explanatory text optional.
+3. Preserve the media type and body on success even when the host has
+   no reader. Pass trust and input challenges back to that same load.
+   Stop or replacement must prevent a late answer from installing a page.
+
+**Done when** an excluded destination sees zero connections, an allowed
+control reaches its listener, and a Markdown response from Gemini is a
+successful fetch even in a Gemtext-only host. Verify narrow and ordinary
+actor builds separately. Compare the ordinary Turnstone consumer with
+the Pelt result before claiming parity.
+
+**Finding, 2026-12-28.** The [redirect loop](../../../host/crates/system/fetch/src/smolweb_response.rs)
+already rechecks `HopGate`. The [admission callback](../../../host/crates/system/fetch/src/policy.rs)
+returns a string on refusal, and `netfetcher` is unconditional in the
+manifest. A disabled scheme alone cannot prove a smaller client build.
 
 ### 2. Render (content-type → engine → scene)
 
