@@ -158,7 +158,7 @@ fn folds_round_trip_as_durable_view_state() {
 }
 
 #[test]
-fn a_saved_version_one_fold_migrates_on_load() {
+fn a_saved_version_one_fold_is_refused_by_name_and_left() {
     let dir = temp_session_dir("fold-v1");
     let frame = fixture_frame();
     let path = view_intent_path(&dir, &frame, 3);
@@ -175,23 +175,14 @@ fn a_saved_version_one_fold_migrates_on_load() {
         ),
     )
     .unwrap();
-    let restored = load_view_intent(&dir, &frame, 3).unwrap().unwrap();
-    let migrated = &restored.folds[0];
-    assert_eq!(migrated.version, crate::curation::FOLD_RECORD_VERSION);
-    assert_eq!(migrated.id.as_str(), fold.to_string());
-    assert_eq!(migrated.members, vec![a.to_string(), b.to_string()]);
-    assert_eq!(
-        migrated.stand_in,
-        crate::curation::FoldStandIn::Summary { label: None }
+    let before = fs::read(&path).unwrap();
+    let error = load_view_intent(&dir, &frame, 3).unwrap_err().to_string();
+    assert!(
+        error.contains(crate::curation::FOLD_BEFORE_STAND_INS),
+        "{error}"
     );
-    assert_eq!((&migrated.rule, &migrated.label), (&None, &None));
-    save_view_intent(&dir, &frame, 3, &restored).unwrap();
-    let written = fs::read_to_string(&path).unwrap();
-    assert!(written.contains(r#""version": 2"#), "{written}");
-    assert_eq!(
-        load_view_intent(&dir, &frame, 3).unwrap().unwrap(),
-        restored
-    );
+    assert!(error.contains("in an old form"), "{error}");
+    assert_eq!(fs::read(&path).unwrap(), before);
     fs::remove_dir_all(&dir).ok();
 }
 

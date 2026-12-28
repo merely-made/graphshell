@@ -1483,3 +1483,7 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   records moved to Scenograph's `mere-curation` on 2026-12-21, which still migrates them. Read before the merge, by file
   name and header: T-PC's personal-sync blob store of August has no migration marker, so that lane is refused there; no
   other host showed a live store in an old form, though Q-PC's sync events were not read.
+- 2026-12-28: The version 1 fold record is refused by name in Scenograph's `mere-curation` too, which finishes B-G3.
+  Asked whether to refuse it or keep converting it, given that any old fold records would stop loading, Mark answered
+  "Refuse them" (applies D88). A text search of the saved application data on O-PC, T-PC, Y-PC, Q-PC, X-PC and the M4
+  found no fold records; compressed or encrypted stores would not show in it.
