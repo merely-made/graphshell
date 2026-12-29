@@ -33,6 +33,15 @@ endpoints, carriers or nesting, this one wins and the other is corrected.
   `Close`); payload-free notices the other way.
 - **Mount.** A place in a host's scene where a guest's projection is shown live.
 
+**Scope, 2026-12-29.** These terms govern projections. A service can be
+bound without mounting or opening a view. Under
+[stack-components D4 to D6](../implementation_strategy/2026-12-29_stack_components_plan.md#decisions)
+intents address a presented view. The blob, log and reservoir intent
+paths still in the code are due to move to typed services. Rule 3 fixes
+the projection stream, not the encoding of every service call. A WIT
+binding of session operations preserves the sealed values and session
+semantics; it need not serialize an outer carrier request for a direct call.
+
 ## 2. The rules
 
 1. **Truth stays home.** An endpoint answers with scenes, resources and intent

@@ -2738,6 +2738,81 @@ summary = "The MCP server is a shared native library in Graphshell's host worksp
 draws_on = ["distillery:station-agent D16", "mere:capability-door D27"]
 amends = ["mere:engine-split D23", "mere:engine-split D82"]
 
+[decisions."stack-components D1"]
+title = "Fourth architectural commitment (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Component-oriented software composition through WebAssembly, WIT and WASI is the fourth architectural commitment of the Merely stack."
+draws_on = ["pane-workspace D6", "wasm-components D2", "wasm-components D4", "mere:stack.1", "mere:stack.2", "mere:stack.3", "mere:stack.8", "mere:stack.9"]
+stack = true
+
+[decisions."stack-components D2"]
+title = "What must have a contract (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Every independently replaceable service has a WIT contract, including native and resident services. A contract need not put a runtime or serialization on a native call."
+draws_on = ["stack-components D1", "mere:stack.1", "mere:stack.3"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D3"]
+title = "Package ownership (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "The owner versions its domain packages independently. Graphshell owns presentation, hosting, common tooling and composition."
+draws_on = ["stack-components D2", "mere:stack.9"]
+amends = ["mere:capability-door D14"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D4"]
+title = "Authority at binding and at use (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Djinn admits, binds and revokes. The service owner interprets and enforces domain authority at each use."
+draws_on = ["stack-components D3", "mere:stack.2", "mere:stack.8"]
+amends = ["armillary:djinn-slimming D13", "mere:capability-door D8"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D5"]
+title = "Services outside a view (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Blob, log and reservoir callers bind services without opening a view. Projection intents act on a presented view."
+draws_on = ["stack-components D2", "stack-components D4"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D6"]
+title = "Keep the two wires distinct (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "One WIT contract can have direct, component and generated RPC bindings. Chirograph CBOR stays on projection streams. Preserve sealed bytes."
+draws_on = ["stack-components D2", "mere:engine-split D210", "mere:engine-split D225", "mere:engine-split D227"]
+amends = ["mere:capability-door D19", "mere:capability-door D21", "mere:capability-door D23"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D7"]
+title = "Retire by demonstrated coverage (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Replace local native binding and RPC machinery with upstream Rust tooling where current callers demonstrate parity, keeping only measured gaps."
+draws_on = ["stack-components D6", "mere:stack.1"]
+amends = ["mere:capability-door D17"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D8"]
+title = "Large results (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Keep small results inline. Stream large sealed envelopes under explicit bounds and require successful completion and verification before use."
+draws_on = ["stack-components D6", "wasm-components D1", "mere:stack.6", "mere:stack.8"]
+plans = ["stack-components"]
+stack = true
+
 [decisions."table-projection D1"]
 title = "Rows are instances, cells are addressed (Mark, 2026-11-14)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-14_table_projection_plan.md"

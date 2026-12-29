@@ -575,6 +575,12 @@ tool without having to construct a successful `Prepared`. Distinguish
 declarations from admitted live offers. Inspection cannot start a provider,
 acquire a profile, run a workflow or grant access.
 
+The [stack component plan](2026-12-29_stack_components_plan.md) governs
+replaceable roles and their WIT contracts. Its P7 keeps editable assembly
+and live selection here, even if a fixed group of components is linked at
+build time. Incipit's present version and input/output names alone cannot
+establish a provider's structural compatibility or its authority.
+
 Separate the following values when passing an application between owners.
 These are proposed responsibilities, not additional persisted copies.
 

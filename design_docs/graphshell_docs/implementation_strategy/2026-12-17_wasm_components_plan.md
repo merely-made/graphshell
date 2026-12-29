@@ -8,6 +8,9 @@ Turnstone registration, project and mod integration, HTTP middleware,
 browser execution and the application rows of W10 remain open.
 How a component is named, and how a change is traced to it, is in the
 [script identity plan](2026-12-22_script_identity_plan.md).
+The [stack component plan](2026-12-29_stack_components_plan.md) now
+governs ownership, native use, service admission and retirement across
+repositories. W6 to W10 here remain the host and application checks.
 
 Mark, 2026-12-17: "we're not making full use of webassembly, wasi, wit, wasm
 component model… you keep dipping your toes in with dependencies then making
@@ -276,7 +279,7 @@ system interfaces.
 | --- | --- |
 | `app-core`, `app-settings`, `settings-provider` | Commands, settings, readings and results survive a provider change only under the recorded generation and scope. Refuse a stale ticket, double completion and export of a private reading. |
 | `document-core`, `parser-guest`, `viewer-guest`, `block-guest` | The host owns the document, origin, provenance, trust and mutations. Compare parse results, capped scenes, sheets, edits and actions. Refuse stale changes and ungranted redirect hops. |
-| `authority-guest`, `causal-authority-guest` | The owning source checks each proposed write, revision and causal context. A rendered view cannot increase authority. |
+| `authority-guest`, `causal-authority-guest`, `domain-change-check`, `checking-authority-guest` | The owning source checks each proposed write, revision, causal context and changed resources under the selected world. A rendered view cannot increase authority. |
 | `projection-provider`, `projection-relay` | Match discovery, routed open, notices, resume, typed errors and close on WIT and native carriers. Preserve digest and signature bytes. |
 
 Under D6, generate bindings for known command schemas. Carry the operation
@@ -301,8 +304,11 @@ meaning: raw source bytes and a domain's declared graph format are data,
 not a reason to encode a known method signature as a blob.
 
 **Done when** the same approved transcript crosses generated Rust guest and
-host bindings and, where applicable, the native wRPC value bridge. Include
-async functions and methods in `script-witgen` conformance. Exercise borrowed
+host bindings and, where applicable, the native service binding. Compare
+upstream wRPC with `script-witgen` while the local generator remains.
+Cover async functions, methods, streams and completion futures under
+[stack-components D6 to D8](2026-12-29_stack_components_plan.md#decisions).
+Keep Chirograph CBOR for projection streams. Exercise borrowed
 and owned resources, drop during a pending call, trap, lapse, suspension
 and disconnection. Check an unsupported type at generation time rather
 than silently lowering it to bytes. Continue to test signed envelopes

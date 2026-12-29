@@ -1,0 +1,608 @@
+# Component contracts across the stack
+
+**Status: plan, 2026-12-29.** The fourth commitment is adopted. This is the
+family plan for deciding which service contracts, adapters and protocols
+survive it. A retirement below is a target, not a claim that code has gone.
+
+Transport and protocol independence lets us change the connection. Data
+orientation and projections let us change the view. One wgpu device lets
+the parts of a frame share graphics resources. The fourth commitment lets
+us change who implements a service without rewriting the caller.
+
+A useful test is Knot's sync host asking for a vault's lock state. Today the
+client asks for a custody answer and then checks whether it got a lock
+state. The resident knows enough about this particular call to wait for a
+disconnect differently. The target is a typed operation returning the lock
+state or a refusal. A caller can still tell that its link broke. Changing
+the custody implementation should not require changing the caller, the
+resident's dispatch loop or the rules for every other service.
+
+For the concrete cuts see [Armillary](#p3-armillary-binds-a-service-without-learning-the-domain),
+[the three service tunnels](#p4-retire-the-application-specific-plumbing),
+[the wire comparison](#p5-compare-the-wires-at-the-same-operation)
+and the [retirement ledger](#retirement-ledger).
+
+## Decisions
+
+- **D1. Fourth architectural commitment (Mark, 2026-12-29).** Refines
+  `mere:stack.3`. Adopted: “Component-oriented software composition through
+  WebAssembly, WIT and WASI.” Mark: “yeah, let's make that the fourth
+  architectural commitment. let's put together a stack-wide plan for this,
+  including what we can actually retire. hit me with the real forks.”
+  WIT describes the callable contract, the WebAssembly Component Model
+  composes portable implementations and WASI supplies standard system
+  interfaces. Apply this across the family, including our own software.
+
+  Links: area The stack · draws on mere:stack.1, mere:stack.2, mere:stack.3, mere:stack.8, mere:stack.9, wasm-components D2, wasm-components D4, pane-workspace D6 · stack · summary Component-oriented software composition through WebAssembly, WIT and WASI is the fourth architectural commitment of the Merely stack.
+
+- **D2. What must have a contract (Mark, 2026-12-29).** Refines
+  `mere:stack.3`. Selected: “Every independently replaceable service,
+  including native and resident providers, has a WIT contract. Keep direct
+  Rust calls inside a trusted implementation.” Mark: “1, but look into how
+  far we can go in the 3 direction. if there's no cost and it allows
+  reuse/reassembly in new ways... that's better modularity, no?” Account
+  for services even when they only have native consumers. Investigate
+  extending this to APIs released together across repositories (P2).
+  A repository boundary alone does not yet mandate WIT.
+
+  Links: area The stack · draws on stack-components D1, mere:stack.1, mere:stack.3 · plans stack-components P1, stack-components P2 · stack · summary Every independently replaceable service has a WIT contract, including native and resident services. A contract need not put a runtime or serialization on a native call.
+
+- **D3. Package ownership (Mark, 2026-12-29).** Refines `mere:stack.9`.
+  “Domain owners publish independently versioned WIT packages. Graphshell
+  owns presentation and hosting interfaces, shared tooling and composition.”
+  The original C0 placement describes the implementation we are leaving.
+
+  Links: area The stack · draws on stack-components D2, mere:stack.9 · amends mere:capability-door D14 · plans stack-components P1 · stack · summary The owner versions its domain packages independently. Graphshell owns presentation, hosting, common tooling and composition.
+
+- **D4. Authority at binding and at use (Mark, 2026-12-29).** Refines
+  `mere:capability-door D8`; applies `mere:stack.2`. “A generic door admits
+  a caller and binds a scoped service. Dramatis and other owners provide
+  typed adapters and enforce domain policy; Djinn can still revoke the
+  binding.”
+
+  Links: area The stack · draws on stack-components D3, mere:stack.2, mere:stack.8 · amends mere:capability-door D8, armillary:djinn-slimming D13 · plans stack-components P3, stack-components P4 · stack · summary Djinn admits, binds and revokes. The service owner interprets and enforces domain authority at each use.
+
+- **D5. Services outside a view (Mark, 2026-12-29).** Applies
+  `mere:stack.3`. “Give all three typed service interfaces. Reserve
+  projection intents for actions on a presented view. Retire the service
+  tunnels after caller parity.” The three are blobs, log access and
+  reservoir creation. This also governs future service introductions.
+
+  Links: area The stack · draws on stack-components D2, stack-components D4 · plans stack-components P4 · stack · summary Blob, log and reservoir callers bind services without opening a view. Projection intents act on a presented view.
+
+- **D6. Keep the two wires distinct (Mark, 2026-12-29).** Refines the
+  carrier choice of `mere:capability-door`. Selected: “One WIT contract,
+  separate bindings. Keep Chirograph CBOR for projection streams; use
+  generated service RPC on admitted channels. Keep sealed bytes intact.”
+  Mark: “1, but compare chirograph and the rpc encoding's approaches”.
+  See the comparison under P5. This supersedes the planned wholesale
+  replacement of local and stdio projection carriers.
+
+  Links: area The stack · draws on stack-components D2, mere:engine-split D210, mere:engine-split D225, mere:engine-split D227 · amends mere:capability-door D19, mere:capability-door D21, mere:capability-door D23 · plans stack-components P5 · stack · summary One WIT contract can have direct, component and generated RPC bindings. Chirograph CBOR stays on projection streams. Preserve sealed bytes.
+
+- **D7. Retire by demonstrated coverage (Mark, 2026-12-29).** Applies
+  `mere:stack.1`. “Target upstream Rust tooling. Test today's wRPC against
+  real callers, fix or contribute missing pieces, and retain only
+  demonstrated gaps. Keep lightweight direct Rust builds.”
+
+  Links: area The stack · draws on stack-components D6, mere:stack.1 · amends mere:capability-door D17 · plans stack-components P2, stack-components P5 · stack · summary Replace local native binding and RPC machinery with upstream Rust tooling where current callers demonstrate parity, keeping only measured gaps.
+
+- **D8. Large results (Mark, 2026-12-29).** Applies `mere:stack.6` and
+  `mere:stack.8`. “Keep small values inline. Transfer large sealed envelopes
+  through bounded streams with a completion result and verify before
+  exposing them.”
+
+  Links: area The stack · draws on stack-components D6, mere:stack.6, mere:stack.8, wasm-components D1 · plans stack-components P6 · stack · summary Keep small results inline. Stream large sealed envelopes under explicit bounds and require successful completion and verification before use.
+
+## Remaining choices
+
+These are open, not additional commitments. Each affects what can go away.
+
+- **Joint releases (P2).** Require WIT at the independent boundary under
+  D2. For two repositories released together, prefer extending it when
+  another assembly benefits and the direct binding preserves cost and
+  semantics, or require a checked interface at every service boundary,
+  or keep those internal signatures in Rust by default. The measured
+  difference between type conversion and a checked RPC handler matters.
+- **Saved roles (P7).** Incipit's current `version/input/output` triple
+  cannot check an operation. A role could name the versioned WIT operation
+  and any domain schema the type cannot express, leave the mapping from
+  semantic roles to each host, or require a distinct WIT type for each
+  meaning. Two `list<u8>` results need not use the same graph format.
+- **Installed clients (P3 and P4).** Ostiary uses `app-connect/v1`. A
+  coordinated upgrade and clear refusal of a stale pair would retire it
+  soonest. A time-limited adapter outside Djinn permits separate upgrades;
+  a supported v1 adapter makes the compatibility work permanent. Preserve
+  existing data independently of this protocol decision.
+- **Package delivery (P1).** A language-neutral bundle usable by Cargo
+  and other tools, direct Git and Cargo distribution, or a registry with
+  an offline mirror all satisfy D3. They differ in what a non-Rust author
+  must install and which release infrastructure owners must maintain.
+
+## Scope and related plans
+
+This plan owns the cross-repository decisions, consumer cuts and deletion
+criteria. The detailed work has one home per subject:
+
+- `mere/design_docs/doctrine.md`, Stack 1 to 4, 6, 8 and 9: reuse, identity,
+  interfaces, platforms, lifetime, bounded work and the two roots. A Wasm
+  component is an independently bound artifact. The source-level “component”
+  of Stack 1 can still be a module in a Rust crate.
+- [Wasm components](2026-12-17_wasm_components_plan.md), W6 to W10:
+  preflight, WASI, generated bindings, product integration and application
+  platform tests. [Guest runtime](2026-11-21_guest_runtime_plan.md) D12
+  governs browser execution. [Script identity](2026-12-22_script_identity_plan.md)
+  governs the artifact and its updates.
+- [Applications and panes](2026-12-19_pane_workspace_plan.md) D6 and D7,
+  [commands](2026-12-14_command_surfaces_plan.md) D23 to D28 and
+  [mod projects](2026-11-25_mod_projects_plan.md): one runner, editable
+  workflows, permissions, inspection, replacement and recovery.
+- [Hosting contract](../technical_architecture/2026-12-06_hosting_contract.md)
+  and [projection offers](2026-10-30_app_projection_offers.md): mounting,
+  relay, disclosures and the current application-provider exchange.
+  `mere/design_docs/mere_docs/implementation_strategy/2026-10-30_capability_door_plan.md`
+  owns admission, introduction and service channels.
+  `armillary/design_docs/armillary_docs/implementation_strategy/2026-10-31_djinn_slimming_plan.md`
+  records the split between the door, client and resident.
+- `mere/design_docs/mere_docs/implementation_strategy/2026-11-07_engine_split_plan.md`
+  D209, D210 and D225 to D229 distinguish the sealed projection bytes,
+  the application door and browser native messaging. The older door plan's
+  discussions of replacing JSON describe an earlier wire.
+- [Domain change checks](2026-12-25_domain_change_check_plan.md) own
+  validation semantics and limits. Genet's
+  `genet/design_docs/2026-11-25_webassembly_pages_plan.md` owns the
+  `WebAssembly` object in a page or worker. A page gaining that object does
+  not acquire the host application's imports.
+
+## Phases
+
+P1 to P8 are responsibilities with acceptance criteria, not a build order.
+P1 supplies the contracts. P2, P3 and P5 bind them. P4 names the consumer
+cuts that depend on those bindings. P6 applies wherever a result can be
+large. P7 covers loading and assembly. P8 closes the work in the products.
+
+### P1. Publish the owner's contract
+
+A [WIT world](https://component-model.bytecodealliance.org/design/wit.html)
+says which interfaces a participant needs and which it supplies. A package
+is the versioned collection they come from. Neither names a running provider.
+A world is a useful contract even if both parties are ordinary Rust programs.
+
+Replace the single release unit at
+[world.wit](../../../crates/graphshell-endpoint/wit/world.wit) by imports
+from the owners. Account for all 13 existing worlds. The proposed grouping
+below identifies maintainers and dependencies, not new package names or
+a requirement to publish one crate per world.
+
+| Existing worlds | Source of truth and change |
+| --- | --- |
+| `app-core`, `app-settings`, `document-core` | Graphshell owns app and document host functions, lifecycle and command exchange. The settings variant imports the settings owner's interface. Standard WASI imports are dependencies, not rewritten here. |
+| `block-guest`, `parser-guest`, `viewer-guest` | Graphshell owns the portable roles. A parser can change without republishing a viewer. The reader owns document meaning, the host the permitted edits and source identity. |
+| `projection-provider`, `projection-relay` | Graphshell owns the session and presentation contract. Reuse the scene, score and sheet definitions with their suppliers (including Scenograph); the relay imports and exports the same session interface. |
+| `settings-provider` | Source the revisioned operations with Cambium's `surface-api` contract. Graphshell owns the host binding. Each app owns the settings, validation and grants. |
+| `authority-guest`, `causal-authority-guest`, `domain-change-check`, `checking-authority-guest` | Source the shared graph validation and change vocabulary with the Mere record contract. Keep the combinations of imports and exports distinct. Each product supplies its own validator. A change check need not bring a projection or UI. |
+
+Apply the same rule to custody (Dramatis), log and blob storage (Eidetic
+and the backing service owners), domain creation (Mere), carriers (Murm,
+Retinue) and computation (Distillery). An owner need not be the process
+that happens to serve a request. Keep host dependencies out of contract
+packages. Neither root imports a product to describe its own interface.
+
+- Resolve the selected world and its transitive type imports, including
+  versions and resource identity. Record the resolved contract identities
+  and content digests with the build. Keep artifact identity, interface
+  version and the active instance's generation separate. A release with
+  unchanged names and altered types must be detected.
+- Generate guest, host and native bindings from that resolution. Retire
+  product-authored copies of a sibling's world, whole-file copying and
+  local edits to generated bindings. A portable starter can carry an
+  exact, reproducible dependency snapshot for offline work.
+- Check [the candidate against its world](https://docs.rs/wit-component/latest/wit_component/fn.targets.html)
+  and [compatibility between world revisions](https://docs.rs/wit-component/latest/wit_component/fn.semver_check.html)
+  separately. Also compare imports to the host's actual supply and grant.
+  A compatible type change cannot silently extend authority. Version and
+  rebuild incompatible worlds under wasm-components D5. Keep old projects
+  inspectable with the reason a rebuild or new binding is needed.
+
+**Done when** a parser, relay, settings owner and each authority variant
+resolve only the dependencies they use from clean checkouts. Change a
+projection type: affected clients see the change, a standalone authority
+does not. Incompatible ownership, option, result, async and required-import
+changes fail even with the original package and export names. A change of
+artifact or grant invalidates the corresponding saved approval.
+
+### P2. Use WIT without paying for a boundary twice
+
+The right question for a service released with its caller is: *could
+another provider use this operation unchanged?* Separate the cost of
+maintaining a schema, generating Rust, adapting values and crossing a
+process or sandbox. Only the last two have to affect an invocation.
+
+| Binding | What the caller does | Cost to check |
+| --- | --- | --- |
+| Same trusted implementation | Call ordinary Rust with its normal borrowing and dispatch. | Baseline. A trait or a source file boundary is not a service. |
+| Replaceable, linked natively | Compile against common value types and a generated or mechanically checked trait. Pass values directly to the bound provider. | Build dependencies, type identity, copies, adapters, allocations, validation and any new dispatch. Keep authority checks. |
+| Portable component | Bind the approved world; lift and lower values through the Component Model's Canonical ABI. | Guest memory, copies, resource table, traps, interruptions, host calls and isolation. |
+| Another process or device | Bind the same operations to the admitted channel, with P5's choice of wire. | Encoding, buffering, backpressure, authorization, latency and loss. |
+
+For jointly shipped APIs, inventory candidate functions and the second
+assembly they enable. Where an owned record already is the entire input,
+generate it once or reuse the existing type with a checked mapping. A
+native call should not serialize a record just to prove it fits. Use
+compile-time checks for a source-level boundary and enforce configured
+bounds before allocating at an actual trust boundary.
+
+- **Good candidates for wider use.** A revisioned settings owner usable
+  in a branded app and a general host; a parser or authority callable by
+  a local editor and the resident; a query, export or job description
+  used by an embedded engine and a worker. Substitute the provider without
+  forking the command, its result or its refusal types.
+- **Split control from data.** Expose an admitted query, subscription,
+  scene producer, rendering request or job. Keep the engine's indexes,
+  transaction callback, shared frame buffers and command encoder local.
+  A handle across an instance boundary identifies bounded access, not a
+  Rust reference, a process address or a durable object ID.
+- **Poor candidates for wrapping as-is.** A family crate's internal traits
+  with lifetimes, generic callbacks, borrowed slices or GPU handles; DOM,
+  layout and paint internals; per-sample DSP and per-tick body updates.
+  Forcing an owned list into these signatures changes the algorithm and
+  lifetime. Expose a coarser service if another assembly needs it.
+
+**Done when** each candidate names two real assemblies or explains why it
+stays internal. Compare existing Rust, direct typed Rust, RPC and component
+paths where applicable on the same workload. Report normal and build
+dependencies separately, binary size, allocations and bytes copied,
+latency distribution, throughput and peak memory. Verify identical domain
+results, errors, cancellation and permissions. Count any forced clone,
+blocking executor or runtime dependency against the native path. Delete
+parallel public type definitions where one contract covers both.
+
+### P3. Armillary binds a service without learning the domain
+
+Keep Ostiary's portable declarations and admission protocol, Djinn's OS
+peer checks, authenticated app identity, consent, registration, supervision,
+lapse and withdrawal. Keep Armillary's task ownership, cancellation and
+joined shutdown. Component instantiation does none of this for another
+process. Change what is declared and what travels after admission.
+
+The following is a **proposed logical schema**, not a new serialization:
+
+| Record | Required information |
+| --- | --- |
+| Service requirement or offer | Provider selection or route, package/interface and supported version, expected role, requested or offered scope, permitted introduction modes. |
+| Admitted binding | Caller and retained subject, provider identity and generation, resolved interface, narrowed grant reference, lifetime, revocation source, channel and limits. Created by the admitting side, never trusted from the caller. |
+| Domain scope | Owner-defined vocabulary and verified version, requested versus granted subset, trusted description for consent. An unknown scope cannot grant access. |
+| Live call | Binding, operation and arguments, call identity where needed, deadline, cancellation, outstanding bytes and completion. Keep transport failure apart from a typed domain refusal. |
+
+An app declares a need. Djinn authenticates it, matches an offer and
+intersects the app grant with the subject's live authority. The trusted
+domain adapter further narrows that value and describes it for consent.
+Djinn binds the result. The provider checks the live grant, operation,
+arguments and its own domain rules on every use. A deputy passes the
+caller's narrower authority, never its own. A WIT import describes a need;
+a resource references a live instance. Neither is proof of permission.
+
+On revoke, replacement, expiry or loss, refuse new work on the old
+generation. Wake waiters, cancel or resolve outstanding calls according to
+the operation's commit point, close resources once and join before reuse.
+An already committed write cannot be made uncommitted by dropping a stream.
+Direct introductions require a provider-side revocation path. Where one
+cannot be enforced, the revocable binding must stay mediated. A copied
+channel or a stale handle cannot establish a new principal.
+
+**Done when** the same admission path binds a projection, custody and a
+non-view service (P4) on Linux, macOS and Windows. Adding another domain
+changes its package, adapter and registration, without a new Ostiary
+operation, Djinn dispatch arm or resident broker branch. Test a claimed
+identity, wrong recipient, stale offer, broader scope, lost provider,
+revoke during wait and a second unrelated caller that keeps working. Run
+the portable contract and Djinn's native `door-serve` gates, including
+the direct and proxied introductions in capability-door N1.
+
+### P4. Retire the application-specific plumbing
+
+**Custody.** Move the meaning of operations, labels and scope checks out
+of `ostiary/src/declaration/{operation,authority}.rs` and the resident's
+consent formatting into Dramatis-owned typed facets. Replace the
+app-facing `CustodyCall`/answer dispatch and `expect_*` downcasts by
+generated method results. A lock watch is cancellable work on a binding,
+rather than a branch in `mere-resident/src/door/app_broker.rs`. Preserve
+the difference between release and signing, namespace and persona limits,
+pairing policy and acting as a profile. Keep custody in the protected
+custodian. The separate `dramatis/crates/custody-wire` protocol is not
+retired by changing the app-facing connection.
+
+**Application offers.** Bind a provider's typed projection service through
+its existing outward connection. Retire the hand-paired
+`ProviderCall::Next(completed)` and work/result unions when a provider can
+answer requests and notices, stop and reconnect without a reverse listener.
+Keep offer, accept, withdraw, provider permission distinct from viewer
+permission, session limits, deadlines, attribution, generation and lease
+loss. Preserve the resident's route and disclosure checks. Compare Knot's
+`knot_endpoint` and Retinue's `station-route` against their existing hosts.
+
+**Services that impersonate views.** Bind these operations directly. A
+visible ledger or card can still be a projection of the same service.
+
+| Delete after parity | Replacement owned by the service | Behavior that must survive |
+| --- | --- | --- |
+| `graphshell-door/src/log_door/client.rs`: open a view, send `log.call` to a dummy instance, hash the call into a resource key and fetch the answer in chunks | A scoped log with typed operations, generation and a bounded reader for long results | Held log, generation conflict, busy versus refused, ordering, history, transactional writes and owner scope. |
+| `graphshell-door/src/blob_door.rs` and `blob_door_source.rs`: `blob.call` intent and a ledger lookup solely to recover an answer | Scoped blob operations and owned read/write handles; explicit progress, result and close | Range, offset, quota, digest and Bao proof checks, cleanup, visible ledger and browser card formats. |
+| `graphshell-door/src/domain_door.rs` and `mere-resident/src/resident_reservoir.rs`: obtain projection state just to send `mere.reservoir.ensure` | Ensure a named domain for the admitted persona and return the authorized route or a typed refusal | Existing versus new, idempotence, per-persona access and refusal of an inadmissible route. |
+
+Do not translate a failed or unsupported service bind back into a less
+restricted intent. A click on a graph object still uses a projection
+intent with its actual observed instance, epoch and revision.
+
+**Done when** Knot sync and its resident evidence path, the resident's
+two-process Mere and reservoir callers, held-log and blob consumers and
+Cleromancy's divination route work without dummy views. Include Turnstone,
+Knot, Woodshed, Hocket, Isocosm, Retinue, Distillery and the resident's
+own custody callers. Compare every existing permission and refusal,
+including mismatched scopes, a lost watch, unknown operation, replaced
+provider, double completion and revocation during transfer. Preserve an
+old grant only when the owner can verify equivalence; ask for fresh consent
+rather than silently widening it. Search callers, manifests, examples,
+fixtures and browser bridges before removing any legacy entry point.
+
+### P5. Compare the wires at the same operation
+
+For discovery, a Chirograph client sends `CarrierRequest { id, body:
+Discover }`. It can receive a `Notice` before the matching
+`Response { id, body: Ok(Descriptor(...)) }`. A WIT client calls
+`discover(none)` and receives `result<endpoint-descriptor, failure>`.
+It can select a mount with `some(name)`. The latter call need not have a
+wire at all. The two contracts overlap but their traffic is not identical.
+
+For the same one-offer descriptor the current RPC bridge spends fewer
+bytes on names and structure. This favors a generated call for asking
+for a lock state, for example. It is not a reason to recode a projection.
+For a large sealed keyframe the payload stays the same size either way;
+bounded transfer, avoiding copies and resuming rather than resending it
+matter much more than the outer header.
+
+| Question | Chirograph projection stream | Generated service RPC |
+| --- | --- | --- |
+| What travels? | A [CBOR Sequence](https://www.rfc-editor.org/rfc/rfc8742.html) of self-delimiting request and output items. The protocol defines the named variants, IDs, sessions and meaning of notices. | Interface/function and values in WIT order. [wRPC](https://github.com/bytecodealliance/wrpc/blob/main/SPEC.md) uses Component Model value encoding, not the in-memory Canonical ABI. Native code can use generated clients without running Wasm. |
+| What can a reader infer? | Generic CBOR tools can see fields, variants and lengths. A correct reader still needs the Chirograph version, envelope rules and meaning. | Types drive decoding. Records need not repeat field names. Lists have lengths, cases have discriminants. Peers must agree on the resolved signature and order. A small value need not imply a smaller framed exchange. |
+| Where is concurrency? | The session spans calls. Notices can arrive while input is quiet. Resume, negotiated revisions, disclosure, replay and re-opening belong to the projection protocol. | A method has a result and can carry streams and futures. Upstream frames async values by path within an invocation. How many invocations can progress together depends on the transport. The local blocking bridge does not supply that machinery. |
+| What evolves? | Explicit carrier and envelope versions, CBOR representation, independent vectors and old-reader behavior. | Package versions, generated signatures, resource lifetime and transport support. An export of the right name is insufficient. |
+| What stays? | The projection wire, sealed keyframes and diffs, notices, lateness rules and relays. | A scoped typed service at either end. The channel's authentication, authority, limits and recovery are still ours. |
+
+The current [generator](../../../crates/script-witgen/src/lib.rs) writes
+a function name followed by encoded values. [script-wire](../../../crates/script-wire/src/lib.rs)
+calls a blocking transport with a byte vector and expects one back. The
+pipe prepends a little-endian length. Sharing wRPC's **value encoding**
+does not implement the [upstream invocation protocol](https://github.com/bytecodealliance/wrpc).
+Do not call the local pipe interoperable on that basis. Browser native
+messaging has its own JSON boundary. Keep versioned deterministic bytes
+where identity, a digest or signature depends on them; an RPC adapter must
+not decode a sealed envelope and construct a lookalike.
+
+**Retirement test for D7.** Generate today's upstream Rust clients and
+servers for projection sessions, settings and domain services. Exercise
+both directions against real implementations, not just the codec. Compare
+the native-only build, existing bridge and upstream toolchain on Windows
+and Unix. Test owned and borrowed resources, close on drop, explicit close,
+disconnect, async methods, cancellation, transport loss, interleaved values
+and a blocked reader next to a live one. Include P6 and the browser binding.
+A destructor that only frees a local ID fails the test. Keep a small
+owner-side lifetime adapter if upstream lacks the operation. Track any
+other exception by missing behavior and a failing test, not by preference.
+
+**Done when** one transcript produces equivalent domain outcomes across
+direct, Wasmtime, browser and applicable service bindings. Compare on-wire
+bytes including framing, allocations, first-result latency, transfer rate
+and backlog with and without simultaneous notices. Maintain independent
+CBOR vectors. Remove custom `Wire` implementations, generated client and
+dispatch templates, local async polling and transports wherever covered.
+Remove the crates only when their last users, including value generation,
+size checks, `Cross` conversions and lightweight builds, have replacements.
+Preserve Chirograph's session adapter. Do not stack two RPC envelopes.
+
+### P6. Carry large sealed results safely
+
+[WASI 0.3](https://wasi.dev/releases/wasi-p3) uses Component Model
+streams and futures. Use the pattern of a byte stream and a separate
+completion result, including in bindings whose implementation is native.
+The proposed shape for a result that can be large is an inline sealed
+value **or** a bounded byte stream with terminal `result<_, failure>`.
+Version the affected world. Do not change the sealed format. A logical
+stream can use bounded native chunks where a binding lacks native streams;
+advertise the supported binding rather than pretending a whole vector
+streams. Existing range reads stay useful for actual random access.
+
+- Negotiate the smaller permitted inline size. Configure and enforce
+  separate per-chunk, total, concurrent, queued, retained and time bounds
+  in explicit units. Charge staged bytes, not just guest linear memory.
+  Check overflow and advertised length before reserving; enforce the
+  actual limit incrementally even without a declared length.
+- Drain data and completion concurrently. In particular,
+  [upstream wRPC warns about serialized readers](https://github.com/bytecodealliance/wrpc#readme).
+  Backpressure the producer. Stage privately in bounded memory or an
+  authorized store. Preserve order and exact bytes. Publish atomically
+  only after end of stream, successful completion, length, envelope and
+  applicable digest/signature checks and a final live-grant check.
+- Fail on early success with missing bytes, trailing bytes, invalid
+  envelope, refusal after the final chunk, trap, timeout, cancellation,
+  revoked grant or loss. Release reservations and discard private staging.
+  Never apply a partial diff or advance the last acknowledged revision.
+  Reuse the session's resume rules. A stream is not a new replay protocol.
+
+**Done when** transfers below, at and above the inline and total limits
+behave as specified. Replay the large graph workload on the actual
+native, guest, browser and relay paths, including a stalled reader,
+concurrent small request, failing completion and last-byte corruption.
+Check a stable memory bound and zero visibility on failure. Retire the
+whole-value ceiling as a reason to reject an otherwise admissible large
+projection, without raising the allowance for every ordinary call.
+
+### P7. Assemble, inspect and run
+
+**Structural checks.** Replace duplicated export-name tables as proof
+in `document-host/src/check.rs` and `mod-host/src/kind.rs`. Resolve the
+world, validate the artifact and check actual imports, versions, functions
+and resource types. For Wasmtime use [linker pre-instantiation](https://docs.wasmtime.dev/api/wasmtime/component/struct.Linker.html#method.instantiate_pre)
+and the generated typed export checks. Keep a name hint for routing, the
+platform matrix for support, and semantic checks for MIME claims, schema,
+trust and grants. Inspection must not run a guest. A `describe` that needs
+execution belongs to an explicitly admitted, limited run. An incompatible
+artifact stays inspectable with an actionable reason.
+
+**Composition.** [WAC](https://github.com/bytecodealliance/wac) can link a
+fixed graph of components into one package where the trust and replacement
+boundaries agree. It cannot select a user's live vault, move their grants
+or retarget an active invocation. Incipit retains the editable application,
+workspace, workflow, failure paths and the live binding generation. Retain
+its ticket checks across stop, revision change, provider replacement and
+late completion. A bundled provider and a dynamically bound provider must
+obey the same role in the one runner. Do not fuse independently revoked
+participants into one undifferentiated grant.
+
+**Standard imports.** Reuse command, HTTP, clocks, random, filesystem,
+I/O and socket interfaces where offered, with the host's actual grant.
+Use the existing `wasi-host` and `guest-sandbox` paths. Share equivalent
+linking and restriction code. Keep pure validation separate from interactive
+execution. Replace custom `net.fetch` only where the adapter preserves
+origin, redirect, credential, offline, size and time policy and response
+meaning. Preserve the scoping policy even if the transport becomes
+`wasi:http`. A standard import does not entitle a guest to the machine's
+files, cookies, terminals, network or clocks.
+
+**On the web.** Compare Turnstone's `web/applets/wasi.mjs` one import at
+a time against restricted jco [Preview 2](https://bytecodealliance.github.io/jco/wasi/preview2-shim.html)
+and [Preview 3](https://bytecodealliance.github.io/jco/wasi/preview3-shim.html)
+implementations. Keep deterministic behavior and explicit refusals; remove
+the matching emulation, not the sandbox. Keep browser workers, termination
+and origin isolation. Genet owns web content's core Wasm and JavaScript
+semantics. Graphshell owns an application's component graph and granted
+WASI services, even when Genet displays its UI. A document loading Wasm
+does not become an admitted application. Preserve the browser execution
+paths already settled by guest-runtime D12 and wasm-components D3 to D9.
+
+**Done when** the same application definition resolves in a branded and
+a general host. Replace a provider without changing the workflow. Run
+a standard command, HTTP handler and middleware and the portable app,
+document, reader, settings, projection and authority roles under W6 to
+W10. Replace stringified known actions and event payloads with typed
+operations. Keep schema identity and checked values for open vocabularies,
+validated node tables for recursive documents and exact bytes for source
+material. Test a correctly named but mistyped export, unauthorized import,
+stale result, changed artifact, consent refusal and unsupported platform.
+The same rejected case must stay rejected through every adapter.
+
+### P8. Qualify the stack, not just the runtime
+
+The inventory below assigns the work to the implementation that owns it.
+These are service boundaries to account for, not assertions that the
+corresponding WIT packages or product ports exist today.
+
+| Owner and consumers | Candidate substitution and what remains local | Acceptance in the product |
+| --- | --- | --- |
+| Graphshell, Cambium, Scenograph, Netrender, Emblem and Seiche | Bind settings, commands, projection and scene producers. Keep scene traversal, layout, icon decoding, physics loops, caches and the shared wgpu device with their implementations. | Rebind a producer in a running host. Keep retained views, device ownership, frame budget, accessible controls and input routing. |
+| Genet, Inker, Errand and Turnstone | Supply swappable document readers, parsers, block adapters, viewers and explicitly granted fetch services. Keep URL routing, non-HTTP protocol behavior, page isolation, DOM, JS engines and paint native to the engine. | One document target survives changing reader. Test unavailable network, navigation, cross-origin denial and detach. A page script cannot acquire app imports. |
+| Mere, Eidetic, Knot and the resident | Separate query, subscription, bounded read, change check, history, authoring proposal and reservoir services. Keep indexes, transaction callbacks, witnesses, graph ownership, undo and causal validation local. | The same authorized change through embedded and resident owners yields the same revision and history. Reject stale base, unauthorized graph and replay. Test offline draft and recovery. |
+| Dramatis, Gemot, Eidetic's Servitor and Armillary | Bind custody facets and participation services. Keep keys, identity, grants, membership, governance, process supervision and revocation in their respective owners. | Switching the serving process preserves the participant and cannot broaden a capability. A stale binding cannot sign or publish. |
+| Murm and Retinue | Offer delivery, route and station services. Keep carrier negotiation, peer authentication, store and forward, radio hardware and timing with their owners. The optional OCapN gateway remains a distinct remote protocol decision. | A transport change preserves the admitted subject and bounded delivery outcome. A local handle cannot be replayed as a peer credential. |
+| Distillery and its callers | Bind an admitted job, progress, cancellation and result. Keep board leases, placement, model residency, inference kernels and scheduling local to the worker. | The same job description works with a local and a separately admitted provider. Cancellation joins work and returns the reservation. Interface compatibility alone never permits off-device execution. |
+| Isocosm, Cosmograph, Mesocosm, Eponym and Cleromancy | Bind campaign and consultation authorities, document and projection services and replaceable tools. Keep world state, simulation, motion, deterministic step and rendering loops inside their engines. | Check the campaign and consultation guests against their actual worlds. Swapping the view cannot change the authoritative record or simulation. |
+| Woodshed, Hocket, Redshank and Ringdown | Bind project, analysis, annotation, arrangement, recording control and device services where replaceable. Keep sample buffers, realtime callbacks and device deadlines local. | Substitute a tool on the same project. Check edit conflict, refusal and cancellation. Prove the audio callback did not acquire a guest call, allocator or blocking channel. |
+
+Keep data packs, scripted policies and native libraries where these are the
+intended extension forms. Exposing a service does not require compiling
+every app, device driver or library into a component. The web and native
+host must use the **same original artifact** for a portable role. Test
+target-specific roles as declared rather than relabeling them portable.
+
+**Done when** each named consumer has a checked contract or a recorded
+reason the call is internal, a shipping binding, a replacement test and
+a deliberate failure. Exercise authorized success, refusal, failure and
+cancellation, with explicit visible diagnostics for unsupported hosts.
+Run the host suites and product journeys from W10, including real browser
+execution and native headed integration where visible. A Rust unit test
+cannot close a browser, radio, audio or device row.
+
+## Retirement ledger
+
+A deletion is earned when the replacement is in every shipping caller
+and the old path can be removed while the positive and deliberately
+broken controls still give their expected results. Check dependency and
+feature graphs as well as text. Generated code replacing a hand-maintained
+copy counts as less maintenance, not as eliminating the underlying work.
+
+| Target | Disposition | Gate |
+| --- | --- | --- |
+| Copies of unrelated worlds, whole-file build scripts, duplicate public shape definitions | Delete where owner packages and generated bindings supply them. | P1, P2; clean builds and changed-type control. |
+| Export-name lists as contract checks, repeated ABI glue for known schemas | Replace with structural validation and generated types. Keep user-facing diagnostics and domain checks. | P1, P7; same name, wrong type fails before execution. |
+| Ostiary's custody operation inventory, resident special cases and mismatched-answer helpers | Remove from the generic path. Move the policy and consent vocabulary to Dramatis. | P3, P4; live lapse during watch and permission parity for each operation. |
+| Work/result polling to dispatch an offered projection | Replace the handwritten exchange, keep offer lifecycle and the projection protocol. | P3 to P5; provider reconnect, stale completion and lost viewer. |
+| `blob.call`, `log.call` and `mere.reservoir.ensure` as intents, invented targets and answer-only snapshots | Delete after service cutover. Keep genuine view intents, history, ledger views and verification. | P4; the operations work with presentation unavailable. |
+| `script-witgen` and `script-wire` | Conditional retirement by function, not a promised whole-crate saving. | P2, P5, P6; upstream, resource cleanup, memory and lightweight-build comparisons. |
+| Handwritten standard imports and duplicated sandbox plumbing | Retire only equivalent parts. Keep the capability and isolation policy. | P7; deterministic and denied profiles, both host families. |
+| Chirograph, Incipit, OS admission, custody, scheduling, domain semantics, real-time and shared-device paths | Retain. They solve different problems from a component ABI. | P3 to P8; host and domain invariants survive every binding. |
+
+## Findings
+
+- **2026-12-29, contract drift.** The 13 worlds in
+  `crates/graphshell-endpoint/wit/world.wit` share `mere:script@0.1.0`.
+  Compare `turnstone/tests/fixtures/mod-projects/starter/wit/world.wit`
+  and `isocosm/crates/campaign-records/authority-guest/wit/world.wit`.
+  Both differ in projections; the starter also differs in session calls
+  (including mounts and async wait) and lacks the change-check additions.
+  Neither difference alone demonstrates a broken consumer. Turnstone,
+  Cleromancy and Isocosm authority builds copy from
+  `DEP_GRAPHSHELL_ENDPOINT_WIT`. The concurrent `mere:authoring` proposal
+  is outside the 13. Its five roles use invocation handles and relative
+  coordinates, separating a host contract from native rules in Eidetic.
+- **2026-12-29, native path.** `crates/graphshell-endpoint/Cargo.toml`
+  makes `wit` depend on `values`, not on Wasmtime. The current
+  `src/wit/server.rs` bounds even direct handler results through `capped`;
+  `script-wire/src/value.rs::size` encodes into a fresh vector.
+  `host/crates/system/settings-wit/src/convert.rs` maps between parallel
+  shapes. On Windows, `projection`, `values`, `wit` and `wit-ipc` resolved
+  respectively to 30, 32, 32 and 54 distinct normal package versions
+  including the root (34, 49, 49 and 71 with build dependencies).
+  `wit` over `values` was free in this sense only.
+- **2026-12-29, same-call comparison.** With `src/wit/testkit.rs`'s
+  `FixtureEndpoint` on Windows, discovery took 5 allocation or reallocation
+  requests directly, 5 including conversion to the generated descriptor,
+  10 via `WitServer`'s checked handler and 22 via the in-memory generated
+  client and dispatcher. Two mounts took 3, 5 and 13 on direct, handler
+  and dispatcher paths. The converted values were equal. This isolates
+  extra work in the current adapters, not a cost inherent to WIT or a
+  timing result.
+- **2026-12-29, discovery bytes.** `stdio::serve_basic` with request ID 1
+  used 19 request and 253 response bytes. The generated local
+  `discover(none)` used 10 and 59 for the same descriptor, plus 4 bytes
+  each way on `script-wire`'s pipe. These are the current CBOR and local
+  bridge representations, not upstream wRPC frames or a general ratio.
+- **2026-12-29, local generator.** `crates/script-witgen/src/lib.rs`
+  rejects streams, futures, maps and fixed-length lists; it drives async
+  handlers with `block_on`. The Windows comparison in capability-door's
+  2026-10-31 C0 findings reported a larger dependency set and missing
+  resource-drop notification for the upstream candidate. That is a
+  historical constraint to retest, not a result for today's upstream.
+- **2026-12-29, admission.** `armillary/crates/ostiary/src/wire.rs` already
+  parameterizes `AppMessage<Request, Call>`. Its declaration still names
+  37 custody operations. See `declaration/operation.rs`, Dramatis's
+  `crates/castellan-client/src/custody_client.rs`, the resident's
+  `src/door/app_broker.rs` and
+  `knot-editor/crates/knot-editor/src/bin/knot_sync_host.rs`. Making the
+  message enum generic did not remove the special handling of `WatchLock`.
+- **2026-12-29, limits.** `armillary/crates/ostiary/src/frame.rs` limits
+  app messages to 256 MiB and browser native messages to 1 MiB.
+  `crates/graphshell-endpoint/src/wit/mod.rs` permits 1 MiB per value
+  and 4096 more bytes per frame. Engine-split D227 reports a roughly
+  118 MB keyframe at 100k nodes. These are different constraints. The
+  change-check and validator budgets are independent again.
+- **2026-12-29, runner.** `host/crates/incipit/src/application.rs` checks
+  a role's version, input and output names, and a returned payload's kind.
+  Its ticket identifies application, revision, invocation, step, role and
+  generation. The first check describes compatibility incompletely; the
+  second concern, whether the reply is still wanted, survives typed calls.
+
+## Progress
+
+- **2026-12-29:** Fourth commitment adopted. Service boundaries and
+  retirement conditions specified. Implementation status remains with the
+  named plans and consumers.
