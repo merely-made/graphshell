@@ -2829,6 +2829,55 @@ draws_on = ["stack-components D6", "wasm-components D1", "mere:stack.6", "mere:s
 plans = ["stack-components"]
 stack = true
 
+[decisions."stack-components D9"]
+title = "Joint releases (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Prefer WIT for joint releases where a named second assembly benefits and the direct binding preserves cost and semantics. Independent replacement requires it."
+amends = ["stack-components D2"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D10"]
+title = "Saved roles (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Save a role's versioned operation and domain meaning separately from provider selection and live authority."
+draws_on = ["pane-workspace D6", "stack-components D2"]
+amends = ["pane-workspace D7"]
+plans = ["pane-workspace", "stack-components"]
+stack = true
+
+[decisions."stack-components D11"]
+title = "First-party door cutover (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Upgrade first-party clients and resident together. Refuse mismatches with recovery instructions and preserve verified data and grants."
+draws_on = ["mere:stack.2", "mere:stack.8"]
+amends = ["stack-components D4"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D12"]
+title = "Package delivery (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Publish one versioned WIT bundle per owner package for Cargo and other tools, including offline use."
+draws_on = ["stack-components D2"]
+amends = ["stack-components D3"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D13"]
+title = "Release one remote resource (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Release individual resources through a private RPC adapter until upstream covers the behavior. Keep the portable world unchanged. Crate retirement does not depend on upstream acceptance."
+draws_on = ["stack-components D6", "mere:stack.6"]
+amends = ["stack-components D7"]
+plans = ["stack-components"]
+stack = true
+
 [decisions."table-projection D1"]
 title = "Rows are instances, cells are addressed (Mark, 2026-11-14)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-14_table_projection_plan.md"

@@ -575,11 +575,14 @@ tool without having to construct a successful `Prepared`. Distinguish
 declarations from admitted live offers. Inspection cannot start a provider,
 acquire a profile, run a workflow or grant access.
 
-The [stack component plan](2026-12-29_stack_components_plan.md) governs
-replaceable roles and their WIT contracts. Its P7 keeps editable assembly
-and live selection here, even if a fixed group of components is linked at
-build time. Incipit's present version and input/output names alone cannot
-establish a provider's structural compatibility or its authority.
+Under [stack-components D10 and P7](2026-12-29_stack_components_plan.md),
+save the required package, interface, version and function with the role,
+plus any schema or format identity its WIT types leave ambiguous. Incipit's
+current version and input/output names alone cannot prove the match. Reject
+the wrong operation or format even when the shapes agree. Resolve the
+provider and live grant at activation. A replacement changes the generation
+and invalidates old tickets, not the saved workflow. This applies even
+when a fixed group of components is linked at build time.
 
 Separate the following values when passing an application between owners.
 These are proposed responsibilities, not additional persisted copies.
