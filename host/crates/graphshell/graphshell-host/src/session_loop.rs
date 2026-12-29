@@ -109,14 +109,21 @@ where
     let mut items = ItemReader::limited(reader, LARGEST_REQUEST);
     let mut answered = 0u64;
 
-    let end = loop {
+    let end = 'session: loop {
         if !is_live(endpoint) {
             break SessionEnd::Disconnected;
         }
         if let Some((_, poll)) = notices.as_mut() {
             while let Some(notice) = poll(endpoint).map_err(SessionLoopError::Notices)? {
                 if !is_live(endpoint) {
-                    break;
+                    break 'session SessionEnd::Disconnected;
+                }
+                let lapse = {
+                    let ledger = revocations.read().expect("the session ledger is not poisoned");
+                    authority.lapse(&ledger, now_ms())
+                };
+                if let Some(lapse) = lapse {
+                    break 'session SessionEnd::Lapsed(lapse);
                 }
                 write_notice(&mut writer, &notice).await?;
             }
@@ -161,6 +168,11 @@ where
             break SessionEnd::Lapsed(lapse);
         }
 
+        // Membership can change while the request is in flight. Checking
+        // only before the read or after dispatch can let a withdrawn edit run.
+        if !is_live(endpoint) {
+            break SessionEnd::Disconnected;
+        }
         let session_plane = match dispatch_common(endpoint, request, resume) {
             Ok(response) => {
                 if !is_live(endpoint) {

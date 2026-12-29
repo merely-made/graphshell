@@ -293,6 +293,65 @@ mod tests {
         (outcome, summary)
     }
 
+    #[tokio::test]
+    async fn withdrawal_while_reading_stops_the_request_before_dispatch() {
+        use std::cell::Cell;
+        use tokio::io::AsyncWriteExt;
+
+        let live = Cell::new(true);
+        let (mut peer, server) = tokio::io::duplex(4096);
+        let mut session = admitted(server);
+        let authority = SessionAuthority::retain_admitted(&session);
+        let endpoint = &mut RingingEndpoint { pending: VecDeque::new() };
+        let ledger = RwLock::new(RevocationLedger::new());
+        let mut resume = |_: &mut RingingEndpoint, _: ResumeRequest| -> Result<ResumeReply, String> {
+            panic!("a removed client reached the endpoint")
+        };
+        let serve = serve_admitted_session_notifying_checked(
+            &mut session, &authority, &ledger, endpoint, &mut resume, || NOW_MS,
+            Duration::from_secs(1), |_| live.get(),
+        );
+        let revoke_and_send = async {
+            live.set(false);
+            let request = chirograph::CarrierRequest {
+                id: 1,
+                body: CarrierRequestBody::Resume(ResumeRequest {
+                    session: authority.session().clone(),
+                    epoch: SceneEpoch(1),
+                    revision: Revision(1),
+                    engine_revision: None,
+                }),
+            };
+            let frame = chirograph::wire::encode(&request).unwrap();
+            peer.write_all(&frame).await.unwrap();
+            peer.shutdown().await.unwrap();
+        };
+        // Poll the server first so the withdrawal happens inside its read.
+        let (result, ()) = tokio::join!(biased; serve, revoke_and_send);
+        let summary = result.unwrap();
+        assert_eq!(summary.answered, 0);
+        assert_eq!(summary.end, SessionEnd::Disconnected);
+    }
+
+    #[tokio::test]
+    async fn an_expired_session_gets_no_queued_notices() {
+        let (mut peer, server) = tokio::io::duplex(4096);
+        let mut session = admitted(server);
+        let authority = SessionAuthority::retain_admitted(&session);
+        let mut endpoint = RingingEndpoint { pending: [Some(notice(2))].into() };
+        let mut resume = |_: &mut RingingEndpoint, _: ResumeRequest| Err("no resume".to_string());
+        tokio::io::AsyncWriteExt::shutdown(&mut peer).await.unwrap();
+        let summary = serve_admitted_session_notifying(
+            &mut session, &authority, &RwLock::new(RevocationLedger::new()),
+            &mut endpoint, &mut resume, || EXPIRY_MS + 1, Duration::from_millis(10),
+        ).await.unwrap();
+        assert!(matches!(summary.end, SessionEnd::Lapsed(_)));
+        drop(session);
+        let mut received = Vec::new();
+        tokio::io::AsyncReadExt::read_to_end(&mut peer, &mut received).await.unwrap();
+        assert!(received.is_empty());
+    }
+
     #[test]
     fn a_quiet_peer_still_hears_the_bell() {
         let (heard, summary) = with_served(vec![notice(2)], |carrier| {

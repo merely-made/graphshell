@@ -144,7 +144,7 @@ pub fn admit_session_with(
     unserved_refusal(policy, ledger, hello_bytes, facts, now_ms, active_sessions)
 }
 
-fn unserved_refusal(
+pub(crate) fn unserved_refusal(
     policy: &LocalNetworkPolicy,
     ledger: &RevocationLedger,
     hello_bytes: &[u8],

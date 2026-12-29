@@ -16,7 +16,7 @@ use crate::endpoint_catalog::{
 };
 use crate::lifecycle::SessionAuthority;
 use crate::session_loop::{SessionLoopError, SessionSummary};
-use crate::session_notices::serve_admitted_session_notifying;
+use crate::session_notices::serve_admitted_session_notifying_checked;
 #[cfg(feature = "webrtc-session")]
 use crate::webrtc_session::{HostedInvite, JoinError, ServedJoin, serve_webrtc_join_with};
 use ostiary::route::ResidentEndpointRoute;
@@ -248,13 +248,32 @@ impl ResidentProjectionHost {
 
     pub fn serve_admitted<S, N>(
         &mut self,
-        mut admitted: AdmittedSession<S>,
+        admitted: AdmittedSession<S>,
         now_ms: N,
     ) -> Result<ServedProjection, ResidentProjectionError>
     where
         S: AsyncRead + AsyncWrite + Send + Unpin + 'static,
         N: Fn() -> u64 + Send + 'static,
     {
+        self.serve_admitted_checked(admitted, now_ms, || true)
+    }
+
+    /// Recheck the host's live membership constraint in addition to the
+    /// retained chain's expiry and revocation, including after a blocked read.
+    pub fn serve_admitted_checked<S, N, L>(
+        &mut self,
+        mut admitted: AdmittedSession<S>,
+        now_ms: N,
+        is_live: L,
+    ) -> Result<ServedProjection, ResidentProjectionError>
+    where
+        S: AsyncRead + AsyncWrite + Send + Unpin + 'static,
+        N: Fn() -> u64 + Send + 'static,
+        L: Fn() -> bool + Send + 'static,
+    {
+        if !is_live() {
+            return Err(ResidentProjectionError::Route("membership changed".into()));
+        }
         let authority = SessionAuthority::retain_admitted(&admitted);
         let (route, application) = match &self.routing {
             Routing::Fixed(route) => (route.clone(), None),
@@ -285,7 +304,7 @@ impl ResidentProjectionHost {
             let mut resume = |endpoint: &mut ResidentEndpointSession, request: ResumeRequest| {
                 endpoint.resume(request)
             };
-            serve_admitted_session_notifying(
+            serve_admitted_session_notifying_checked(
                 &mut admitted,
                 &authority,
                 &revocations,
@@ -293,6 +312,7 @@ impl ResidentProjectionHost {
                 &mut resume,
                 now_ms,
                 interval,
+                move |_| is_live(),
             )
             .await
         });

@@ -131,7 +131,7 @@ where
 }
 
 pub async fn admit_stream_with<S>(
-    mut stream: S,
+    stream: S,
     facts: &SessionFacts,
     policy: &LocalNetworkPolicy,
     ledger: &RevocationLedger,
@@ -142,19 +142,52 @@ pub async fn admit_stream_with<S>(
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
+    exchange_hello(stream, facts, policy, |hello| {
+        admit_session_with(policy, ledger, hello, facts, now_ms, active_sessions, serves)
+    }).await
+}
+
+/// A place uses its own signed directory, not a link supplied by the visitor.
+/// An unknown carrier never falls back to ordinary admission.
+pub async fn admit_place_stream<S>(
+    stream: S,
+    facts: &SessionFacts,
+    policy: &LocalNetworkPolicy,
+    ledger: &RevocationLedger,
+    now_ms: u64,
+    active_sessions: u32,
+    link: Option<insigne::delegation::PlaceLink<'_>>,
+) -> Result<Result<AdmittedSession<S>, ProjectionRefusal>, ProjectionAcceptError>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    exchange_hello(stream, facts, policy, |hello| {
+        if let Some(link) = link {
+            let outcome = notochord::admit_place(
+                policy, ledger, hello, facts, now_ms, active_sessions, link,
+            );
+            if !matches!(&outcome.1, Ok(principal) if !crate::admission::serves_action(principal)) {
+                return outcome;
+            }
+        }
+        crate::admission::unserved_refusal(policy, ledger, hello, facts, now_ms, active_sessions)
+    }).await
+}
+
+async fn exchange_hello<S>(
+    mut stream: S,
+    facts: &SessionFacts,
+    policy: &LocalNetworkPolicy,
+    decide: impl FnOnce(&[u8]) -> (Vec<u8>, Result<notochord::AdmittedPrincipal, DenyReason>),
+) -> Result<Result<AdmittedSession<S>, ProjectionRefusal>, ProjectionAcceptError>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
     let limits = policy.limits.clamped();
     let deadline = Instant::now() + Duration::from_millis(u64::from(limits.deadline_ms));
     let exchange = async {
         let hello = read_frame(&mut stream, limits.max_hello_bytes).await?;
-        let (reply, outcome) = admit_session_with(
-            policy,
-            ledger,
-            &hello,
-            facts,
-            now_ms,
-            active_sessions,
-            serves,
-        );
+        let (reply, outcome) = decide(&hello);
         write_frame(&mut stream, &reply, limits.max_reply_bytes).await?;
         Ok::<_, IoHandshakeError>((hello, outcome))
     };
