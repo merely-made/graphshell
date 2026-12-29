@@ -1,0 +1,15 @@
+[package]
+name = "authoring-host"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+guest-sandbox.workspace = true
+mere-edit = { version = "0.1.0", git = "https://github.com/merely-made/eidetic.git", branch = "main" }
+wasmtime = "51"
+
+[lints]
+workspace = true

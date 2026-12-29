@@ -1,0 +1,64 @@
+package mere:authoring@0.1.0;
+
+/// All handles index this invocation only. Only the host issues outcomes.
+interface protocol {
+    record request { invocation: u64 }
+    enum refusal { unsupported, invalid, outside-grant, limit, revoked }
+    variant disposition {
+        unattempted, submitted, accepted, applied, durable, stale, refused(refusal),
+    }
+    record outcome { invocation: u64, state: disposition }
+    record span { window: u32, start: u64, end: u64 }
+    record point { window: u32, offset: u64 }
+}
+
+/// Half-open UTF-8 byte spans relative to the original granted windows.
+interface text {
+    use protocol.{request, refusal, span, point};
+    record replacement { target: span, value: string }
+    record transfer { source: span, destination: point }
+    variant operation { replace(replacement), relocate(transfer), copy(transfer) }
+    record proposal { invocation: u64, operations: list<operation> }
+    propose: func(context: request, windows: list<string>) -> result<proposal, refusal>;
+}
+
+/// Arbitrary encodings. Host retains the expected bytes and file revision.
+interface bytes {
+    use protocol.{request, refusal, span};
+    record splice { target: span, replacement: list<u8> }
+    record proposal { invocation: u64, operations: list<splice> }
+    propose: func(context: request, windows: list<list<u8>>) -> result<proposal, refusal>;
+}
+
+interface tree {
+    use protocol.{request, refusal};
+    record node { parent: option<u32>, value: string }
+    variant change { set-text(string), remove, insert-before(string), append-child(string) }
+    record operation { target: u32, edit: change }
+    record proposal { invocation: u64, operations: list<operation> }
+    propose: func(context: request, nodes: list<node>) -> result<proposal, refusal>;
+}
+
+/// Only terms in the grant can be named. Slots are not repository IDs.
+interface statements {
+    use protocol.{request, refusal};
+    variant term { iri(string), blank, literal(string) }
+    record quad { subject: u32, predicate: u32, object: u32, graph: option<u32> }
+    variant operation { assert-quad(quad), withdraw(quad), create-graph(u32), drop-graph(u32) }
+    record proposal { invocation: u64, operations: list<operation> }
+    propose: func(context: request, terms: list<term>, quads: list<quad>) -> result<proposal, refusal>;
+}
+
+interface arrangement {
+    use protocol.{request, refusal};
+    record interval { start-tick: u64, end-tick: u64 }
+    record operation { target: u32, timing: interval }
+    record proposal { invocation: u64, operations: list<operation> }
+    propose: func(context: request, spans: list<interval>) -> result<proposal, refusal>;
+}
+
+world text-tool { export text; }
+world byte-tool { export bytes; }
+world tree-tool { export tree; }
+world statement-tool { export statements; }
+world arrangement-tool { export arrangement; }

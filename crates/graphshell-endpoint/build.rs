@@ -1,6 +1,10 @@
 fn main() {
     let wit_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("wit");
     println!("cargo::metadata=wit={}", wit_dir.display());
+    let authoring = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("authoring-wit");
+    println!("cargo::metadata=authoring_wit={}", authoring.display());
+    println!("cargo::rerun-if-changed={}", authoring.display());
+    println!("cargo::rerun-if-changed={}", wit_dir.display());
 
     #[cfg(feature = "values")]
     {

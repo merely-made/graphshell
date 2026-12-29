@@ -27,6 +27,8 @@ This is the canonical index of this repository's active design documents (`DOC_P
 
 ### Implementation strategy (`graphshell_docs/implementation_strategy/`)
 
+- [Common authoring components](graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md): typed authoring worlds, scoped proposals and owner outcomes.
+
 - [Checking what a save changes](graphshell_docs/implementation_strategy/2026-12-25_domain_change_check_plan.md): **C1, C2 and C4 built, 2026-12-25**. An application's validator is given the records a save changes and those they name, instead of the whole domain, so a shared domain has no 16 MB limit.
 - [Document parts in Map and Co-op](graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md): **D1–D25 ruled, in progress, 2026-12-26**. Expand documents across formats, clip selections and contribute reviewed material to invited collections. [Implementation handoff](graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md#implementation-handoff).
 - [Graphshell applications and the pane workspace](graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md): **in progress, 2026-12-20**. Modular workspace, cheap child identity subject to measurement, source-based views and coordination. Incipit reads and preflights definitions and runs linear workflows. W7–W8 cover pinned installations, linked development, authoring and private draft recovery with Mere. Turnstone is the reference browser.

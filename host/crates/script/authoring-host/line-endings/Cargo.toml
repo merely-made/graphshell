@@ -1,0 +1,14 @@
+[workspace]
+
+[package]
+name = "authoring-line-endings"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = "0.57.1"

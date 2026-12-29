@@ -1,6 +1,7 @@
 use std::path::Path;
 
 pub mod dom_view;
+pub mod authoring;
 
 pub mod mod_loader;
 

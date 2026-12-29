@@ -545,6 +545,22 @@ summary = "Install a declarative mod or own a local copy while preserving provid
 draws_on = ["command-packs D1", "command-surfaces D1", "command-surfaces D18", "command-surfaces D26", "pane-workspace D5"]
 plans = ["command-surfaces"]
 
+[decisions."common-authoring D1"]
+title = "Separate package (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
+area = "The stack"
+summary = "Version the authoring package independently of mere:script."
+draws_on = ["wasm-components D1", "wasm-components D5", "eidetic:authoring D8"]
+plans = ["common-authoring"]
+
+[decisions."common-authoring D2"]
+title = "Invocation scope (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
+area = "The stack"
+summary = "Expose only the capabilities granted for one request."
+draws_on = ["eidetic:authoring D4", "eidetic:authoring D7"]
+plans = ["common-authoring"]
+
 [decisions."compositor-placement D1"]
 title = "Both motions (Mark, 2026-11-20)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-20_compositor_placement_plan.md"

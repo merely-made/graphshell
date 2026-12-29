@@ -15,6 +15,7 @@ pulley = ["guest-sandbox/pulley"]
 test-support = []
 
 [dependencies]
+authoring-host = { path = "../authoring-host" }
 graphshell-endpoint = { workspace = true }
 servitor = { workspace = true }
 hest = { workspace = true }
