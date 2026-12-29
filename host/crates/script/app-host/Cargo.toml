@@ -15,10 +15,10 @@ pulley = ["guest-sandbox/pulley"]
 test-support = []
 
 [dependencies]
-graphshell-endpoint = { workspace = true, features = ["wit"] }
+graphshell-endpoint = { workspace = true, features = ["wit", "value-cross"] }
 guest-sandbox = { workspace = true }
 wasmtime = "51"
-settings-wit = { workspace = true }
+settings-wit = { workspace = true, features = ["rpc", "cross"] }
 tokio = { version = "1", default-features = false, features = ["sync"] }
 
 [build-dependencies]

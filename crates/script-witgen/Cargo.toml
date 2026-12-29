@@ -5,7 +5,7 @@ version = "0.0.1"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Generates native Rust bindings for a WIT interface over script-wire. A build-dependency only."
+description = "Build-time adapters for the local RPC bridge and component crossings."
 
 [dependencies]
 anyhow = "1"

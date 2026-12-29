@@ -1,3 +1,7 @@
+#[cfg(feature = "cross")]
+mod cross;
+#[cfg(feature = "cross")]
+pub use cross::Cross;
 #[cfg(feature = "local")]
 pub mod local;
 #[cfg(all(feature = "network", any(unix, windows), not(target_arch = "wasm32")))]

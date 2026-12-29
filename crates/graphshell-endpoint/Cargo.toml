@@ -15,8 +15,13 @@ local = ["projection", "dep:serde"]
 network = ["projection", "dep:tokio"]
 stdio = ["projection"]
 relay = ["projection"]
-values = ["projection", "dep:script-wire", "dep:script-witgen", "dep:sceno", "dep:serde", "dep:serde_json", "dep:vector-sheet"]
-wit = ["values"]
+# Plain WIT data, independently of domain libraries, guest adapters and RPC.
+values = ["dep:serde", "dep:wit-bindgen-core", "dep:wit-bindgen-rust", "dep:syn", "dep:prettyplease"]
+value-convert = ["values", "projection", "dep:sceno", "dep:serde_json", "dep:vector-sheet"]
+cross = []
+value-cross = ["values", "cross", "dep:script-witgen"]
+value-wire = ["values", "dep:script-wire", "dep:script-witgen"]
+wit = ["value-convert", "value-wire"]
 wit-ipc = ["wit", "script-wire/ipc"]
 wit-testkit = ["wit"]
 
@@ -29,6 +34,10 @@ vector-sheet = { workspace = true, optional = true }
 sceno = { workspace = true, optional = true }
 
 [build-dependencies]
+prettyplease = { version = "0.3", optional = true }
+syn = { version = "3", features = ["full"], optional = true }
+wit-bindgen-core = { version = "0.64.1", optional = true }
+wit-bindgen-rust = { version = "0.64.1", optional = true }
 script-witgen = { workspace = true, optional = true }
 
 [target.'cfg(all(not(target_arch = "wasm32"), any(unix, windows)))'.dependencies]
@@ -36,6 +45,7 @@ tokio = { version = "1", features = ["io-util", "rt", "rt-multi-thread", "net", 
 
 [dev-dependencies]
 serde.workspace = true
+serde_json.workspace = true
 ipc-channel.workspace = true
 sceno.workspace = true
 scenotime.workspace = true

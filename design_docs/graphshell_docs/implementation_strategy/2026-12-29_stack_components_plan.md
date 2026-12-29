@@ -1,6 +1,6 @@
 # Component contracts across the stack
 
-**Status: plan, 2026-12-29.** The fourth commitment is adopted. This is the
+**Status: in progress, 2026-12-29.** The fourth commitment is adopted. This is the
 family plan for deciding which service contracts, adapters and protocols
 survive it. A retirement below is a target, not a claim that code has gone.
 
@@ -130,6 +130,21 @@ and the [retirement ledger](#retirement-ledger).
   retirement proceed independently.”
 
   Links: area The stack · draws on stack-components D6, mere:stack.6 · amends stack-components D7 · plans stack-components P5 · stack · summary Release individual resources through a private RPC adapter until upstream covers the behavior. Keep the portable world unchanged. Crate retirement does not depend on upstream acceptance.
+
+- **D14. Native data bindings (Mark, 2026-12-29).** Refines D7.
+  “yeah, let's decouple native type generation from rpc generation.
+  what can we use upstream for the native side? i'd really rather not
+  maintain our own wit generator.” Selected: “Use upstream generation
+  at build time. Keep a small Rust syntax filter for plain data only,
+  plus our Serde settings. Never generate fields or variants ourselves.”
+
+  Links: area The stack · draws on stack-components D9 · amends stack-components D7 · plans stack-components P2, stack-components P5 · stack · summary Upstream generates native records and variants. Keep only data selection and format policy on the native path, independently of RPC.
+
+- **D15. Opt in to adapters (Mark, 2026-12-29).** Applies D9 and D14.
+  “Make values itself lean, move conversion and wire callers to explicit
+  features now, and coordinate any affected external callers.”
+
+  Links: area The stack · draws on stack-components D9, stack-components D14 · plans stack-components P2, stack-components P5 · stack · summary The values feature means plain native data. Callers explicitly select conversion, guest crossings and wire support.
 
 ## Scope and related plans
 
@@ -278,6 +293,39 @@ latency distribution, throughput and peak memory. Verify identical domain
 results, errors, cancellation and permissions. Count any forced clone,
 blocking executor or runtime dependency against the native path. Delete
 parallel public type definitions where one contract covers both.
+
+#### Native data bindings (D14 and D15)
+
+Use [wit-bindgen-rust](https://docs.rs/wit-bindgen-rust/latest/wit_bindgen_rust/struct.Opts.html)
+as a build dependency for the six endpoint interfaces and for settings.
+Select data only. Keep the published worlds unchanged. Apply our JSON
+field and variant spelling through upstream attributes. Exclude guest
+functions, component metadata and unsafe lifting from the native modules.
+The existing RPC bridge may implement traits on those types, not redeclare
+them. Keep it independently removable.
+
+| Need | `graphshell-endpoint` feature | `settings-wit` feature |
+| --- | --- | --- |
+| Native values | `values` | default |
+| Domain conversions and validation | `value-convert` | `convert` |
+| Matching guest and host Rust types (`Cross`) | `value-cross` | `cross` |
+| Local encoded size and byte codec | `value-wire` | included in `rpc` |
+| Existing RPC service | `wit` (includes domain and byte support) | `rpc` (includes domain support) |
+
+Select crossings separately from RPC, even for app-host. Block-host
+needs the crossings; block-adapter needs conversion and the byte limit;
+mod-host's viewer needs all three. The viewer, block and Woodshed notation
+guests need conversion and crossings, not a local wire. Settings' guest
+uses `testkit` and `cross`. Keep the root `cross` trait usable by settings
+without generating a second set of scene types.
+
+**Done when** `graphshell-endpoint/values` and plain `settings-wit`
+build without either local binding crate, an executor or a component
+runtime. Check their build dependencies too. Exercise domain conversion,
+guest crossings and byte limits separately, including the shipped block,
+viewer, projection and settings callers and Woodshed notation. Compare
+the existing JSON representations, refusal cases and wire transcripts.
+The old RPC generator's test fixture must not be mistaken for a caller.
 
 ### P3. Armillary binds a service without learning the domain
 
@@ -452,8 +500,8 @@ checks we want to retire. Treat the following as separate deletion gates.
 | Responsibility today | Replacement and deletion test |
 | --- | --- |
 | `script-witgen` emits the native client, `Handler` and dispatcher for `projection-session` and `settings`. | Use the upstream generator on the RPC side. Keep direct calls usable without an executor. App-host stores `Box<dyn Handler + Send>` for both services; settings exposes a synchronous owner through `Remote` and `RefCell`. The generated async handlers are not drop-in trait objects. Use an adapter at the binding, never hold a borrow or lock over a wait. Run both transcripts through actual callers, including cancellation and transport failure. |
-| `graphshell-endpoint/build.rs` emits plain values for scenes, scores, sheets, projections, block-adapter and viewer; `settings-wit/build.rs` binds settings separately. | Share one checked Rust representation where possible. Test upstream generation and `with` remapping against each owner package. Preserve required derives, field names, variant tags and persisted or interchanged values. Keep domain validation in `Convert`. Do not force RPC traits and their runtime into every consumer of a scene. |
-| `script-witgen::generate_cross` and `script_wire::Cross` bridge distinct Rust types for the same WIT. | Reuse types where generators allow it; otherwise generate only the necessary conversions. Compile both directions in app-host, block-host, mod-host, their real guests and Woodshed notation. Check field, variant and nested-list round trips. Remove each macro when its final caller is gone. |
+| Endpoint and settings data are generated by upstream `wit-bindgen-rust` under [D14 and D15](#native-data-bindings-d14-and-d15). | The old `generate_values` is retired. Keep domain validation in `Convert`. Only request codec implementations for data actually crossing the wire or subject to its size checks. |
+| `script-witgen::generate_cross` and `graphshell_endpoint::Cross` bridge distinct Rust types for the same WIT. | The trait left `script-wire`. Reuse types where generators allow it; otherwise generate only the necessary conversions. Compile both directions in app-host, block-host, mod-host, their real guests and Woodshed notation. Check field, variant and nested-list round trips. Remove each macro when its final caller is gone. |
 | `script_wire::size` encodes a whole value just to count it. `wit::capped`, `block-adapter/src/convert.rs` and `mod-host/src/viewer.rs` enforce separate 1 MiB limits even off RPC. | Count the same encoded bytes with checked arithmetic without building a second payload. Test one byte below, at and above each limit, including length-prefix changes, plus the reported refusal size. A different measure needs a versioned rule. Bound decoding and frame allocation separately; P6 handles large sealed results. |
 | `Wire`, `finish`, `Transport`, `Serve`, pipe, IPC, `block_on` and the blocking `Calls::poll_wait`. | Replace the value codec and call loop where an admitted transport exists. Keep strict malformed/trailing-byte, interrupted call, bounded frame, backpressure, simultaneous notice and IPC endpoint-transfer tests. Prove the binding can cancel a blocked wait without stalling its sibling. Retire a test-only transport with its last test, rather than introducing a production transport to match it. |
 | Native `Calls::close`, the Wasmtime resource table and `WitServer` cleanup. | The client explicitly calls `drop_session`. The component destructor in `app-host/src/projection.rs` reaches it too. Release one owned session, wake its waiter and keep the second usable. Reclaim the remainder on binding loss as `wit::serve` does today. A completed invocation is not the lifetime of a binding. |
@@ -631,6 +679,31 @@ copy counts as less maintenance, not as eliminating the underlying work.
 
 ## Findings
 
+- **2026-12-29, native binding split.** `crates/graphshell-endpoint/build/native.rs`
+  uses `wit-bindgen-rust` 0.64.1 for the six interface modules and for
+  `host/crates/system/settings-wit`. The two callers import only their own
+  interfaces into a private resolver. The upstream output includes a
+  component description and unsafe enum lifting even without service
+  functions. Select whole Rust data items and trait implementations
+  with `syn`. Both included modules forbid unsafe code. The public WIT
+  package and its worlds are unchanged.
+- **2026-12-29, format and cost.** All 144 endpoint declarations and
+  aliases and the 24 settings declarations come from upstream. The
+  endpoint comparison matched all 240 JSON samples against the previous
+  declarations, covering each record and each enum and variant case.
+  `tests/native_values.rs` protects camel-case fields,
+  kebab-case names and tagged variants, including the `too-large` refusal.
+  In the Windows resolve `values` went from 32 normal packages to 8,
+  and from 49 to 31 including build edges. Plain settings takes 2 and
+  32 respectively. Domain conversions alone take 31 and 54 at the
+  endpoint. The full `wit` path still takes 32 and now 56: moving
+  generation upstream saves maintenance, not build work in every mode.
+- **2026-12-29, binding compatibility.** Repeated the 0.13.0-rc.3
+  comparison after changing native declarations. All 22 projection
+  and 16 settings outcomes and 16 gate checks still matched. Two live
+  sessions still required explicit release. Suppressing cleanup failed
+  the control. This exercises the private binding from D13 and the
+  existing codec, not a production switch to wRPC.
 - **2026-12-29, contract drift.** The 13 worlds in
   `crates/graphshell-endpoint/wit/world.wit` share `mere:script@0.1.0`.
   Compare `turnstone/tests/fixtures/mod-projects/starter/wit/world.wit`
@@ -653,8 +726,8 @@ copy counts as less maintenance, not as eliminating the underlying work.
   Qualify them under P7 and P8 with their owners. Invocation-local
   handles and relative coordinates separate the host contract from the
   native rules in Eidetic. The bindings alone do not qualify each product.
-- **2026-12-29, native path.** `crates/graphshell-endpoint/Cargo.toml`
-  makes `wit` depend on `values`, not on Wasmtime. The current
+- **2026-12-29, before D14.** `crates/graphshell-endpoint/Cargo.toml`
+  made `wit` depend on `values`, not on Wasmtime. The
   `src/wit/server.rs` bounds even direct handler results through `capped`;
   `script-wire/src/value.rs::size` encodes into a fresh vector.
   `host/crates/system/settings-wit/src/convert.rs` maps between parallel
@@ -755,3 +828,8 @@ copy counts as less maintenance, not as eliminating the underlying work.
 - **2026-12-29:** Fourth commitment adopted. Service boundaries and
   retirement conditions specified. Implementation status remains with the
   named plans and consumers.
+- **2026-12-29:** D14 and D15 separate native generation and opt-in
+  adapters. Endpoint and settings use upstream data bindings. Block,
+  viewer, projection, settings and Woodshed notation callers select their
+  adapters explicitly. RPC, guest conversions and byte budgets remain
+  separate retirement gates.

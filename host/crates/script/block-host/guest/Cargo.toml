@@ -15,7 +15,7 @@ crate-type = ["cdylib"]
 wit-bindgen = "0.64"
 sceno = { git = "https://github.com/merely-made/scenograph.git", branch = "main" }
 vector-sheet = { git = "https://github.com/merely-made/graphshell.git", branch = "main" }
-graphshell-endpoint = { git = "https://github.com/merely-made/graphshell.git", branch = "main", features = ["values"] }
+graphshell-endpoint = { git = "https://github.com/merely-made/graphshell.git", branch = "main", features = ["value-convert", "value-cross"] }
 
 [profile.release]
 opt-level = "s"

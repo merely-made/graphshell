@@ -5,25 +5,29 @@ use wit_parser::TypeDefKind;
 
 use crate::{ident, named, read, type_name};
 
+/// Adapt the native module at `home` to a component binding for this interface.
+///
+/// # Errors
+/// Returns an error when the WIT cannot be resolved or the interface is absent.
 pub fn generate_cross(wit: &Path, interface: &str, home: &str) -> Result<String> {
     let (resolve, package) = read(wit)?;
     let id = named(&resolve, package, interface)?;
     let mut out = format!(
         "#[macro_export]\nmacro_rules! cross_{} {{\n    ($theirs:path) => {{\n        \
          const _: () = {{\n            use $theirs as t;\n            use {home} as w;\n            \
-         use {home}::Cross as _;\n",
+         use $crate::Cross as _;\n",
         ident(interface)
     );
     for (name, &ty) in &resolve.interfaces[id].types {
         for (a, b) in [("w", "t"), ("t", "w")] {
-            out.push_str(&crossing(&resolve.types[ty].kind, &type_name(name), a, b, home));
+            out.push_str(&crossing(&resolve.types[ty].kind, &type_name(name), a, b));
         }
     }
     out.push_str("        };\n    };\n}\n");
     Ok(out)
 }
 
-fn crossing(kind: &TypeDefKind, rust: &str, a: &str, b: &str, home: &str) -> String {
+fn crossing(kind: &TypeDefKind, rust: &str, a: &str, b: &str) -> String {
     let body = match kind {
         TypeDefKind::Record(r) => {
             let fields: String = r
@@ -40,7 +44,9 @@ fn crossing(kind: &TypeDefKind, rust: &str, a: &str, b: &str, home: &str) -> Str
                 .map(|c| {
                     let case = type_name(&c.name);
                     match c.ty {
-                        Some(_) => format!("{a}::{rust}::{case}(v) => {b}::{rust}::{case}(v.cross()), "),
+                        Some(_) => {
+                            format!("{a}::{rust}::{case}(v) => {b}::{rust}::{case}(v.cross()), ")
+                        },
                         None => format!("{a}::{rust}::{case} => {b}::{rust}::{case}, "),
                     }
                 })
@@ -58,7 +64,7 @@ fn crossing(kind: &TypeDefKind, rust: &str, a: &str, b: &str, home: &str) -> Str
         _ => return String::new(),
     };
     format!(
-        "            impl {home}::Cross<{b}::{rust}> for {a}::{rust} {{\n                \
+        "            impl $crate::Cross<{b}::{rust}> for {a}::{rust} {{\n                \
          fn cross(self) -> {b}::{rust} {{ {body} }}\n            }}\n"
     )
 }

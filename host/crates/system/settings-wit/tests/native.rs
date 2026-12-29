@@ -1,6 +1,5 @@
-use surface_api::settings::{
-    RevisionedSettingsProvider, RevisionedWriteOutcome, SettingValue, SettingsUnavailable,
-};
+#![cfg(feature = "rpc")]
+
 use settings_wit::bindings::{
     Client, Failure, Handler, SettingsSnapshot, WriteOutcome, WriteRequest,
 };
@@ -9,6 +8,9 @@ use settings_wit::testkit::{
 };
 use settings_wit::{
     Access, MAX_FRAME, Remote, SettingsCalls, SettingsServer, native_snapshot, serve,
+};
+use surface_api::settings::{
+    RevisionedSettingsProvider, RevisionedWriteOutcome, SettingValue, SettingsUnavailable,
 };
 use workbench::SettingsRef;
 
@@ -97,14 +99,13 @@ fn remote_is_an_owner() {
         let local = FixtureOwner::default().snapshot(&page).unwrap();
         assert_eq!(snapshot, local);
 
-        let request =
-            |id: &str, guard| surface_api::settings::RevisionedSettingsWriteRequest {
-                request_id: id.into(),
-                reference: page.clone(),
-                setting_id: "ui.zoom".into(),
-                expected: guard,
-                value: SettingValue::Number(1.1),
-            };
+        let request = |id: &str, guard| surface_api::settings::RevisionedSettingsWriteRequest {
+            request_id: id.into(),
+            reference: page.clone(),
+            setting_id: "ui.zoom".into(),
+            expected: guard,
+            value: SettingValue::Number(1.1),
+        };
         let guard = snapshot.specs[1].guard.clone();
         let RevisionedWriteOutcome::Committed(c) =
             remote.apply_revisioned(request("a", guard.clone()))
@@ -140,14 +141,13 @@ fn a_vanished_owner_reads_as_unavailable() {
     let err = remote.snapshot(&page).unwrap_err();
     assert!(err.message.starts_with("disconnected"), "{err:?}");
     let guard = FixtureOwner::default().guard("appearance");
-    let outcome =
-        remote.apply_revisioned(surface_api::settings::RevisionedSettingsWriteRequest {
-            request_id: "lost".into(),
-            reference: page,
-            setting_id: "chrome.enabled".into(),
-            expected: guard,
-            value: SettingValue::Boolean(true),
-        });
+    let outcome = remote.apply_revisioned(surface_api::settings::RevisionedSettingsWriteRequest {
+        request_id: "lost".into(),
+        reference: page,
+        setting_id: "chrome.enabled".into(),
+        expected: guard,
+        value: SettingValue::Boolean(true),
+    });
     assert!(matches!(
         outcome,
         RevisionedWriteOutcome::Unavailable { request_id, .. } if request_id == "lost"

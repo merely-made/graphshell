@@ -1,9 +1,21 @@
-#![cfg(feature = "values")]
+#![cfg(feature = "value-convert")]
 
 use chirograph::{ContentHash, IntentResult, Revision, SceneEpoch};
 use graphshell_endpoint::values::{Convert, projections, scenes, scores, sheets};
 use sceno::*;
 
+#[cfg(not(feature = "value-wire"))]
+fn there_and_back<D, W>(value: D)
+where
+    D: Clone + PartialEq + std::fmt::Debug + Convert<W>,
+    W: Convert<D> + serde::Serialize + serde::de::DeserializeOwned,
+{
+    let wit: W = value.clone().convert().unwrap();
+    let wit: W = serde_json::from_slice(&serde_json::to_vec(&wit).unwrap()).unwrap();
+    assert_eq!(wit.convert().unwrap(), value);
+}
+
+#[cfg(feature = "value-wire")]
 fn there_and_back<D, W>(value: D)
 where
     D: Clone + PartialEq + std::fmt::Debug + Convert<W>,
@@ -12,7 +24,7 @@ where
     let wit: W = value.clone().convert().unwrap();
     let mut bytes = Vec::new();
     wit.put(&mut bytes);
-    let wit = W::take(&mut bytes.as_slice()).unwrap();
+    let wit = script_wire::finish::<W>(&bytes).unwrap();
     assert_eq!(wit.convert().unwrap(), value);
 }
 
@@ -50,7 +62,9 @@ fn item(footprint: Footprint, placement: Placement, axis: Option<AxisValue>) -> 
         source: SourceRef::new("fixture", "a"),
         ordinal: 7,
         footprint,
-        representation: Representation::Open { kind: "event".into() },
+        representation: Representation::Open {
+            kind: "event".into(),
+        },
         placement,
         layer: -3,
         visible: true,
@@ -273,7 +287,9 @@ fn addresses_and_stale_answers_cross() {
     let words: projections::ContentHash = address.convert().unwrap();
     assert_eq!(words.a, 0x0706_0504_0302_0100, "little-endian words");
     there_and_back::<_, projections::ContentHash>(address);
-    there_and_back::<_, projections::IntentResult>(IntentResult::Rejected { reason: "no".into() });
+    there_and_back::<_, projections::IntentResult>(IntentResult::Rejected {
+        reason: "no".into(),
+    });
     there_and_back::<_, projections::IntentResult>(IntentResult::stale(
         SceneEpoch(1),
         Revision(u64::MAX),

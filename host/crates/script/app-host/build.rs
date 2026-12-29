@@ -9,6 +9,7 @@ const GUESTS: &[Guest] = &[
         artifact: "settings_guest.wasm",
         watch: &[
             "../../system/settings-wit/src",
+            "../../system/settings-wit/build.rs",
             "../../system/settings-wit/Cargo.toml",
         ],
     },

@@ -15,7 +15,7 @@ pulley = ["guest-sandbox/pulley"]
 test-support = []
 
 [dependencies]
-graphshell-endpoint = { workspace = true, features = ["values"] }
+graphshell-endpoint = { workspace = true, features = ["value-convert", "value-cross", "value-wire"] }
 authority-host = { workspace = true }
 document-host = { version = "0.0.1", path = "../document-host" }
 inker = { workspace = true }

@@ -1,3 +1,4 @@
+/// Structural conversion between a native value and a component binding.
 pub trait Cross<T> {
     fn cross(self) -> T;
 }
@@ -12,7 +13,22 @@ macro_rules! alike {
     )*};
 }
 
-alike!((), bool, u8, i8, u16, i16, u32, i32, u64, i64, f32, f64, char, String);
+alike!(
+    (),
+    bool,
+    u8,
+    i8,
+    u16,
+    i16,
+    u32,
+    i32,
+    u64,
+    i64,
+    f32,
+    f64,
+    char,
+    String
+);
 
 impl<A: Cross<B>, B> Cross<Vec<B>> for Vec<A> {
     fn cross(self) -> Vec<B> {

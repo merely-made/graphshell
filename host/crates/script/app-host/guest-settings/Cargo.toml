@@ -12,7 +12,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-settings-wit = { path = "../../../system/settings-wit", features = ["testkit"] }
+settings-wit = { path = "../../../system/settings-wit", features = ["testkit", "cross"] }
 wit-bindgen = "0.64"
 
 [profile.release]

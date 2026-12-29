@@ -15,7 +15,7 @@ pulley = ["guest-sandbox/pulley"]
 test-support = []
 
 [dependencies]
-graphshell-endpoint = { workspace = true, features = ["values"] }
+graphshell-endpoint = { workspace = true, features = ["value-cross"] }
 guest-sandbox = { workspace = true }
 wasmtime = "51"
 

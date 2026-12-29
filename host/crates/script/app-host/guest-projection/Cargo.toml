@@ -12,7 +12,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-graphshell-endpoint = { git = "https://github.com/merely-made/graphshell.git", branch = "main", features = ["wit-testkit"] }
+graphshell-endpoint = { git = "https://github.com/merely-made/graphshell.git", branch = "main", features = ["wit-testkit", "value-cross"] }
 wit-bindgen = { version = "0.64", features = ["async", "inter-task-wakeup"] }
 
 [profile.release]

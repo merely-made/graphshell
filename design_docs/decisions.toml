@@ -2878,6 +2878,25 @@ amends = ["stack-components D7"]
 plans = ["stack-components"]
 stack = true
 
+[decisions."stack-components D14"]
+title = "Native data bindings (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Upstream generates native records and variants. Keep only data selection and format policy on the native path, independently of RPC."
+draws_on = ["stack-components D9"]
+amends = ["stack-components D7"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D15"]
+title = "Opt in to adapters (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "The values feature means plain native data. Callers explicitly select conversion, guest crossings and wire support."
+draws_on = ["stack-components D9", "stack-components D14"]
+plans = ["stack-components"]
+stack = true
+
 [decisions."table-projection D1"]
 title = "Rows are instances, cells are addressed (Mark, 2026-11-14)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-14_table_projection_plan.md"

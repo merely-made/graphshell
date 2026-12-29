@@ -1,4 +1,3 @@
-mod cross;
 #[cfg(feature = "ipc")]
 pub mod ipc;
 #[cfg(any(unix, windows))]
@@ -6,7 +5,6 @@ pub mod pipe;
 mod value;
 mod wait;
 
-pub use cross::Cross;
 pub use value::*;
 pub use wait::block_on;
 

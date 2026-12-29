@@ -1,19 +1,19 @@
 mod cross;
-mod values;
+mod wire;
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
-use heck::{ToLowerCamelCase, ToSnakeCase, ToUpperCamelCase};
+use heck::{ToSnakeCase, ToUpperCamelCase};
 use wit_parser::{
     Function, FunctionKind, Handle, InterfaceId, PackageId, Resolve, Type, TypeDefKind, TypeId,
     TypeOwner,
 };
 
 pub use cross::generate_cross;
-pub use values::generate_values;
+pub use wire::{generate_rpc, generate_wire};
 
 const KEYWORDS: &[&str] = &[
     "as", "async", "await", "break", "const", "continue", "dyn", "else", "enum", "extern", "false",
@@ -90,7 +90,7 @@ fn bind(
             top: id,
             current: dep,
             elsewhere: &elsewhere,
-            json: false,
+            wire_only: false,
             out: String::new(),
         };
         g.types()?;
@@ -106,7 +106,7 @@ fn bind(
         top: id,
         current: id,
         elsewhere: &elsewhere,
-        json: false,
+        wire_only: false,
         out: String::new(),
     };
     g.types()?;
@@ -156,7 +156,7 @@ struct Gen<'a> {
     top: InterfaceId,
     current: InterfaceId,
     elsewhere: &'a BTreeMap<InterfaceId, String>,
-    json: bool,
+    wire_only: bool,
     out: String,
 }
 
@@ -273,18 +273,19 @@ impl Gen<'_> {
                 )?;
             },
             TypeDefKind::Record(r) => {
-                writeln!(
-                    out,
-                    "#[derive(Clone, Debug, PartialEq)]\n{}pub struct {rust} {{",
-                    self.shape_attr(None)
-                )?;
-                for f in &r.fields {
-                    out.push_str(&self.name_attr(&f.name.to_lower_camel_case()));
-                    writeln!(out, "    pub {}: {},", ident(&f.name), self.ty(&f.ty)?)?;
+                if !self.wire_only {
+                    writeln!(
+                        out,
+                        "#[derive(Clone, Debug, PartialEq)]\npub struct {rust} {{"
+                    )?;
+                    for f in &r.fields {
+                        writeln!(out, "    pub {}: {},", ident(&f.name), self.ty(&f.ty)?)?;
+                    }
+                    writeln!(out, "}}")?;
                 }
                 writeln!(
                     out,
-                    "}}\nimpl Wire for {rust} {{\n    fn put(&self, out: &mut Vec<u8>) {{"
+                    "impl Wire for {rust} {{\n    fn put(&self, out: &mut Vec<u8>) {{"
                 )?;
                 for f in &r.fields {
                     writeln!(out, "        self.{}.put(out);", ident(&f.name))?;
@@ -299,22 +300,23 @@ impl Gen<'_> {
                 writeln!(out, "        }})\n    }}\n}}")?;
             },
             TypeDefKind::Variant(v) => {
-                writeln!(
-                    out,
-                    "#[derive(Clone, Debug, PartialEq)]\n{}pub enum {rust} {{",
-                    self.shape_attr(Some("tag = \"tag\", content = \"val\""))
-                )?;
-                for c in &v.cases {
-                    out.push_str(&self.name_attr(&c.name));
-                    let case = type_name(&c.name);
-                    match &c.ty {
-                        Some(t) => writeln!(out, "    {case}({}),", self.ty(t)?)?,
-                        None => writeln!(out, "    {case},")?,
+                if !self.wire_only {
+                    writeln!(
+                        out,
+                        "#[derive(Clone, Debug, PartialEq)]\npub enum {rust} {{"
+                    )?;
+                    for c in &v.cases {
+                        let case = type_name(&c.name);
+                        match &c.ty {
+                            Some(t) => writeln!(out, "    {case}({}),", self.ty(t)?)?,
+                            None => writeln!(out, "    {case},")?,
+                        }
                     }
+                    writeln!(out, "}}")?;
                 }
                 writeln!(
                     out,
-                    "}}\nimpl Wire for {rust} {{\n    fn put(&self, out: &mut Vec<u8>) {{\n        match self {{"
+                    "impl Wire for {rust} {{\n    fn put(&self, out: &mut Vec<u8>) {{\n        match self {{"
                 )?;
                 for (i, c) in v.cases.iter().enumerate() {
                     let case = type_name(&c.name);
@@ -345,18 +347,19 @@ impl Gen<'_> {
                 )?;
             },
             TypeDefKind::Enum(e) => {
-                writeln!(
-                    out,
-                    "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\n{}pub enum {rust} {{",
-                    self.shape_attr(None)
-                )?;
-                for c in &e.cases {
-                    out.push_str(&self.name_attr(&c.name));
-                    writeln!(out, "    {},", type_name(&c.name))?;
+                if !self.wire_only {
+                    writeln!(
+                        out,
+                        "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\npub enum {rust} {{"
+                    )?;
+                    for c in &e.cases {
+                        writeln!(out, "    {},", type_name(&c.name))?;
+                    }
+                    writeln!(out, "}}")?;
                 }
                 writeln!(
                     out,
-                    "}}\nimpl Wire for {rust} {{\n    fn put(&self, out: &mut Vec<u8>) {{ put_disc(out, *self as u32) }}\n    \
+                    "impl Wire for {rust} {{\n    fn put(&self, out: &mut Vec<u8>) {{ put_disc(out, *self as u32) }}\n    \
                      fn take(input: &mut &[u8]) -> std::io::Result<Self> {{\n        Ok(match take_disc(input)? {{"
                 )?;
                 for (i, c) in e.cases.iter().enumerate() {

@@ -6,6 +6,7 @@ pub mod bindings {
 
 mod carrier;
 mod client;
+#[cfg(feature = "value-cross")]
 mod guest;
 mod server;
 #[cfg(feature = "wit-testkit")]

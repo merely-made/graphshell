@@ -100,6 +100,11 @@ pub fn build_guest(guest: &Guest) {
     if manifest.contains(CONTRACT_GIT) {
         for (name, path) in contract_crates() {
             println!("cargo::rerun-if-changed={path}/src");
+            for input in ["build", "build.rs", "Cargo.toml"] {
+                if Path::new(&path).join(input).exists() {
+                    println!("cargo::rerun-if-changed={path}/{input}");
+                }
+            }
             cmd.arg("--config")
                 .arg(format!("patch.'{CONTRACT_GIT}'.{name}.path='{path}'"));
         }
