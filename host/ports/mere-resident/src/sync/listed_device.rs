@@ -2,7 +2,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use castellan_client::custody::{CustodyRefusal, DeviceEntry, PersonaDocuments};
-use dramatis_resident::custody_host::{ResidentCustody, ResidentDeviceKeys};
+use dramatis_resident::custody_host::{
+    ResidentCustody, ResidentDeviceKeys, SharedKeyEntry, SharedKeyOutcome,
+};
 use incipit_session::personal_sync::personal_graph_device_label;
 use insigne::document::Role;
 use insigne::document::device::DeviceDocument;
@@ -88,6 +90,10 @@ impl ListedDevice {
         self
     }
 
+    pub(super) fn custody(&self) -> &Arc<dyn ResidentCustody> {
+        self.keys.host()
+    }
+
     pub fn label(&self) -> &str {
         &self.label
     }
@@ -168,6 +174,18 @@ impl ListedDevice {
             self.label.as_bytes(),
             access,
         )
+    }
+
+    /// The keys this persona's machines share that custody holds here, each with the
+    /// copy it sealed for the others.
+    pub fn shared_keys(&self) -> Result<Vec<SharedKeyEntry>, CustodyRefusal> {
+        self.keys.host().shared_keys(self.keys.wallet(), self.persona)
+    }
+
+    /// Hands custody a copy another of the persona's machines sealed.
+    pub fn take_shared_key(&self, copy: &[u8]) -> Result<SharedKeyOutcome, CustodyRefusal> {
+        let (host, wallet) = (self.keys.host(), self.keys.wallet());
+        host.take_shared_key(wallet, self.persona, copy)
     }
 
     fn listing(

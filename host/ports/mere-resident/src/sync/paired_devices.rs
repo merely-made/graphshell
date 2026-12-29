@@ -1,13 +1,16 @@
 //! Two listed devices of one person, paired and keyed, for lane tests.
-use super::listed_device::{ListedDevice, tests::custody_for};
+use super::listed_device::{ListedDevice, tests::custody_for, tests::mint_device};
 use super::personal_sync_host::{PersonalSyncHost, PersonalSyncHostConfig};
 use crate::test_custody::{enroll_second, list_without};
 use crate::{resident_blobs::ResidentBlobCustody, reservoir_custody::ReservoirCustody};
+use castellan::authority::PersonaeHost;
+use castellan::custody::{IdentityVault, InMemoryStorage, Profile};
 use dramatis_resident::custody_host::ResidentCustody;
 use incipit_session::personal_sync::{SyncRoster, SyncSelection};
 use insigne::document::{device::DeviceDocument, persona::PersonaDocument};
-use personae::{IdentityProvider, InMemoryProvider, PersonaId};
-use std::{net::Ipv4Addr, path::Path, sync::Arc, time::Duration};
+use personae::{Ed25519Keypair, IdentityProvider, InMemoryProvider, PersonaId, ProfileId};
+use std::path::{Path, PathBuf};
+use std::{net::Ipv4Addr, sync::Arc, time::Duration};
 
 pub(crate) const GRAPH: [u8; 32] = [0x59; 32];
 
@@ -148,15 +151,62 @@ pub(crate) async fn pair_unpermitted(
     let (a, b) = (root.join("a"), root.join("b"));
     let (left_custody, left_wallet) = custody_for(&a.join("custody"), identity);
     let (right_custody, right_wallet) = custody_for(&b.join("custody"), identity);
-    let persona = PersonaId::for_master(&identity.master_public_key().to_bytes());
     let person = [
         (&left_custody, left_wallet.as_path()),
         (&right_custody, right_wallet.as_path()),
     ];
     enroll_second(identity.master_keypair(), person, GRAPH).unwrap();
+    let (left, right) = ((left_custody, left_wallet), (right_custody, right_wallet));
+    start_pair(identity, root, left, right, ListedDevice::without_the_main_key).await
+}
+
+type Seat = (Arc<dyn ResidentCustody>, PathBuf);
+
+/// Custody that names its own wallet under `root`, as an installed resident's does.
+fn seat(root: &Path, profile: Profile) -> Seat {
+    let wallet = root.join("custody").join("wallet");
+    let chain = personae::carry::PersonaChainRoot(profile.master.persona_key().to_bytes());
+    castellan::custody::wallet::ensure_wallet_state(&wallet, chain, "listed test").unwrap();
+    let vault = IdentityVault::with_profile(InMemoryStorage::new(), profile);
+    let view = dramatis::view::VaultProtectionView::Ephemeral;
+    let host = PersonaeHost::new(vault, Some(wallet.clone()), view);
+    let host: Arc<dyn ResidentCustody> = Arc::new(host);
+    mint_device(&host, &wallet);
+    (host, wallet)
+}
+
+/// As `pair_unpermitted`, with a second machine whose custody holds no main key, as the
+/// custody of a machine that joined does.
+pub(crate) async fn pair_joined(identity: &InMemoryProvider, root: &Path) -> (Device, Device) {
+    let (a, b) = (root.join("a"), root.join("b"));
+    // Each disposable machine has one OS key store. Reopening the joined
+    // profile without its main key must not replace the store under its wallet.
+    for machine in [&a, &b] {
+        castellan::custody::os_kek::install_memory_os_kek(&machine.join("custody/wallet"));
+    }
+    let named = |name: &str| ProfileId(name.into());
+    let held = || Ed25519Keypair::from_seed(identity.master_keypair().to_seed());
+    let main = seat(&a, Profile::new(named("main"), "Main", held()));
+    let enrolling = seat(&b, Profile::new(named("joined"), "Joined", held()));
+    let person = [(&main.0, main.1.as_path()), (&enrolling.0, enrolling.1.as_path())];
+    enroll_second(identity.master_keypair(), person, GRAPH).unwrap();
+    let joined = seat(&b, Profile::elsewhere(named("joined"), "Joined", identity.master_public_key()));
+    assert!(joined.0.derive_keypair(b"any").is_err(), "it holds no main key");
+    start_pair(identity, root, main, joined, |listed| listed).await
+}
+
+pub(crate) async fn start_pair(
+    identity: &InMemoryProvider,
+    root: &Path,
+    (left_custody, left_wallet): Seat,
+    (right_custody, right_wallet): Seat,
+    second: impl FnOnce(ListedDevice) -> ListedDevice,
+) -> (Device, Device) {
+    let (a, b) = (root.join("a"), root.join("b"));
+    let persona = PersonaId::for_master(&identity.master_public_key().to_bytes());
     let left = ListedDevice::open(left_custody.clone(), left_wallet.clone(), GRAPH).unwrap();
     let right = ListedDevice::open(right_custody.clone(), right_wallet.clone(), GRAPH).unwrap();
-    let right = right.without_the_main_key();
+    let right = second(right);
 
     let left_keys = ReservoirCustody::new(left_custody.clone(), left_wallet, persona);
     let right_keys = ReservoirCustody::new(right_custody.clone(), right_wallet, persona);

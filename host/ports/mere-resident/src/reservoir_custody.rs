@@ -26,7 +26,9 @@ impl ReservoirCustody {
         let master = host.master_public_key().to_bytes();
         let namespace = uuid::Uuid::from_u128(0x6d657265_646f_6d61_696e_7661756c7401);
         let mut binding = persona.as_uuid().as_bytes().to_vec();
-        binding.extend_from_slice(&master);
+        // The local profile distinguishes vaults; recovery can replace its signing root.
+        // Keep the signing key for the live unlock guard, not as the persistent vault name.
+        binding.extend_from_slice(&host.persona_public_key().to_bytes());
         binding.extend_from_slice(profile.0.as_bytes());
         let lanes = |travels| -> Lanes {
             let (host, wallet_root, profile) = (host.clone(), wallet_root.clone(), profile.clone());
@@ -203,6 +205,7 @@ mod tests {
             let custody = in_memory_holding("person", "Person", master);
             ReservoirCustody::new(custody, dir.path().into(), persona)
         });
+        assert_eq!(desk.vault_id(), laptop.vault_id(), "the signing root is not the vault name");
         let wire = |custody: &ReservoirCustody| {
             WireCustody((custody.for_wire)("notes/replication/v1".into()).sealer)
         };

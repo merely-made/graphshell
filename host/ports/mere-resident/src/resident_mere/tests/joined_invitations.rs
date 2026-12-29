@@ -98,6 +98,19 @@ impl Person {
     }
 }
 
+#[test]
+fn a_different_signing_root_does_not_rename_the_same_personas_vault() {
+    let vault = |seed, root| {
+        let held = Person::signing_with(seed, Some([root; 32]));
+        let custody = crate::reservoir_custody::ReservoirCustody::new(
+            held.main.custody.clone(), held.main.wallet().into(), held.persona,
+        );
+        custody.vault_id().unwrap()
+    };
+    assert_eq!(vault(0x41, 0x42), vault(0x41, 0x43));
+    assert_ne!(vault(0x41, 0x42), vault(0x44, 0x42));
+}
+
 fn search(fixture: &Fixture, computer: &Computer) -> Arc<RemoteSearch> {
     RemoteSearch::new(
         fixture.routes.clone(),
@@ -169,12 +182,16 @@ async fn search_between(alice: Person, bob: Person) {
     let found = reader.search(&key, "wren".into()).await.unwrap();
     assert_eq!(found[0].title, "Marsh wren");
 
-    // A newer list reaches Bob with another invitation, before the removed machine hears.
+    // A newer list reaches Bob with the same grant, before the removed machine hears.
+    reader.import(&old).unwrap();
     let without = alice.list_without_joined();
     alice.main.hears(&without);
     let newer = main.issue(&at_main, &contact).await.unwrap();
     assert!(joined.issue(&focus, &contact).await.is_ok(), "it has not heard");
+    let grant = |file: &[u8]| serde_json::from_slice::<serde_json::Value>(file).unwrap()["invitation"]["grant"].clone();
+    assert_eq!(grant(&newer), grant(&old), "the new list needs no new grant");
     reader.import(&newer).unwrap();
+    reader.import(&old).unwrap(); // replay cannot roll the newer list back
     let refused = reader.verify(&key).await.unwrap_err();
     assert!(refused.contains("no longer on its owner's list"), "{refused}");
     assert!(reader.import(&file).is_err());

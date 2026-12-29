@@ -177,14 +177,24 @@ impl RemoteSearch {
     fn put(&self, directory: &str, h: &Handoff) -> Result<(), String> {
         self.current()?;
         let path = self.path(directory, &h.key())?;
-        if path.exists() {
-            return self.load(directory, &h.key()).map(|_| ());
+        let update = path.exists();
+        if update {
+            let previous = self.load(directory, &h.key())?;
+            // An already imported grant can bring word of another machine's removal.
+            // Never replace that list with a replay, or revive a withdrawn local grant.
+            if directory != "received" || !newer_owner(&previous, h)? {
+                return Ok(());
+            }
         }
         std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
         let mut staged =
             tempfile::NamedTempFile::new_in(path.parent().unwrap()).map_err(|e| e.to_string())?;
         serde_json::to_writer(&mut staged, h).map_err(|e| e.to_string())?;
-        staged.persist_noclobber(&path).map_err(|e| e.to_string())?;
+        if update {
+            staged.persist(&path).map_err(|e| e.to_string())?;
+        } else {
+            staged.persist_noclobber(&path).map_err(|e| e.to_string())?;
+        }
         Ok(())
     }
     fn invitations(&self, directory: &str) -> Vec<(String, Handoff)> {
@@ -270,16 +280,29 @@ impl RemoteSearch {
             .ok_or("Enable remote search before inviting a reader.")?
             .transport;
         let identity = OwnerIdentity::for_search(self.custody.clone(), self.wallet.clone(), row.id.0)?;
-        let now = now_ms();
-        let invitation = Invitation::issue(
-            &identity,
-            &TERMS,
-            row.id.0,
-            guest,
-            false,
-            now,
-            now + 7 * 24 * 60 * 60 * 1000,
-        )?;
+        guest.heard_all(self.lists().iter().map(String::as_str))?;
+        // D28: the certificate binds a guest carrier, not every device of that person.
+        // Reuse it unchanged. The transport ticket and the owner's list can be newer.
+        let previous = self.invitations("issued").into_iter().map(|(_, h)| h.invitation)
+            .filter(|i| i.session == row.id.0 && i.guest.same_party(&guest))
+            .max_by_key(|i| i.grant.certificate.expires_at_ms);
+        let reused = previous.is_some();
+        let invitation = if let Some(mut held) = previous {
+            let docs = self.custody.documents(&self.wallet, Some(self.routes.persona()))
+                .map_err(|error| error.to_string())?;
+            let (list, device) = graphshell_host::invitation::this_device(docs.persona, docs.devices, docs.tag)?;
+            let owner = Contact::from_documents(TERMS.label, list, device)?;
+            if !owner.same_party(&held.owner) {
+                return Err("This invitation belongs to another machine.".into());
+            }
+            held.owner = owner;
+            held
+        } else {
+            let now = now_ms();
+            Invitation::issue(
+                &identity, &TERMS, row.id.0, guest, false, now, now + 7 * 24 * 60 * 60 * 1000,
+            )?
+        };
         let card = Card {
             version: graphshell_host::invitation::VERSION,
             session: row.id.0,
@@ -296,7 +319,12 @@ impl RemoteSearch {
         if !identity.current() {
             return Err("Custody changed while issuing the invitation.".into());
         }
-        self.put("issued", &h)?;
+        if reused {
+            // A withdrawal racing the ticket refresh must never recreate a grant.
+            self.load("issued", &h.key())?;
+        } else {
+            self.put("issued", &h)?;
+        }
         serde_json::to_vec_pretty(&h).map_err(|e| e.to_string())
     }
     pub fn withdraw(&self, key: &str) -> Result<(), String> {
@@ -408,6 +436,18 @@ impl RemoteSearch {
         }
     }
 }
+fn newer_owner(previous: &Handoff, received: &Handoff) -> Result<bool, String> {
+    use insigne::document::persona::PersonaDocument;
+    let before = &previous.invitation;
+    let after = &received.invitation;
+    if !before.owner.same_party(&after.owner) || !before.guest.same_party(&after.guest) {
+        return Err("The invitation names a different machine.".into());
+    }
+    let list = |contact: &Contact| PersonaDocument::parse_signed(contact.documents().0)
+        .map_err(|error| error.to_string());
+    list(&after.owner)?.replaces(&list(&before.owner)?).map_err(|error| error.to_string())
+}
+
 fn read_bounded(path: &Path) -> std::io::Result<Vec<u8>> {
     use std::io::Read;
     let mut bytes = Vec::new();

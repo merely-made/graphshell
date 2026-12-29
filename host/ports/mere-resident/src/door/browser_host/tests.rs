@@ -72,6 +72,7 @@ async fn admitted_browser_receives_resident_personal_sync_cards() {
             decisions: Default::default(),
             blob_reader: None,
             clip_shelf: None,
+            friend_writes: None,
         },
     );
     let browser = async {
@@ -100,7 +101,16 @@ async fn admitted_browser_receives_resident_personal_sync_cards() {
                 .await
                 .unwrap()
                 .unwrap(),
-            BrowserHostMessage::Connected { computer: Some(name), .. } if name == "study"
+            BrowserHostMessage::Connected { computer: Some(name), friend_writes: false, .. } if name == "study"
+        ));
+        // A caller which disregards the missing capability learns nothing about contacts.
+        write_native_message_async(
+            &mut browser_writer,
+            &BrowserMessage::WriteFriend { id: 53, proof: "not a contact".into() },
+        ).await.unwrap();
+        assert!(matches!(
+            read_native_message_async::<_, BrowserHostMessage>(&mut browser_reader).await.unwrap(),
+            Some(BrowserHostMessage::FriendNotWritten { id: 53 })
         ));
 
         write_native_message_async(

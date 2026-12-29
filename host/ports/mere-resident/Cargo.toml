@@ -53,6 +53,7 @@ test = false
 required-features = ["saved-views"]
 
 [dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 mere-ontology = { workspace = true, optional = true }
 murm-holder.workspace = true
 release-gateway = { path = "../../crates/system/release-gateway" }
@@ -150,9 +151,6 @@ windows = { version = "0.62", features = [
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_WindowsAndMessaging",
 ] }
-
-[target.'cfg(not(windows))'.dependencies]
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = "5.19", default-features = false, features = ["tokio"] }

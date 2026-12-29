@@ -50,9 +50,12 @@ impl OwnerIdentity {
         wallet: std::path::PathBuf,
         computer: &[u8; 32],
     ) -> Result<Self, String> {
-        let owner = custody.master_public_key().to_bytes();
-        let scope = friend_reads::scope(&owner, computer);
-        Self::permitting(custody, wallet, crate::friend_reading::LABEL, scope, false)
+        let root = listed_root(custody.as_ref(), &wallet)?;
+        let scope = friend_reads::scope(&root.to_bytes(), computer);
+        let mut identity = Self::permitting(custody, wallet, crate::friend_reading::LABEL, scope, false)?;
+        identity.root = root;
+        identity.machine_signs = true;
+        Ok(identity)
     }
 
     fn scoped(

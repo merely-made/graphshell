@@ -88,6 +88,11 @@ impl PersonalFactsClient {
         let graph = self.client.graph()?;
         let mut subjects = self.profiles.clone();
         for ContactResource { subject, contact } in personal_facts::contacts(&graph)? {
+            // Contact resources are immutable revisions. One subject may have a
+            // revision for each machine a friend has introduced.
+            if subjects.iter().any(|known| known.subject == subject) {
+                continue;
+            }
             subjects.push(SubjectSummary {
                 subject,
                 label: contact.petname,
@@ -116,6 +121,29 @@ impl PersonalFactsClient {
         self.refresh().await?;
         Ok(value)
     }
+    /// Only the write-only bridge calls this. Do not return contact data on that channel.
+    pub(crate) async fn write_friend(
+        &mut self,
+        persona: [u8; 32],
+        friend: crate::door::friend_writes::VerifiedFriend,
+        still_approved: impl Fn() -> bool,
+    ) -> Result<(), String> {
+        let scope = personae::PersonaId::for_master(&persona).as_uuid().to_string();
+        if self.persona != scope || !still_approved() {
+            return Err("friend write not approved for this persona".into());
+        }
+        self.edit(|graph| {
+            let versions = personal_facts::contacts(graph)?.into_iter()
+                .map(|r| r.contact).filter(|c| c.anchor() == friend.anchor()).collect();
+            let updated = friend.merge_revisions(versions)?;
+            if !still_approved() {
+                return Err("friend write no longer approved".into());
+            }
+            let who = graph.write_author().asserter_iri();
+            personal_facts::save_contact(graph, &who, &scope, updated).map(drop)
+        }).await
+    }
+
     pub async fn create_contact(&mut self, label: &str) -> Result<SubjectRef, String> {
         let scope = self.persona.clone();
         let id = gaz::LocalId::from_random(*uuid::Uuid::new_v4().as_bytes());

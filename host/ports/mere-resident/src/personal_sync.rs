@@ -252,6 +252,7 @@ pub async fn start<P: IdentityProvider + ?Sized>(
         decisions: Default::default(),
         blob_reader: Some(blob_reader),
         clip_shelf: Some(clip_shelf),
+        friend_writes: None,
     }));
     spawn_card_refresh(Arc::clone(&host), Arc::clone(&surface));
     spawn_receipt_intake(

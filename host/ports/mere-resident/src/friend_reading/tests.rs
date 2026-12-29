@@ -122,7 +122,8 @@ async fn a_friend_reads_gemini_pages_until_the_permission_is_withdrawn() {
     let status = service.status().await;
     assert!(status.available && status.enabled);
     assert_eq!(status.issued.len(), 1);
-    assert_eq!(status.issued[0].1, "Ann · 30 days left");
+    let end = chrono::DateTime::from_timestamp_millis(permission.ends_at_ms() as i64).unwrap();
+    assert_eq!(status.issued[0].1, format!("Ann · 30 days left · {}", end.format("%Y-%m-%d %H:%M UTC")));
     service.withdraw(&status.issued[0].0).unwrap();
     let withdrawn = ask(READER, closed).await.unwrap_err();
     assert!(withdrawn.contains("withdrawn"), "{withdrawn}");

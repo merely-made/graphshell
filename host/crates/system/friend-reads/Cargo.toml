@@ -13,9 +13,13 @@ name = "friend_reads"
 
 [dependencies]
 blake3 = { workspace = true }
-insigne = { workspace = true, features = ["verify"] }
+gaz.workspace = true
+insigne = { workspace = true, features = ["verify", "document"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
+
+[dev-dependencies]
+personae.workspace = true
 
 [lints]
 workspace = true

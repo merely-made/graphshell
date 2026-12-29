@@ -1181,6 +1181,26 @@ impl PersonalSyncHost {
         Ok(())
     }
 
+    pub(super) async fn reading_mail(&self) -> Result<Vec<incipit_session::personal_sync::ReadingMessage>, String> {
+        let replica = self.replica.lock().await;
+        Ok(replica.projection_with(&IncipitFold).await.map_err(|e| e.to_string())?.reading_messages)
+    }
+
+    /// Publish the current service keys before the request that needs them.
+    pub(super) async fn present_reader(&self, persona: String, device: String) -> Result<(), String> {
+        let op = self.replica.lock().await.present(persona, device).await.map_err(|e| e.to_string())?;
+        if let Some(op) = op {
+            self.joined.publish(op).map_err(|e| e.to_string())?;
+        }
+        self.refresh_keyring().await.map_err(|e| e.to_string())
+    }
+
+    /// Each sealed copy of a shared key that a listed machine put in this graph.
+    pub(super) async fn shared_key_copies(&self) -> Result<Vec<Vec<u8>>, PersonalSyncHostError> {
+        let replica = self.replica.lock().await;
+        Ok(replica.projection_with(&IncipitFold).await?.shared_keys)
+    }
+
     pub async fn offers(&self) -> Result<Vec<TransferOfferV1>, PersonalSyncHostError> {
         let projection = self
             .replica

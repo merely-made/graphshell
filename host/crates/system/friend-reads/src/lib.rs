@@ -6,6 +6,8 @@ use insigne::delegation::{
 };
 use serde::{Deserialize, Serialize};
 
+mod contacts;
+
 pub const VERSION: u16 = 1;
 pub const DOMAIN: &str = "mere.graphshell";
 pub const PATH: &str = "/gemini";
@@ -109,26 +111,45 @@ pub struct Permission {
     pub computer: [u8; 32],
     pub relays: Vec<String>,
     pub grant: SignedDelegationCertificate,
+    /// The current signing root vouching for just this machine (D19).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<SignedDelegationCertificate>,
+    /// The persona vouching for its signing root, never the full device list (D36).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed_root: Option<String>,
 }
 
 impl Permission {
     /// Checks everything except the end date and who holds it.
     pub fn check(&self) -> Result<(), String> {
+        if self.relays.is_empty() {
+            return Err("that permission names no relay to reach the computer through".into());
+        }
+        self.check_proof()
+    }
+
+    fn check_proof(&self) -> Result<(), String> {
         if self.reading_permission != VERSION {
             return Err("that permission was made by another version".into());
         }
         name(&self.from)?;
-        if self.relays.is_empty() {
-            return Err("that permission names no relay to reach the computer through".into());
-        }
         let certificate = &self.grant.certificate;
         self.grant
             .check()
             .map_err(|_| "that permission's signature does not match")?;
-        if certificate.parent != DelegationParent::Root(certificate.issuer)
-            || certificate.remaining_delegation_depth != 0
+        let root = self.signing_root();
+        self.checked_root()?;
+        if let Some(machine) = &self.machine {
+            check_machine(machine, &root, &certificate.issuer, &self.computer)?;
+            if !certificate.attenuates(&machine.certificate) {
+                return Err("that permission is outside its machine's grant".into());
+            }
+        } else if certificate.parent != DelegationParent::Root(root) {
+            return Err("that permission is missing its machine's certificate".into());
+        }
+        if certificate.remaining_delegation_depth != 0
             || certificate.expires_at_ms.is_none()
-            || certificate.scope != scope(&certificate.issuer, &self.computer)
+            || certificate.scope != scope(&root, &self.computer)
         {
             return Err("that permission is not for reading Gemini pages".into());
         }
@@ -142,13 +163,21 @@ impl Permission {
     }
 
     pub fn held_by(&self, reader: &[u8; 32], now_ms: u64) -> Result<(), String> {
+        self.check()?;
         if self.certificate().subject != *reader {
             return Err("that permission was made for another browser".into());
         }
-        if !self.certificate().covers(PATH, ACTION, now_ms) {
+        if !self.certificate().covers(PATH, ACTION, now_ms)
+            || self.machine.as_ref().is_some_and(|parent| !parent.certificate.covers(PATH, ACTION, now_ms))
+        {
             return Err("that permission has ended".into());
         }
         Ok(())
+    }
+
+    #[must_use]
+    pub fn signing_root(&self) -> [u8; 32] {
+        self.machine.as_ref().unwrap_or(&self.grant).certificate.issuer
     }
 
     #[must_use]
@@ -165,6 +194,28 @@ impl Permission {
     pub fn ends_at_ms(&self) -> u64 {
         self.certificate().expires_at_ms.unwrap_or_default()
     }
+}
+
+/// A parent grant is useful only for this machine's one endpoint and one service.
+pub fn check_machine(
+    machine: &SignedDelegationCertificate,
+    root: &[u8; 32],
+    signer: &[u8; 32],
+    computer: &[u8; 32],
+) -> Result<(), String> {
+    machine.check().map_err(|_| "invalid machine signature")?;
+    let parent = &machine.certificate;
+    if parent.parent != DelegationParent::Root(*root)
+        || parent.issuer != *root
+        || parent.subject != *signer
+        || root == signer
+        || parent.remaining_delegation_depth != 1
+        || parent.expires_at_ms.is_none()
+        || parent.scope != scope(root, computer)
+    {
+        return Err("wrong machine, endpoint or scope for reading Gemini pages".into());
+    }
+    Ok(())
 }
 
 /// One read: which permission it uses, then the page request.

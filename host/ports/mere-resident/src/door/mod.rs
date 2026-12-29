@@ -7,6 +7,7 @@ pub mod browser_host;
 mod browser_payloads;
 pub mod clip_keeping;
 pub mod clip_signing;
+pub mod friend_writes;
 pub mod device_broker;
 pub mod identity_endpoint;
 pub mod identity_projection;

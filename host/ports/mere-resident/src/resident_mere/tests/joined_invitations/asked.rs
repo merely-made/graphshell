@@ -41,6 +41,7 @@ struct Joined {
     owner: Arc<Owner>,
     persona: u128,
     computer: Computer,
+    main: Arc<dyn ResidentCustody>,
     _custodians: [TestCustodian; 2],
 }
 
@@ -92,7 +93,7 @@ fn joined(seed: u8) -> Joined {
     assert!(refused.is_err(), "it holds no main key");
     let computer = Computer { folder: tempfile::tempdir().unwrap(), custody: joining };
     let persona = persona.as_uuid().as_u128();
-    Joined { owner, persona, computer, _custodians: [first, second] }
+    Joined { owner, persona, computer, main, _custodians: [first, second] }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -112,11 +113,21 @@ async fn a_joined_machine_asks_before_each_remote_search_invitation() {
     assert!(service.status().await.issued.is_empty(), "a no leaves no invitation");
 
     joined.owner.will_say(true);
-    service.issue(&focus, &contact).await.unwrap();
+    let first = service.issue(&focus, &contact).await.unwrap();
     joined.owner.was_asked(1);
+    joined.owner.will_say(false);
+    let again = service.issue(&focus, &contact).await.unwrap();
+    let grant = |file: &[u8]| serde_json::from_slice::<serde_json::Value>(file).unwrap()["invitation"]["grant"].clone();
+    assert_eq!(grant(&first), grant(&again), "reuse the signed grant, including its expiry");
+    assert_eq!(service.status().await.issued.len(), 1);
+    joined.owner.was_asked(0);
     let key = service.status().await.issued.remove(0).0;
     service.withdraw(&key).unwrap();
     joined.owner.was_asked(0);
+    let refused = service.issue(&focus, &contact).await.unwrap_err();
+    assert!(refused.contains("consent-denied"), "{refused}");
+    joined.owner.was_asked(1);
+    assert!(service.status().await.issued.is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -147,9 +158,59 @@ async fn a_joined_machine_asks_once_for_a_coop_invitation_and_not_for_work_under
     let again = send(invite()).unwrap();
     assert_eq!(again.invitation, reply.invitation, "the one still valid");
     assert!(visit(&bob.joined, &again, |guest| guest.is_ok()).await);
-    send(control::Request::Revoke { graph: shared }).unwrap();
+    joined.owner.was_asked(0);
+    joined.owner.will_say(false);
+    let end = || control::Request::Revoke { graph: shared };
+    let refused = send(end()).unwrap_err();
+    assert!(refused.contains("consent-denied"), "{refused}");
+    joined.owner.was_asked(1);
+    assert_eq!(send(invite()).unwrap().invitation, reply.invitation);
+    assert!(visit(&bob.joined, &reply, |guest| guest.is_ok()).await);
+    joined.owner.was_asked(0);
+
+    joined.owner.will_say(true);
+    send(end()).unwrap();
+    joined.owner.was_asked(1);
+    assert!(visit(&bob.joined, &reply, |guest| guest.is_err()).await);
     joined.owner.was_asked(0);
 
     send(invite()).unwrap();
     joined.owner.was_asked(1);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn replacing_an_expired_coop_grant_for_the_same_guest_asks_only_for_the_new_one() {
+    use crate::resident_mere_coop_identity::{OwnerIdentity, wallet_root};
+    use incipit_session::{IncipitSession, IncipitSessions};
+    let (joined, bob) = (joined(0x68), Person::new(0x69));
+    let backend = muniment::MemoryBackend::new();
+    let sessions = crate::MereSessions::new(backend.clone());
+    let mut graph = sessions.begin(pandect::Author::person("fixture"), None);
+    graph.flush(std::time::SystemTime::now()).await.unwrap();
+    let id = graph.id();
+    let custody = &joined.computer.custody;
+    let wallet = wallet_root(custody.as_ref(), joined.computer.wallet());
+    let signer = OwnerIdentity::bind(custody.clone(), wallet, id).unwrap();
+    let root = signer.master_public_key().to_bytes();
+    let mut owner = coop::Owner::open(backend, id, root).await.unwrap();
+    let guest = coop_contact(&bob.joined);
+    let expires = coop::now_ms() + 1500;
+    let first = owner.invite(&signer, guest.clone(), true, expires).await.unwrap();
+    joined.owner.was_asked(1);
+    while coop::now_ms() <= expires {
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    joined.owner.will_say(false);
+    assert!(owner.invite(&signer, guest.clone(), true, coop::now_ms() + 60_000).await.is_err());
+    joined.owner.was_asked(1);
+    assert!(owner.guest_data(guest.peer()).is_err());
+    joined.owner.will_say(true);
+    let next = owner.invite(&signer, guest.clone(), true, coop::now_ms() + 60_000).await.unwrap();
+    joined.owner.was_asked(1);
+    assert_ne!(first.grant, next.grant);
+    let same = owner.invite(&signer, guest, true, coop::now_ms() + 70_000).await.unwrap();
+    assert_eq!(same, next);
+    joined.owner.was_asked(0);
+}
+
+mod reading;

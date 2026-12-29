@@ -247,9 +247,9 @@ impl Invitation {
 
     /// Refuses an invitation from or to a machine that a newer list in `lists` leaves out.
     pub fn heard<'a>(&self, lists: impl IntoIterator<Item = &'a String>) -> Result<(), String> {
-        lists
-            .into_iter()
-            .try_for_each(|list| self.owner.heard(list).and_then(|()| self.guest.heard(list)))
+        let lists: Vec<_> = lists.into_iter().map(String::as_str).collect();
+        self.owner.heard_all(lists.iter().copied())?;
+        self.guest.heard_all(lists)
     }
 
     pub fn action(&self, terms: &InvitationTerms) -> RequestedAction {
@@ -371,6 +371,8 @@ impl Card {
     pub fn check(&self, terms: &InvitationTerms, invitation: &Invitation) -> Result<(), String> {
         invitation.check(terms)?;
         self.owner.check(terms)?;
+        invitation.owner.heard(self.owner.documents().0)?;
+        self.owner.heard(invitation.owner.documents().0)?;
         if self.version != VERSION {
             return Err(INVITE_AGAIN.into());
         }

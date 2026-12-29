@@ -63,6 +63,7 @@ fn receipt_surface(capture: &[u8]) -> (DeviceSurface, ContentHash) {
                 (*wanted == hash).then(|| bytes.clone())
             })),
             clip_shelf: None,
+            friend_writes: None,
         },
         hash,
     )

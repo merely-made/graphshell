@@ -129,17 +129,37 @@ impl Contact {
     /// Refuses this contact if `list` is a newer list by the same person without this machine.
     /// Another person's list, an older one and one that doesn't check change nothing.
     pub fn heard(&self, list: &str) -> Result<(), String> {
-        if list == self.persona {
+        self.heard_all([list])
+    }
+
+    /// Choose the newest signed list for this person first. An earlier list
+    /// cannot overrule it, even when the earlier list is received last.
+    pub fn heard_all<'a>(&self, lists: impl IntoIterator<Item = &'a str>) -> Result<(), String> {
+        use insigne::document::persona::PersonaDocument;
+        let mut newest = PersonaDocument::parse_signed(&self.persona).map_err(|e| e.to_string())?;
+        let mut text = self.persona.as_str();
+        for list in lists {
+            if list == text {
+                continue;
+            }
+            let Ok(next) = PersonaDocument::parse_signed(list) else { continue };
+            if *next.document().controller() == self.named
+                && next.replaces(&newest).map_err(|e| e.to_string())?
+            {
+                newest = next;
+                text = list;
+            }
+        }
+        if text == self.persona {
             return Ok(());
         }
-        let mut directory = Directory::new();
-        (directory.take_persona(&self.persona)).map_err(|error| error.to_string())?;
-        (directory.take_device(&self.device)).map_err(|error| error.to_string())?;
-        let id = (directory.personas().next()).ok_or("the contact names no persona")?;
-        let _ = directory.take_persona(list);
-        (directory.carrier_of(&id, &self.peer))
-            .map(|_| ())
-            .map_err(|_| "that machine is no longer on its owner's list".into())
+        let removed = || "that machine is no longer on its owner's list".to_string();
+        let current = Self::from_documents(&self.label, text.into(), self.device.clone())
+            .map_err(|_| removed())?;
+        if !self.same_party(&current) || self.root != current.root {
+            return Err(removed());
+        }
+        Ok(())
     }
 
     pub fn documents(&self) -> (&str, &str) {

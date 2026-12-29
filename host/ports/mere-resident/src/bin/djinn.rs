@@ -1200,6 +1200,8 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         #[cfg(feature = "personal-sync")]
         let (supplemental_cards, device_directory, personal_sync_host) = match started {
             Some(started) => {
+                let moved = Some(keeper.watch_shared_keys());
+                mere_resident::sync::shared_keys::spawn_carry(Arc::clone(&started.host), moved);
                 let keys = if started.host.is_listed() {
                     SyncKeysV1::Listed
                 } else {
@@ -1310,6 +1312,10 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
             }
             let reader = resident.reservoir().reservoir().map(|r| r.weak_reader());
             let friends = mere_resident::friend_reading::FriendReading::new(personae.clone(), &data_root, coop_relays.clone(), friend_reading, mere_resident::door::page_reads::on_this_device());
+            #[cfg(feature = "personal-sync")]
+            if let Some(host) = &personal_sync_host {
+                friends.use_graph(host);
+            }
             if let Err(reason) = friends.resume().await {
                 tracing::warn!(%reason, "reading pages for friends did not start");
             }

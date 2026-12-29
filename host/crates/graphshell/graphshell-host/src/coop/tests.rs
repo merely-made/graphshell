@@ -428,3 +428,36 @@ fn export_retry_reuses_exact_grant_and_write_permission_is_signed() {
         assert!(altered.check(&TERMS).is_err());
     })
 }
+
+#[test]
+fn an_expired_invitation_is_replaced_for_its_own_guest_only() {
+    pollster::block_on(async {
+        let backend = muniment::MemoryBackend::new();
+        let (mut owner, a, b, id) = fixture(backend.clone()).await;
+        let guest = Contact::create(&b, &TERMS).unwrap();
+        let now = now_ms();
+        let old = Invitation::issue(
+            &a, &TERMS, *id.as_uuid(), guest.clone(), false, now - 2_000, now - 1_000,
+        ).unwrap();
+        owner.saved.members.push(access::Grant {
+            invitation: old.clone(),
+            revocation: None,
+            permissions: Default::default(),
+        });
+        assert!(owner.guest_data(guest.peer()).is_err());
+        let c = InMemoryProvider::from_seed([13; 32]);
+        let other = Contact::create(&c, &TERMS).unwrap();
+        let separate = owner.invite(&a, other.clone(), false, now + 60_000).await.unwrap();
+        assert_eq!(owner.saved.members.len(), 2);
+        assert_eq!(owner.saved.members[0].invitation, old);
+        let renewed = owner.invite(&a, guest.clone(), false, now + 60_000).await.unwrap();
+        assert_ne!(renewed.grant.certificate.id(), old.grant.certificate.id());
+        assert_eq!(owner.saved.members.len(), 2);
+        assert_eq!(owner.saved.members[0].invitation, separate);
+        drop(owner);
+        let owner = Owner::open(backend, id, a.master_public_key().to_bytes()).await.unwrap();
+        assert!(owner.guest_data(other.peer()).is_ok());
+        assert!(owner.guest_data(guest.peer()).is_ok());
+        assert_eq!(owner.invitation(), Some(&renewed));
+    });
+}

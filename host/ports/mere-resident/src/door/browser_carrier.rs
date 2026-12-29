@@ -158,6 +158,10 @@ pub enum BrowserMessage {
         id: u64,
         clip: ClipPayloadV1,
     },
+    WriteFriend {
+        id: u64,
+        proof: String,
+    },
     KeepClip {
         id: u64,
         address: String,
@@ -188,6 +192,8 @@ pub enum BrowserHostMessage {
         subject: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         computer: Option<String>,
+        #[serde(default)]
+        friend_writes: bool,
     },
     Response {
         response: CarrierResponse,
@@ -222,6 +228,8 @@ pub enum BrowserHostMessage {
         id: u64,
         problem: String,
     },
+    FriendWritten { id: u64 },
+    FriendNotWritten { id: u64 },
     ClipKept {
         id: u64,
         devices: Vec<String>,

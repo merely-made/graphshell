@@ -78,6 +78,9 @@ impl DomainTransport {
                 },
             };
             self.sync = started.map(|started| started.host);
+            if let Some(sync) = &self.sync {
+                crate::sync::shared_keys::spawn_carry(sync.clone(), None);
+            }
             routes = routes
                 .with_domain_transport(self.sync.clone(), host)
                 .with_domain_blobs(blobs);

@@ -28,6 +28,7 @@ pub struct DeviceSurface {
     pub decisions: TransferDecisions,
     pub blob_reader: Option<Arc<BlobReader>>,
     pub clip_shelf: Option<Arc<dyn ClipShelf>>,
+    pub friend_writes: Option<Arc<dyn super::friend_writes::FriendWrites>>,
 }
 
 pub type BlobReader = dyn Fn(&ContentHash) -> Option<Vec<u8>> + Send + Sync;

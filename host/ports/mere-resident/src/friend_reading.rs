@@ -11,6 +11,8 @@ use graphshell_host::invitation::InvitationParty;
 use insigne::delegation::{DelegationCertificate, DelegationParent};
 use mere_overmap::owner_window::FriendReadingStatus;
 use page_load::wire::ReadRequest;
+use personae::IdentityProvider as _;
+use crate::sync::personal_sync_host::PersonalSyncHost;
 use serde::{Deserialize, Serialize};
 use smolweb_gateway::admission::{Admission, Limits};
 use tokio::sync::Mutex;
@@ -92,6 +94,7 @@ pub struct FriendReading {
     settings: FriendReadingSettings,
     admission: Admission,
     reads: &'static PageReads,
+    graph: std::sync::OnceLock<std::sync::Weak<PersonalSyncHost>>,
     listener: Mutex<Option<Listener>>,
 }
 
@@ -113,8 +116,23 @@ impl FriendReading {
             settings,
             admission: Admission::new(settings.limits()),
             reads,
+            graph: std::sync::OnceLock::new(),
             listener: Mutex::new(None),
         })
+    }
+
+    pub fn use_graph(&self, host: &Arc<PersonalSyncHost>) {
+        let _ = self.graph.set(Arc::downgrade(host));
+    }
+
+    fn graph(&self) -> Result<Arc<PersonalSyncHost>, String> {
+        self.graph.get().and_then(std::sync::Weak::upgrade)
+            .ok_or_else(|| "Connect to your personal graph to ask the main machine for friend reading.".into())
+    }
+
+    fn identity(&self, computer: &[u8; 32]) -> Result<OwnerIdentity, String> {
+        self.current()?;
+        OwnerIdentity::for_reading(Arc::clone(&self.custody), self.wallet.clone(), computer)
     }
 
     fn current(&self) -> Result<(), String> {
@@ -147,9 +165,17 @@ impl FriendReading {
         let issued: Issued =
             serde_json::from_slice(&bytes).map_err(|_| "this permission's record is damaged")?;
         issued.permission.check()?;
-        let certificate = issued.permission.certificate();
-        if hex(&issued.permission.id()) != id
-            || certificate.issuer != self.custody.master_public_key().to_bytes()
+        let permission = &issued.permission;
+        let here = self.party().carrier(LABEL)?.public_key().to_bytes();
+        let identity = self.identity(&here)?;
+        let root = identity.master_public_key().to_bytes();
+        if hex(&permission.id()) != id || permission.computer != here
+            || permission.signing_root() != root
+            || if permission.machine.is_some() {
+                !identity.listed() || permission.certificate().issuer != identity.machine_key()?
+            } else {
+                root != self.custody.master_public_key().to_bytes()
+            }
         {
             return Err("this permission belongs to someone else".into());
         }
@@ -183,7 +209,11 @@ impl FriendReading {
                     1 => "1 day left".into(),
                     days => format!("{days} days left"),
                 };
-                (id, format!("{} · {until}", issued.name))
+                let end = i64::try_from(issued.permission.ends_at_ms()).ok()
+                    .and_then(chrono::DateTime::from_timestamp_millis)
+                    .map(|at| format!(" · {}", at.format("%Y-%m-%d %H:%M UTC")))
+                    .unwrap_or_default();
+                (id, format!("{} · {until}{end}", issued.name))
             })
             .collect();
         issued.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
@@ -196,12 +226,16 @@ impl FriendReading {
 
     pub async fn resume(self: &Arc<Self>) -> Result<(), String> {
         if self.marker().is_file() {
-            self.enable(true).await?;
+            self.set_enabled(true, false).await?;
         }
         Ok(())
     }
 
     pub async fn enable(self: &Arc<Self>, on: bool) -> Result<(), String> {
+        self.set_enabled(on, true).await
+    }
+
+    async fn set_enabled(self: &Arc<Self>, on: bool, explicit: bool) -> Result<(), String> {
         self.current()?;
         let mut listener = self.listener.lock().await;
         if !on {
@@ -221,6 +255,19 @@ impl FriendReading {
             }
         } else if listener.is_none() {
             let transport = Arc::new(self.bind().await?);
+            let computer = self.party().carrier(LABEL)?.public_key().to_bytes();
+            let identity = self.identity(&computer)?;
+            let issuer = identity.issuer(LABEL)?;
+            if issuer != identity.master_public_key().to_bytes() {
+                if !identity.listed() {
+                    return Err("This computer is no longer listed.".into());
+                }
+                if explicit {
+                    let graph = self.graph()?;
+                    let documents = identity.documents(LABEL)?;
+                    graph.ask_reading(documents, issuer, computer).await?;
+                }
+            }
             std::fs::create_dir_all(&self.root)
                 .and_then(|()| std::fs::write(self.marker(), b"1"))
                 .map_err(|error| error.to_string())?;
@@ -258,9 +305,17 @@ impl FriendReading {
             ));
         }
         let computer = self.party().carrier(LABEL)?.public_key().to_bytes();
-        let identity =
-            OwnerIdentity::for_reading(Arc::clone(&self.custody), self.wallet.clone(), &computer)?;
-        let owner = self.custody.master_public_key().to_bytes();
+        let identity = self.identity(&computer)?;
+        let owner = identity.master_public_key().to_bytes();
+        let issuer = identity.issuer(LABEL)?;
+        let machine = if issuer == owner {
+            None
+        } else {
+            if !identity.listed() {
+                return Err("This computer is no longer listed.".into());
+            }
+            Some(self.graph()?.reading_grant(owner, issuer, computer).await?)
+        };
         let now = now_ms();
         let days = self
             .settings
@@ -268,26 +323,40 @@ impl FriendReading {
             .clamp(1, FriendReadingSettings::MOST_DAYS);
         let mut nonce = [0; 32];
         getrandom::fill(&mut nonce).map_err(|error| error.to_string())?;
-        let started = now.saturating_sub(30_000);
+        let mut started = now.saturating_sub(30_000);
+        let mut end = now.saturating_add(u64::from(days) * DAY_MS);
+        let parent = if let Some(proof) = &machine {
+            let checked = &proof.certificate;
+            started = started.max(checked.not_before_ms);
+            end = end.min(checked.expires_at_ms.ok_or("missing machine end date")?);
+            DelegationParent::Certificate(checked.id())
+        } else {
+            DelegationParent::Root(owner)
+        };
         let grant = identity.certificate(DelegationCertificate::new(
-            DelegationParent::Root(owner),
-            owner,
+            parent,
+            issuer,
             asking.key,
             friend_reads::scope(&owner, &computer),
             started,
             started,
-            Some(now + u64::from(days) * DAY_MS),
+            Some(end),
             0,
             nonce,
         ))?;
         let permission = Permission {
             reading_permission: friend_reads::VERSION,
+            machine,
+            signed_root: self.signing_statement()?,
             from: self.name(),
             computer,
             relays: self.relays.iter().map(ToString::to_string).collect(),
             grant,
         };
-        permission.check()?;
+        permission.held_by(&asking.key, now_ms())?;
+        if !identity.current() || (permission.machine.is_some() && !identity.listed()) {
+            return Err("This computer no longer has permission.".into());
+        }
         let file = serde_json::to_vec_pretty(&permission).map_err(|error| error.to_string())?;
         let record = Issued {
             name: asking.name,
@@ -295,6 +364,23 @@ impl FriendReading {
         };
         self.put(&record)?;
         Ok(file)
+    }
+
+    fn signing_statement(&self) -> Result<Option<String>, String> {
+        use insigne::document::persona::PersonaDocument;
+        let named = personae::PersonaId::for_master(&self.named);
+        let held = self.custody.documents(&self.wallet, Some(named)).map_err(|e| e.to_string())?;
+        match held.persona {
+            Some(text) => {
+                let signed = PersonaDocument::parse_signed(&text).map_err(|e| e.to_string())?;
+                if signed.document().controller() != &self.named {
+                    return Err("the persona changed while signing".into());
+                }
+                Ok(signed.document().root().map(ToString::to_string))
+            }
+            None if self.custody.master_public_key().to_bytes() == self.named => Ok(None),
+            None => Err("the current signing root is unavailable".into()),
+        }
     }
 
     fn name(&self) -> String {
@@ -358,7 +444,7 @@ impl FriendReading {
             .read(url.host_str().unwrap_or_default())
             .ok_or("your friend's computer is busy with other pages")?;
         let page = self.reads.read(&request).await?;
-        self.load(&id)?;
+        self.load(&id)?.permission.held_by(&reader, now_ms())?;
         Ok(page)
     }
 }

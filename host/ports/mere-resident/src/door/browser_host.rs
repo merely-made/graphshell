@@ -158,6 +158,10 @@ where
         BrowserSessionEndpoint::Identity { surface } => surface.clip_shelf.clone(),
         BrowserSessionEndpoint::Catalog { .. } => None,
     };
+    let friend_writes = match &selected_endpoint {
+        BrowserSessionEndpoint::Identity { surface } => surface.friend_writes.clone(),
+        BrowserSessionEndpoint::Catalog { .. } => None,
+    };
     let challenge = BrowserChallenge::fresh()?;
     write_native_message_async(
         writer,
@@ -182,13 +186,15 @@ where
     let endpoint_context = authority.endpoint_context().with_subject(persona);
     let session = endpoint_context.session().0.clone();
     let connected = BrowserHostMessage::Connected {
-        launcher,
+        friend_writes: friend_writes.as_ref().is_some_and(|out| out.approved(&launcher, persona)),
+        launcher: launcher.clone(),
         session: session.clone(),
         subject: base64::engine::general_purpose::URL_SAFE_NO_PAD
             .encode(endpoint_context.subject()),
         computer: personae.computer_name(),
     };
-    let server = match selected_endpoint {
+    let deadline = authority.deadline_ms();
+    let mut server = match selected_endpoint {
         BrowserSessionEndpoint::Identity { surface } => {
             let mut endpoint = identity_endpoint_for(Arc::clone(&personae), &authority, surface);
             spawn_tracked_with_handle(async move {
@@ -282,6 +288,18 @@ where
             },
             BrowserMessage::SignClip { id, clip } => {
                 let answer = clip_signing::answer(Arc::clone(&personae), id, clip, now_ms()).await;
+                write_native_message_async(writer, &answer).await?;
+            },
+            BrowserMessage::WriteFriend { id, proof } => {
+                let output = friend_writes.as_ref().filter(|_| {
+                    identity.door_persona().is_ok_and(|current| current == persona)
+                        && deadline.is_none_or(|end| now_ms() < end)
+                });
+                let answer = tokio::select! {
+                    biased;
+                    summary = &mut server => return Ok(Some(summary??)),
+                    reply = super::friend_writes::answer(output, &launcher, persona, id, proof) => reply,
+                };
                 write_native_message_async(writer, &answer).await?;
             },
             BrowserMessage::KeepClip { id, address, file } => {

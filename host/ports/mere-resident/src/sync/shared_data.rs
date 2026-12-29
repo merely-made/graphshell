@@ -143,7 +143,9 @@ impl PersonalSyncHost {
     /// Gives every other listed machine its permission, and renews one that is running
     /// down when that machine is connected.
     pub async fn give_permits(&self, days: u32) -> Result<usize, String> {
-        self.give_permits_at(now_ms(), days).await
+        let given = self.give_permits_at(now_ms(), days).await?;
+        self.give_reading_grants().await?;
+        Ok(given)
     }
 
     pub(crate) async fn give_permits_at(&self, now_ms: u64, days: u32) -> Result<usize, String> {
@@ -193,7 +195,7 @@ impl PersonalSyncHost {
         Ok(given)
     }
 
-    fn writers(&self) -> GraphWriters {
+    pub(super) fn writers(&self) -> GraphWriters {
         self.seals().0.read().unwrap().writers.clone()
     }
 }
