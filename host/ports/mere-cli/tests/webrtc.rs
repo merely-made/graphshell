@@ -113,7 +113,9 @@ async fn a_browser_reader_joins_through_the_door_and_reads_the_granted_query() {
             let refused = carrier.request(CarrierRequestBody::Query(other));
             assert!(format!("{refused:?}").contains("not enabled"), "{refused:?}");
             let mut request = QueryRequest::first(ProjectionSession("b".into()), query);
-            request.max_bytes = 30;
+            // The longest row with N-Triples literal delimiters is 34 bytes.
+            // Keep exercising the continuation cursor on every row.
+            request.max_bytes = 34;
             let mut rows = Vec::new();
             loop {
                 let CarrierResponseBody::Query(page) =
@@ -121,6 +123,7 @@ async fn a_browser_reader_joins_through_the_door_and_reads_the_granted_query() {
                 else {
                     panic!("expected a query page");
                 };
+                assert_eq!(page.rows.len(), 1);
                 rows.extend(page.rows.iter().cloned());
                 match request.next(&page) {
                     Some(next) => request = next,
@@ -138,7 +141,7 @@ async fn a_browser_reader_joins_through_the_door_and_reads_the_granted_query() {
     })
     .await
     .expect("the browser path completes inside its budget");
-    let cell = |s: &str| Some(s.to_string());
+    let cell = |s: &str| Some(format!("\"{s}\""));
     assert_eq!(
         outcome,
         vec![

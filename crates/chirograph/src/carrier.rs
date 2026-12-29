@@ -56,6 +56,7 @@ pub enum CarrierRequestBody {
     Close,
     Suspend,
     RetainedPages(RetainedPagesRequest),
+    #[serde(rename = "QueryV2")]
     Query(QueryRequest),
 }
 
@@ -77,6 +78,7 @@ pub enum CarrierResponseBody {
     Closed,
     Suspended,
     RetainedPages(Box<RetainedPagesResponse>),
+    #[serde(rename = "QueryV2")]
     Query(Box<QueryResponse>),
 }
 

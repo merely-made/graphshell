@@ -109,7 +109,8 @@ mere-host = [
     "dep:url",
     "dep:uuid",
 ]
-mere-query = ["native", "dep:mere", "mere/query"]
+service-query = ["dep:mere", "mere/query", "dep:oxrdf", "dep:url", "dep:ureq"]
+mere-query = ["native", "service-query"]
 page-markup = ["dep:layout_dom_api", "dep:mere"]
 pinned-shacl = [
     "dep:kernel",
@@ -131,6 +132,7 @@ clip = [
 test-support = ["mere-host"]
 
 [dependencies]
+oxrdf = { version = "0.3", optional = true }
 accesskit.workspace = true
 uxtree.workspace = true
 ostiary = { workspace = true, optional = true }
@@ -177,9 +179,9 @@ esp = { workspace = true, optional = true }
 sha2 = { version = "0.10", optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ureq = { version = "3.5", default-features = false, features = ["rustls"], optional = true }
 blake3 = { workspace = true, optional = true }
 mere-shacl = { workspace = true, optional = true }
-oxrdf = { version = "0.3", optional = true }
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"], optional = true }
 transport = { workspace = true, features = ["notochord"], optional = true }
 

@@ -269,12 +269,18 @@ impl<C: SessionCalls> Carrier for WitCarrier<C> {
             Q::Query(request) => {
                 self.same(&request.session)?;
                 let ask = capped(w::QueryAsk {
+                    terms_version: 2,
                     query: request.query,
                     offset: request.offset,
                     continues: convert(request.result)?,
                     max_bytes: request.max_bytes,
                 })?;
                 let page = capped(self.call(|c, s| c.query(s, ask))?)?;
+                if page.terms_version != 2 {
+                    return Err(CarrierError::Refused(
+                        "expected N-Triples query cells (v2)".into(),
+                    ));
+                }
                 A::Query(Box::new(QueryResponse {
                     session: request.session,
                     variables: page.variables,

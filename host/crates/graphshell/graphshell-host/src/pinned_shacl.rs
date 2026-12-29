@@ -6,7 +6,9 @@ use mere::dataset::{DerivedError, DerivedKey, IndexedDataset, IndexedRead, View}
 use mere::rules::{
     EvalOptions, RuleEvalError, RuleGraphScope, ValidatedRuleSet, materialize_scoped,
 };
-use mere_shacl::{GraphSelector, ValidationError, ValidationReport};
+use mere_shacl::{
+    CompiledShapes, GraphSelector, ValidationError, ValidationOptions, ValidationReport,
+};
 use muniment::Backend;
 use oxrdf::{
     Graph, NamedNode, Quad, Term,
@@ -31,15 +33,24 @@ impl PinnedValidation {
         source: &NamedNode,
         shapes: &Graph,
     ) -> Result<Self, PinnedValidationError> {
+        Self::validate_with_options(pin, source, shapes, &ValidationOptions::default())
+    }
+
+    pub fn validate_with_options(
+        pin: PinnedView,
+        source: &NamedNode,
+        shapes: &Graph,
+        validation: &ValidationOptions,
+    ) -> Result<Self, PinnedValidationError> {
         let revision = pin.revision_identity();
         let kept = pin
             .kept_page_claims(source)?
             .ok_or(PinnedValidationError::MissingSource)?;
-        let report = mere_shacl::validate(
-            kept.dataset(),
-            View::Live,
+        let report = mere_shacl::validate_with(
+            IndexedRead::asserted(kept.dataset(), View::Live),
             GraphSelector::Named(source.clone().into()),
             shapes,
+            validation,
         )?;
         Ok(Self {
             pin,
@@ -58,6 +69,26 @@ impl PinnedValidation {
         rules: &ValidatedRuleSet,
         schema: &[NamedNode],
         options: &EvalOptions,
+    ) -> Result<Self, PinnedValidationError> {
+        Self::validate_with_rules_options(
+            pin,
+            source,
+            shapes,
+            rules,
+            schema,
+            options,
+            &ValidationOptions::default(),
+        )
+    }
+
+    pub fn validate_with_rules_options(
+        pin: PinnedView,
+        source: &NamedNode,
+        shapes: &Graph,
+        rules: &ValidatedRuleSet,
+        schema: &[NamedNode],
+        options: &EvalOptions,
+        validation: &ValidationOptions,
     ) -> Result<Self, PinnedValidationError> {
         let revision = pin.revision_identity();
         let kept = pin
@@ -89,10 +120,15 @@ impl PinnedValidation {
         let dataset = Arc::new(dataset);
         let reader = IndexedRead::with_derived(Arc::clone(&dataset), &key)?;
         let selector = GraphSelector::Named(source.clone().into());
-        let asserted_findings =
-            mere_shacl::validate(Arc::clone(&dataset), View::Live, selector.clone(), shapes)?
-                .findings;
-        let report = mere_shacl::validate_read(reader, selector, shapes)?;
+        // Both reports must use the same shapes and recursion semantics.
+        let compiled = CompiledShapes::new(shapes)?;
+        let asserted = compiled.validate(
+            IndexedRead::asserted(Arc::clone(&dataset), View::Live),
+            selector.clone(),
+            validation,
+        )?;
+        let asserted_findings = asserted.findings;
+        let report = compiled.validate(reader, selector, validation)?;
         Ok(Self {
             pin,
             revision,

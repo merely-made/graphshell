@@ -557,3 +557,30 @@ fn receiver_member_column_and_owner_scoped_tag_filters_keep_their_meaning() {
         vec![resource]
     );
 }
+
+#[test]
+fn a_remote_definition_saves_without_authority_and_checks_the_answer_revision() {
+    use mere::dataset::{IndexedDataset, View};
+    let (mut graph, resource, _, _) = fixture();
+    let remote = QueryViewSpec::select(
+        "Saved remote selection",
+        "SELECT ?member { SERVICE <https://data.example/sparql> { ?member <urn:p> ?value } }",
+    );
+    let owner = save_spec(&mut graph, None, None, Uuid::from_u128(35), &remote).unwrap();
+    assert_eq!(remote.services().unwrap().len(), 1);
+    assert_eq!(read_spec(&graph, owner).unwrap(), remote);
+    assert!(!shared_spec(&graph, owner).unwrap().contains("permissions"));
+    assert!(project_view(&graph, owner).is_err());
+    let snapshot = IndexedDataset::for_graph(&graph);
+    let query = "SELECT ?member { VALUES ?member { <https://source.test/a> } }";
+    let rows = || {
+        snapshot
+            .read(View::Live)
+            .query(query, Default::default())
+            .unwrap()
+    };
+    let projected = project_answer(&graph, owner, &remote, rows()).unwrap();
+    assert!(projected.members.contains(&resource));
+    save_spec(&mut graph, Some(owner), Some(&remote), Uuid::nil(), &spec()).unwrap();
+    assert!(project_answer(&graph, owner, &remote, rows()).is_err());
+}

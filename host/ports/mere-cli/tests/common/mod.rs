@@ -8,8 +8,7 @@ use serde_json::{Value, json};
 
 const MERE: &str = env!("CARGO_BIN_EXE_mere");
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
-const ROWS: &[u8] =
-    b"[[\"Ada\",\"Library catalog\"],[\"Ada\",\"Publisher\"],[\"Grace\",\"Publisher\"]]\n";
+const ROWS: &[u8] = b"[[\"\\\"Ada\\\"\",\"\\\"Library catalog\\\"\"],[\"\\\"Ada\\\"\",\"\\\"Publisher\\\"\"],[\"\\\"Grace\\\"\",\"\\\"Publisher\\\"\"]]\n";
 
 struct Server(Child);
 impl Drop for Server {

@@ -38,7 +38,7 @@ fn a_query_page_crosses_the_wit_session() {
         CarrierResponseBody::Query(page) => {
             assert_eq!(page.session, session);
             assert_eq!(page.variables, vec!["x".to_string()]);
-            assert_eq!(page.rows, vec![vec![Some("1".to_string())]]);
+            assert_eq!(page.rows, vec![vec![Some("\"1\"".to_string())]]);
         },
         other => panic!("expected a query page, got {other:?}"),
     }

@@ -389,6 +389,11 @@ where
     fn session_query(&mut self, this: &Session, ask: w::QueryAsk) -> Result<w::QueryPage, Failure> {
         let session = self.admit(this)?;
         let ask = capped(ask)?;
+        if ask.terms_version != 2 {
+            return Err(Failure::Refused(
+                "expected N-Triples query cells (v2)".into(),
+            ));
+        }
         let page = self
             .endpoint
             .query(QueryRequest {
@@ -402,6 +407,7 @@ where
             .ok_or_else(|| Failure::Refused("this endpoint holds no dataset".into()))?;
         for_session(&session, &page.session)?;
         capped(w::QueryPage {
+            terms_version: 2,
             variables: page.variables,
             rows: page.rows,
             offset: page.offset,

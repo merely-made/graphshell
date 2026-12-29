@@ -21,7 +21,10 @@ fn a_request_and_a_page_round_trip_through_the_carrier_envelope() {
         body: CarrierRequestBody::Query(QueryRequest::first(session(), "SELECT * { ?s ?p ?o }")),
     };
     let wire = crate::wire::encode(&request).unwrap();
-    assert_eq!(crate::wire::decode::<CarrierRequest>(&wire).unwrap(), request);
+    assert_eq!(
+        crate::wire::decode::<CarrierRequest>(&wire).unwrap(),
+        request
+    );
     let CarrierRequestBody::Query(query) = &request.body else {
         unreachable!()
     };
@@ -31,7 +34,10 @@ fn a_request_and_a_page_round_trip_through_the_carrier_envelope() {
         body: Ok(CarrierResponseBody::Query(Box::new(page))),
     };
     let wire = crate::wire::encode(&reply).unwrap();
-    assert_eq!(crate::wire::decode::<CarrierResponse>(&wire).unwrap(), reply);
+    assert_eq!(
+        crate::wire::decode::<CarrierResponse>(&wire).unwrap(),
+        reply
+    );
 }
 
 #[test]
@@ -51,13 +57,20 @@ fn pages_reassemble_the_whole_result_and_the_last_says_so() {
         }
     }
     assert_eq!(seen, all);
-    assert!(pages > 1, "400 rows of ~3 KB need more than one 512 KiB page");
+    assert!(
+        pages > 1,
+        "400 rows of ~3 KB need more than one 512 KiB page"
+    );
 }
 
 #[test]
 fn a_page_of_a_different_result_is_refused() {
-    let first = QueryResponse::page(&QueryRequest::first(session(), "q"), vars(), &rows(400, 3000))
-        .unwrap();
+    let first = QueryResponse::page(
+        &QueryRequest::first(session(), "q"),
+        vars(),
+        &rows(400, 3000),
+    )
+    .unwrap();
     let next = QueryRequest::first(session(), "q").next(&first).unwrap();
     let changed = rows(401, 3000);
     assert_eq!(
@@ -85,7 +98,10 @@ fn an_empty_result_is_one_page_and_past_the_end_is_refused() {
     late.offset = 5;
     assert!(matches!(
         QueryResponse::page(&late, vars(), &rows(5, 1)),
-        Err(QueryPageError::OffsetPastEnd { offset: 5, total_rows: 5 })
+        Err(QueryPageError::OffsetPastEnd {
+            offset: 5,
+            total_rows: 5
+        })
     ));
 }
 
@@ -139,19 +155,24 @@ fn the_query_wire_form_is_pinned() {
     let hash = format!("[{}]", vec!["7"; 32].join(","));
     let wire = format!(
         concat!(
-            r#"{{"id":3,"body":{{"Query":{{"session":"mere:graph","query":"SELECT ?s {{ ?s ?p ?o }}","#,
+            r#"{{"id":3,"body":{{"QueryV2":{{"session":"mere:graph","query":"SELECT ?s {{ ?s ?p ?o }}","#,
             r#""offset":2,"result":{},"max_bytes":4096}}}}}}"#
         ),
         hash
     );
+    let old = pinned(&wire.replace("QueryV2", "Query"));
+    assert!(crate::wire::decode::<CarrierRequest>(&old).is_err());
     let item = pinned(&wire);
     assert_eq!(crate::wire::encode(&request).unwrap(), item);
-    assert_eq!(crate::wire::decode::<CarrierRequest>(&item).unwrap(), request);
+    assert_eq!(
+        crate::wire::decode::<CarrierRequest>(&item).unwrap(),
+        request
+    );
 
     let page = QueryResponse {
         session: session(),
         variables: vec!["s".into()],
-        rows: vec![vec![Some("urn:a".into())], vec![None]],
+        rows: vec![vec![Some("<urn:a>".into())], vec![None]],
         offset: 2,
         total_rows: 4,
         result: ContentHash([7; 32]),
@@ -162,14 +183,19 @@ fn the_query_wire_form_is_pinned() {
     };
     let wire = format!(
         concat!(
-            r#"{{"id":3,"body":{{"Ok":{{"Query":{{"session":"mere:graph","variables":["s"],"#,
-            r#""rows":[["urn:a"],[null]],"offset":2,"total_rows":4,"result":{}}}}}}}}}"#
+            r#"{{"id":3,"body":{{"Ok":{{"QueryV2":{{"session":"mere:graph","variables":["s"],"#,
+            r#""rows":[["<urn:a>"],[null]],"offset":2,"total_rows":4,"result":{}}}}}}}}}"#
         ),
         hash
     );
+    let old = pinned(&wire.replace("QueryV2", "Query"));
+    assert!(crate::wire::decode::<CarrierResponse>(&old).is_err());
     let item = pinned(&wire);
     assert_eq!(crate::wire::encode(&reply).unwrap(), item);
-    assert_eq!(crate::wire::decode::<CarrierResponse>(&item).unwrap(), reply);
+    assert_eq!(
+        crate::wire::decode::<CarrierResponse>(&item).unwrap(),
+        reply
+    );
 }
 
 fn pinned(diagnostic: &str) -> Vec<u8> {
@@ -248,7 +274,9 @@ fn assembly_keeps_the_accepted_prefix_when_a_continuation_is_refused() {
     let first = prepared.page(&request).unwrap();
     let next = request.next(&first).unwrap();
     let (mut names, mut prefix, mut total) = (Vec::new(), Vec::new(), None);
-    first.append_to(&mut names, &mut prefix, &mut total).unwrap();
+    first
+        .append_to(&mut names, &mut prefix, &mut total)
+        .unwrap();
     let last = prepared.page(&next).unwrap();
     let mut wrong_names = last.clone();
     wrong_names.variables.swap(0, 1);

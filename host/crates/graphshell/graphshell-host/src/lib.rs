@@ -92,6 +92,8 @@ pub mod projection_host;
 pub mod signaling;
 #[cfg(all(feature = "mere-query", not(target_arch = "wasm32")))]
 pub mod query_host;
+#[cfg(feature = "service-query")]
+pub mod service_query;
 #[cfg(feature = "mere-host")]
 pub mod resident_host;
 pub mod resume;

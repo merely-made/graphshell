@@ -118,7 +118,7 @@ impl PresentationSource for FixtureEndpoint {
     }
 
     fn query(&mut self, request: QueryRequest) -> Result<Option<QueryResponse>, String> {
-        PreparedQueryResult::new(vec!["x".into()], vec![vec![Some("1".into())]])
+        PreparedQueryResult::new(vec!["x".into()], vec![vec![Some("\"1\"".into())]])
             .page(&request)
             .map(Some)
             .map_err(|error| error.to_string())

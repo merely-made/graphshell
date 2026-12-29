@@ -4,6 +4,8 @@ pub const MAX_QUERY_TEXT_BYTES: u32 = 64 * 1024;
 
 pub const MAX_QUERY_PAGE_BYTES: u32 = 512 * 1024;
 
+/// QueryV2: each bound cell is one RDF 1.2 N-Triples term. A blank label
+/// belongs to the whole addressed result, not to one page. None is unbound.
 pub type QueryRow = Vec<Option<String>>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,7 +106,10 @@ impl fmt::Display for QueryPageError {
                 write!(f, "offset {offset} is past the result's {total_rows} rows")
             },
             Self::RowExceedsPage { row, bytes, page } => {
-                write!(f, "row {row} encodes to {bytes} bytes, over the {page}-byte page")
+                write!(
+                    f,
+                    "row {row} encodes to {bytes} bytes, over the {page}-byte page"
+                )
             },
         }
     }
@@ -121,7 +126,11 @@ pub struct PreparedQueryResult {
 impl PreparedQueryResult {
     pub fn new(variables: Vec<String>, rows: Vec<QueryRow>) -> Self {
         let address = QueryResponse::address(&variables, &rows);
-        Self { variables, rows, address }
+        Self {
+            variables,
+            rows,
+            address,
+        }
     }
 
     pub fn page(&self, request: &QueryRequest) -> Result<QueryResponse, QueryPageError> {
@@ -130,7 +139,10 @@ impl PreparedQueryResult {
 }
 
 fn row_bytes(row: &QueryRow) -> usize {
-    serde_json::to_vec(row).expect("strings always encode").len() + 1
+    serde_json::to_vec(row)
+        .expect("strings always encode")
+        .len()
+        + 1
 }
 
 #[cfg(test)]
@@ -142,6 +154,7 @@ fn result_address(variables: &[String], rows: impl Serialize) -> ContentHash {
     #[cfg(test)]
     WHOLE_ENCODINGS.set(WHOLE_ENCODINGS.get() + 1);
     let mut hash = blake3::Hasher::new();
+    hash.update(b"chirograph.query/v2\0");
     serde_json::to_writer(&mut hash, &(variables, rows)).expect("strings always encode");
     ContentHash(*hash.finalize().as_bytes())
 }
@@ -214,7 +227,8 @@ impl QueryResponse {
         if self.offset != rows.len() as u64 {
             return Err("the query page does not follow the accumulated rows");
         }
-        if total.is_some_and(|expected| expected != self.total_rows || *variables != self.variables) {
+        if total.is_some_and(|expected| expected != self.total_rows || *variables != self.variables)
+        {
             return Err("the query result changed its row count or variables");
         }
         if self.next_offset().is_none() {

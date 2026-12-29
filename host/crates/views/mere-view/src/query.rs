@@ -144,6 +144,20 @@ impl QueryViewSpec {
         }
         Ok(())
     }
+    /// Discover what the saved definition would disclose without running it.
+    pub fn services(&self) -> Result<Vec<mere::query::Service>, String> {
+        self.validate()?;
+        let SubgraphKind::Sparql {
+            query,
+            member_variable,
+        } = &self.definition.kind
+        else {
+            return Err("A saved view needs a SELECT query".into());
+        };
+        mere::query::check_member_query(query, member_variable).map_err(String::from)?;
+        mere::query::services(query, None).map_err(|e| e.to_string())
+    }
+
     pub fn members(&self, graph: &Graph) -> Result<crate::subgraph::DerivedMembers, String> {
         self.validate()?;
         let result = crate::subgraph::try_derive_members(graph, &self.definition)?;
@@ -189,7 +203,10 @@ pub fn save_spec(
     nonce: Uuid,
     spec: &QueryViewSpec,
 ) -> Result<Uuid, String> {
-    spec.members(graph)?;
+    // Saving a remote definition never starts a request or grants access.
+    if spec.services()?.is_empty() {
+        spec.members(graph)?;
+    }
     let (id, mut record) = match owner {
         Some(id) => {
             if graph

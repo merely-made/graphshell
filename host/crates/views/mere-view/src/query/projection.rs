@@ -125,6 +125,48 @@ fn source_relation(
 pub fn project_view(graph: &Graph, owner: Uuid) -> Result<QueryProjection, String> {
     let spec = read_spec(graph, owner)?;
     let derived = spec.members(graph)?;
+    project(graph, owner, spec, derived)
+}
+
+/// Like project_view, but use the result of the host's explicitly granted run.
+pub fn project_answer(
+    graph: &Graph,
+    owner: Uuid,
+    expected: &QueryViewSpec,
+    answer: mere::query::Answering<'_>,
+) -> Result<QueryProjection, String> {
+    let spec = read_spec(graph, owner)?;
+    if &spec != expected {
+        return Err("The query changed while waiting for the server".into());
+    }
+    let super::SubgraphKind::Sparql {
+        member_variable, ..
+    } = &spec.definition.kind
+    else {
+        return Err("A saved view needs a SELECT query".into());
+    };
+    let found = mere::query::resource_members_from_answer(answer, graph, member_variable)
+        .map_err(String::from)?;
+    if found.ended != mere::query::Ended::Complete {
+        return Err(format!("Incomplete query: {:?}", found.ended));
+    }
+    if found.members.len() + found.missing_resources.len() > spec.max_members {
+        return Err("Query membership exceeds the configured member budget".into());
+    }
+    let derived = crate::subgraph::DerivedMembers {
+        members: found.members,
+        missing_resources: found.missing_resources,
+        coverage: found.coverage,
+    };
+    project(graph, owner, spec, derived)
+}
+
+fn project(
+    graph: &Graph,
+    owner: Uuid,
+    spec: QueryViewSpec,
+    derived: crate::subgraph::DerivedMembers,
+) -> Result<QueryProjection, String> {
     let members: BTreeSet<_> = derived.members.iter().copied().collect();
     let mut resources = members.clone();
     if spec.include_tag_concepts {

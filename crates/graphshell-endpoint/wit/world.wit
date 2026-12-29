@@ -743,12 +743,14 @@ interface projections {
     }
 
     record query-ask {
+        terms-version: u8,
         query: string,
         offset: u64,
         continues: option<content-hash>,
         max-bytes: u32,
     }
     record query-page {
+        terms-version: u8,
         variables: list<string>,
         rows: list<list<option<string>>>,
         offset: u64,

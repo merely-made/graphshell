@@ -30,7 +30,11 @@ chirograph.workspace = true
 clap = { version = "4", features = ["derive"] }
 graphshell-host = { workspace = true, features = ["mere-query", "custody-client"] }
 insigne.workspace = true
-mere = { workspace = true, features = ["query", "bundled-contexts", "parallel"] }
+mere = { workspace = true, features = ["query", "bundled-contexts", "parallel", "disk-index"] }
+mere-shacl.workspace = true
+mere-shex = { version = "0.1.0", git = "https://github.com/merely-made/mere.git", branch = "main" }
+oxrdf = "0.3"
+url = "2"
 notochord.workspace = true
 ostiary = { workspace = true, features = ["native"] }
 personae.workspace = true

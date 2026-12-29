@@ -40,12 +40,15 @@ impl From<Format> for AnswerFormat {
     }
 }
 
-pub fn dataset(path: &Path) -> Result<IndexedDataset> {
-    let format = path
-        .extension()
+pub fn syntax(path: &Path) -> Result<RdfFormat> {
+    path.extension()
         .and_then(|extension| extension.to_str())
         .and_then(RdfFormat::from_extension)
-        .context("expected an RDF file extension such as .trig, .ttl, .nq or .jsonld")?;
+        .context("expected an RDF file extension such as .trig, .ttl, .nq or .jsonld")
+}
+
+pub fn dataset(path: &Path) -> Result<IndexedDataset> {
+    let format = syntax(path)?;
     let file = std::fs::File::open(path).with_context(|| format!("read {}", path.display()))?;
     let options = mere::dataset::LoadOptions::default();
     mere::load(format, file, None, mere::ContextCache::full(), options)
@@ -59,10 +62,18 @@ pub fn query(
     format: Option<Format>,
     out: impl Write,
 ) -> Result<()> {
-    let mut out = BufWriter::new(out);
     let answer = dataset
         .read(View::Live)
         .query(query, QueryOptions::default())?;
+    write(answer, format, out)
+}
+
+pub fn write(
+    answer: mere::query::Answering<'_>,
+    format: Option<Format>,
+    out: impl Write,
+) -> Result<()> {
+    let mut out = BufWriter::new(out);
     let format = match (format, &answer.answer) {
         (Some(format), _) => format.into(),
         (None, Answer::Graph(_)) => AnswerFormat::Graph(RdfFormat::Turtle),

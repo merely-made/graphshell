@@ -1,6 +1,6 @@
 # Mere CLI plan: the query tool, rebuilt on the host toolkit
 
-**Status:** 2026-11-21: landed (Q1 to Q5). D1 to D22 ruled. 2026-12-07: Reticulum invitations carry the owner's `rns:` route (D23, D24).
+**Status:** 2026-12-29: standards extensions landed. 2026-11-21: landed (Q1 to Q5). D1 to D22 ruled. 2026-12-07: Reticulum invitations carry the owner's `rns:` route (D23, D24).
 
 **For:** the `mere` command-line tool. It queries a linked-data graph locally, or
 serves one allowed SPARQL query to an invited peer over iroh, Reticulum, I2P or a
@@ -224,6 +224,15 @@ entry quotes his answer.
 
 ## Phases
 
+### Standards extensions, 2026-12-29
+
+Apply Mere standards-scale D2 to D4, D7 and D10. Done when the CLI can query a
+rebuildable disk index, run SPARQL SERVICE under endpoint grants with a
+separate grant for each named value, and validate with SHACL or ShEx. A host
+sends each request after a grant. Invitations remain separate. The versioned
+peer query must preserve one N-Triples term per bound cell, including blank
+nodes spanning pages, and reject legacy requests and answers.
+
 Each phase is verified in its own worktree. Nothing reaches main until Q5, which
 lands everything together (D3).
 
@@ -278,7 +287,24 @@ the event-driven reader.
   Turnstone's hooks pass, and everything lands in one push per repository, in
   dependency order.
 
+## Findings
+
+- 2026-12-29. In `crates/chirograph/src/query.rs`, a page counts the encoded
+  bytes, including the escaped quotes on an N-Triples literal. The WebRTC
+  test in `host/ports/mere-cli/tests/webrtc.rs` now requires one typed row per
+  page. The query address also distinguishes the wire version. The page
+  ceiling and the invitation's grant on the query text stay unchanged.
+- 2026-12-29. `graphshell-host/src/service_query.rs` keeps endpoint and
+  variable grants outside saved definitions. A peer invitation cannot
+  authorize an outbound request. The CLI and the WebAssembly host use the
+  same permissions and the engine's remaining response budget.
+
 ## Progress
+
+- 2026-12-29. Verified the versioned query, host permissions, saved-view
+  projection, CLI disk queries, SHACL and ShEx validation against published
+  Mere, including loopback disclosure controls and invited reads over iroh
+  and WebRTC. Turnstone owns browser interaction and kept-source history.
 
 - 2026-11-21: plan written. D1 to D5 ruled, then D6 and D7.
 - 2026-11-21: Q1 built (branch `cli-q1`). D8 to D11 ruled at Q2's start.

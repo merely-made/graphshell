@@ -50,7 +50,43 @@ keeps the type and the language of each value (CSV has no place for them):
 mere query --graph paper-authors.trig --query paper-authors.rq --format csv
 ```
 
+Add `--index DIR` to a local query to reuse a disposable index instead of
+loading the entire dataset. The source remains authoritative. If its bytes
+or the index format change the next open rebuilds it. This mode is separate
+from remote queries.
+
+## Query a server from a file
+
+```sh
+mere query --graph notes.ttl --query authors.rq --service https://data.example/sparql
+```
+
+Grant each `SERVICE` endpoint separately. It can read the query text, including
+constants. To send local values for `?author` as well, add
+`--send-value author=https://data.example/sparql`. Each grant expires when the
+command exits. The deadline is 30 seconds by default (`--timeout-seconds`).
+A peer invitation does not grant access to a server.
+
+## Validate a dataset
+
+```sh
+mere validate --graph data.ttl --shapes shapes.ttl --recursion greatest
+mere validate --graph data.ttl --shapes shapes.shex --shape-map targets.map
+```
+
+The first command uses SHACL. Positive recursion uses the least fixed point
+unless you request the greatest. The second uses ShExC and a compact shape
+map. Use a `.shexj` file for ShExJ. ShEx has its own recursion semantics.
+Both commands print a JSON report. Read `conforms` and `findings`; command
+failure means the check itself could not complete. The default graph is
+checked unless you pass `--named-graph IRI` or `--union`.
+
 ## Invite a reader
+
+Invited queries use version 2 pages. Every bound cell is an N-Triples term:
+`<urn:paper>` and `"urn:paper"` are distinct. Unbound cells remain `null`.
+Both endpoints need this version. An old page is rejected, not reinterpreted.
+
 
 Keys stay in the custodian: `mere` connects to it as the app `mere-cli`, which
 the owner grants once. An invitation is issued to one person's contact, for

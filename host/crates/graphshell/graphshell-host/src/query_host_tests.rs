@@ -162,8 +162,8 @@ fn ask(carrier: &mut Guest, query: &str) -> Result<Vec<QueryRow>, String> {
 
 fn expected() -> Vec<QueryRow> {
     vec![
-        vec![Some("urn:book".into()), Some("urn:ada".into())],
-        vec![Some("urn:paper".into()), Some("urn:grace".into())],
+        vec![Some("<urn:book>".into()), Some("<urn:ada>".into())],
+        vec![Some("<urn:paper>".into()), Some("<urn:grace>".into())],
     ]
 }
 
@@ -269,4 +269,45 @@ async fn a_grant_revoked_while_the_host_waits_is_refused_at_admission() {
     let admitted = waiting.await.unwrap();
     assert!(dialled.unwrap_err().contains("refused"), "the dial is refused at admission");
     assert!(admitted.is_err(), "the host admitted nobody");
+}
+
+#[test]
+fn peer_pages_keep_bound_terms_unbound_positions_and_one_blank_scope() {
+    let query=r#"SELECT ?iri ?text ?num ?digits ?lang ?b ?missing ?t ?direction WHERE {
+        VALUES (?iri ?text ?num ?digits ?lang ?t ?direction) {
+            (<urn:book> "urn:book" 42 "42" "hi"@en <<( <urn:s> <urn:p> "o" )>> "hi"@en--ltr)
+        }
+        { <urn:root> <urn:node> ?b } UNION { <urn:root> <urn:node> ?b }
+    }"#;
+    let mut endpoint=QueryEndpoint{
+        granted:ContentHash::of(query.as_bytes()),
+        dataset: Arc::new(mere::parse_turtle("<urn:root> <urn:node> _:same .",None).unwrap()),
+        result:None
+    };
+    let mut request=QueryRequest::first(ProjectionSession("test".into()),query);
+    let whole=endpoint.query(request.clone()).unwrap();
+    assert_eq!(whole.rows.len(),2);
+    request.max_bytes=serde_json::to_vec(&whole.rows[0]).unwrap().len() as u32+1;
+    let mut rows=vec![];
+    let mut vars=vec![];
+    let mut total=None;
+    loop{
+        let page=endpoint.query(request.clone()).unwrap();
+        assert_eq!(page.rows.len(),1);
+        request.validate_page(&page).unwrap();
+        let next=request.next(&page);
+        page.append_to(&mut vars,&mut rows,&mut total).unwrap();
+        let Some(q)=next else{break};
+        request=q;
+    }
+    assert_eq!(rows,whole.rows);
+    assert_eq!(rows[0],rows[1]);
+    let cells:Vec<_>=rows[0].iter().map(|x|x.as_deref()).collect();
+    assert_eq!(cells[..5],[Some("<urn:book>"),Some("\"urn:book\""),Some("\"42\"^^<http://www.w3.org/2001/XMLSchema#integer>"),Some("\"42\""),Some("\"hi\"@en")]);
+    assert!(cells[5].unwrap().starts_with("_:"));
+    assert!(cells[6].is_none());
+    for value in cells.into_iter().flatten(){
+        let decoded=value.parse::<oxrdf::Term>().unwrap();
+        assert_eq!(decoded.to_string(),value);
+    }
 }
