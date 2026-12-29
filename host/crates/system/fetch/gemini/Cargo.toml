@@ -1,0 +1,20 @@
+[package]
+name = "mere-fetch-gemini"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.97.1"
+license.workspace = true
+repository.workspace = true
+description = "Host admission, cancellation and pinned trust for Gemini document loads."
+
+[dependencies]
+errand = { version = "0.4.0", git = "https://github.com/merely-made/errand.git", branch = "main", default-features = false, features = ["gemini"] }
+tempfile = "3"
+tokio = { version = "1", features = ["rt", "time", "macros"] }
+
+[dev-dependencies]
+rcgen = "0.14"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+
+[lints]
+workspace = true

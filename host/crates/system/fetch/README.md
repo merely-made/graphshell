@@ -3,6 +3,18 @@
 Fetches pages and files for an application over HTTP and the small-web protocols. The
 library is called `fetch`.
 
+## Gemini-only loads
+
+The sibling [mere-fetch-gemini](gemini/Cargo.toml) exposes
+`mere_fetch_gemini::load` for native hosts without an HTTP client. Run it on a worker thread. Supply a private pin file per
+profile, the stop flag, a policy and a reachability check. Each redirect
+gets a fresh admission decision. A changed certificate stops the load
+before the request. After showing the change and receiving approval,
+retry with that exact `Change`. The host discards a superseded worker's
+report and chooses a reader for a successful response.
+
+The ordinary `mere-fetch` actor and its feature-off HTTP API stay independent.
+
 ## What requests share
 
 `Stores` holds the cookies, the page cache, the list of HTTPS-only sites and the HTTP/3

@@ -59,18 +59,18 @@ The current actor lives in [mere-fetch](../../../host/crates/system/fetch/Cargo.
 
 #### Q6. Gemini Pelt fetch admission
 
-**Planned 2026-12-28.** The browser scenario and comparison with Turnstone
+**In progress 2026-12-28.** The browser scenario and comparison with Turnstone
 live in `turnstone/design_docs/2026-08-03_turnstone_engine_adoption_plan.md`
 under Q6. The host supplies the effective scheme policy. The fetch actor
 reports whether it could acquire the response. Inker chooses a reader
 only once the host has the media type.
 
-1. Exercise a Gemini-only consumer of the host workspace's `mere-fetch`.
+1. Exercise a Gemini-only consumer of the host workspace's fetch API.
    Isolate the actor and Errand's narrow client from HTTP fetching and
    other protocol dispatch. Audit the [manifest](../../../host/crates/system/fetch/Cargo.toml)
    and workspace defaults. Keep network reachability checks, limits,
    cancellation and trust storage available to this path.
-2. Extend [fetch tests](../../../host/crates/system/fetch/src/tests.rs)
+2. Extend [Gemini tests](../../../host/crates/system/fetch/gemini/src/tests.rs)
    with an HTTPS destination reached directly and by a Gemini redirect.
    Use a counting listener and change the effective policy between hops.
    Check compiled support and current permission before connecting.
@@ -89,8 +89,16 @@ the Pelt result before claiming parity.
 
 **Finding, 2026-12-28.** The [redirect loop](../../../host/crates/system/fetch/src/smolweb_response.rs)
 already rechecks `HopGate`. The [admission callback](../../../host/crates/system/fetch/src/policy.rs)
-returns a string on refusal, and `netfetcher` is unconditional in the
-manifest. A disabled scheme alone cannot prove a smaller client build.
+returns a string on refusal. Its `Network` and shared stores depend on HTTP.
+
+**Progress, 2026-12-28.** The [Gemini loader](../../../host/crates/system/fetch/gemini/src/lib.rs)
+runs on a host worker. It lives in [mere-fetch-gemini](../../../host/crates/system/fetch/gemini/Cargo.toml)
+so clients that use the HTTP API with default features off keep working.
+It records typed admission per address and returns the status, media type
+and bytes. It uses one deadline across redirects and checks a changed
+certificate against the exact replacement the user accepted. The ordinary
+actor retains its own policy interface. Host replacement and reader choice
+remain separate from the loader.
 
 ### 2. Render (content-type → engine → scene)
 
