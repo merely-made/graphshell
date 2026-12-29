@@ -44,12 +44,12 @@ impl Machine {
         Self { host, service }
     }
 
-    fn app(
+    fn serve(
         &self,
         runtime: &tokio::runtime::Runtime,
         app: &str,
         declaration: &AppDeclaration,
-    ) -> CustodyIdentity {
+    ) -> (String, tokio::task::JoinHandle<()>) {
         let grants = AppRouteGrants::new(AllowedAppRoutes::none());
         crate::custody::grant(&grants).unwrap();
         let grant = crate::applications::grant_for(&AppId::new(app), declaration, None);
@@ -81,6 +81,16 @@ impl Machine {
             .await
             .expect("serve fixture broker");
         });
+        (endpoint, task)
+    }
+
+    fn app(
+        &self,
+        runtime: &tokio::runtime::Runtime,
+        app: &str,
+        declaration: &AppDeclaration,
+    ) -> CustodyIdentity {
+        let (endpoint, task) = self.serve(runtime, app, declaration);
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             match CustodyIdentity::connect_declared_at_timeout(
@@ -220,6 +230,91 @@ impl PairedApps {
             .take_persona_document(&self.second.service.wallet, &list.persona.unwrap())
             .unwrap();
     }
+}
+
+#[cfg(test)]
+#[test]
+fn both_doors_match_a_large_unmarked_knot_edit_from_before_removal() {
+    use castellan_client::custody::{EpochKeyRequest, KeyMatch, UnmarkedKind};
+    use castellan_client::custody_client::BlockingCustodyClient;
+    use ostiary::declaration::{CustodyOperation, EpochUse, NamePattern};
+
+    let pair = PairedApps::new(51);
+    let persona = *pair.persona.as_uuid();
+    let app = AppId::new("knot-editor");
+    let context = "mere.knot.persona-vault.root.v1";
+    let mut declaration = AppDeclaration::default();
+    declaration.routes.push(NamePattern::exact("custody"));
+    declaration.custody.operations = [CustodyOperation::ReleaseEpochKeys].into();
+    declaration.custody.epoch = vec![EpochUse::secret(context, false)];
+    let open = |machine: &Machine| {
+        let (endpoint, task) = machine.serve(&pair.runtime, app.as_str(), &declaration);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            match BlockingCustodyClient::open_at_timeout_with(
+                &endpoint,
+                app.clone(),
+                Some(declaration.clone()),
+                Duration::from_secs(3),
+            ) {
+                Ok(client) => break client,
+                Err(e) if task.is_finished() || Instant::now() >= deadline => {
+                    panic!("fixture door: {e}");
+                },
+                Err(_) => std::thread::sleep(Duration::from_millis(50)),
+            }
+        }
+    };
+    let mut owner = open(&pair.first);
+    let mut joined = open(&pair.second);
+    let key = || EpochKeyRequest::secret(context, false);
+    let older = joined
+        .release_epoch_keys(persona, None, vec![key()])
+        .unwrap()
+        .remove(0);
+    let sync = zeroize::Zeroizing::new(blake3::derive_key(
+        "mere.knot.personal-vault-sync.v1",
+        &older.key,
+    ));
+    let sealed = personae::seal_bytes(&sync, b"row", &vec![7; 2 * 1024 * 1024 + 19]).unwrap();
+    let item = |binding: &[u8]| {
+        let mut request = key();
+        request.unmarked = Some(KeyMatch::Item {
+            kind: UnmarkedKind::KnotSync,
+            binding: binding.into(),
+            sealed: sealed.as_slice().into(),
+        });
+        request
+    };
+    pair.remove_joiner();
+    let current = owner
+        .release_epoch_keys(persona, None, vec![key()])
+        .unwrap()
+        .remove(0);
+    assert_ne!(current.generation, older.generation);
+    assert!(current.key != older.key);
+    assert!(
+        owner
+            .release_epoch_keys(persona, None, vec![item(b"wrong")])
+            .is_err()
+    );
+    let reply = owner
+        .release_epoch_keys(persona, None, vec![item(b"row")])
+        .unwrap();
+    assert_eq!(reply.len(), 1);
+    assert_eq!(reply[0].generation, older.generation);
+    assert!(reply[0].key == older.key);
+    assert!(matches!(
+        reply[0].request.unmarked,
+        Some(KeyMatch::Matched { .. })
+    ));
+    let mut exact = key();
+    exact.generation = Some(current.generation);
+    assert!(
+        joined
+            .release_epoch_keys(persona, None, vec![exact])
+            .is_err()
+    );
 }
 
 #[cfg(test)]
