@@ -4712,6 +4712,7 @@ name = "cambium"
 version = "0.7.0"
 dependencies = [
  "backstep",
+ "control-tokens",
  "dramatis",
  "genet-events",
  "genet-scripted-dom",
@@ -5481,6 +5482,10 @@ name = "constcat"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "136d3e02915a2cea4d74caa8681e2d44b1c3254bdbf17d11d41d587ff858832c"
+
+[[package]]
+name = "control-tokens"
+version = "0.1.0"
 
 [[package]]
 name = "convert_case"
@@ -9722,6 +9727,7 @@ dependencies = [
  "cambium-desktop",
  "cambium-rootstock",
  "chirograph",
+ "control-tokens",
  "dramatis",
  "dramatis-surface",
  "graphshell-client",
@@ -12828,6 +12834,7 @@ dependencies = [
  "cambium",
  "cambium-desktop",
  "chirograph",
+ "control-tokens",
  "mere-overmap",
  "mere-view",
  "pandect",
@@ -13012,6 +13019,7 @@ dependencies = [
  "accesskit",
  "cambium",
  "cambium-desktop",
+ "control-tokens",
  "euclid",
  "genet-scripted-dom",
  "incipit",
@@ -19699,6 +19707,7 @@ dependencies = [
  "cambium-rootstock",
  "cambium-web",
  "console_error_panic_hook",
+ "control-tokens",
  "document-canvas",
  "genet-livery",
  "genet-presenter",
@@ -36026,9 +36035,9 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 
 [[package]]
 name = "siphasher"
-version = "1.0.4"
+version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256"
+checksum = "54b968a05db2b6e4775083dace666558c5ebb5fce602385006c48dfe8d68454e"
 
 [[package]]
 name = "slab"
