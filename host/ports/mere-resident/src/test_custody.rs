@@ -16,6 +16,9 @@ use sporran::wallet_store::{
 
 use crate::sync::listed_device::ListedDevice;
 
+mod paired_apps;
+pub use paired_apps::PairedApps;
+
 fn chain_root(seed: [u8; 32]) -> PersonaChainRoot {
     PersonaChainRoot(Ed25519Keypair::from_seed(seed).public_key().to_bytes())
 }
