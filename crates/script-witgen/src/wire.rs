@@ -1,9 +1,8 @@
-//! Legacy RPC adapters for records already defined by upstream bindgen.
-use std::collections::BTreeMap;
+//! Implement the local wire on types that are already in scope.
 use std::path::Path;
 
 use anyhow::Result;
-use wit_parser::TypeDefKind;
+use wit_bindgen_core::wit_parser::{InterfaceId, Resolve};
 
 use crate::{Gen, named, read};
 
@@ -12,41 +11,33 @@ use crate::{Gen, named, read};
 /// # Errors
 /// Returns an error for invalid WIT, an unknown interface or an unsupported codec.
 pub fn generate_wire(wit: &Path, interface: &str) -> Result<String> {
-    adapters(wit, interface, false)
+    let (resolve, package) = read(wit)?;
+    adapters(&resolve, named(&resolve, package, interface)?, false)
 }
 
-/// Byte encoding and a service over existing native values (settings).
+/// Byte encoding and RPC over existing native values.
 ///
 /// # Errors
 /// Returns an error if the interface or its operations cannot use the local wire.
 pub fn generate_rpc(wit: &Path, interface: &str) -> Result<String> {
-    adapters(wit, interface, true)
+    let (resolve, package) = read(wit)?;
+    adapters(&resolve, named(&resolve, package, interface)?, true)
 }
 
-fn adapters(wit: &Path, interface: &str, service: bool) -> Result<String> {
-    let (resolve, package) = read(wit)?;
-    let id = named(&resolve, package, interface)?;
+/// Add codecs and, for a service, calls to one upstream interface module.
+/// Only the local wire's resource handles and flag masks have their own shapes.
+///
+/// # Errors
+/// Returns an error on types and calls unsupported by the local wire.
+pub fn adapters(resolve: &Resolve, id: InterfaceId, service: bool) -> Result<String> {
     let mut g = Gen {
-        resolve: &resolve,
-        top: id,
+        resolve,
         current: id,
-        elsewhere: &BTreeMap::new(),
-        wire_only: true,
         out: String::new(),
     };
     let iface = &resolve.interfaces[id];
     for (name, &ty) in &iface.types {
-        match resolve.types[ty].kind {
-            TypeDefKind::Record(_) | TypeDefKind::Variant(_) | TypeDefKind::Enum(_) => {
-                g.typedef(name, ty)?
-            },
-            TypeDefKind::Type(_)
-            | TypeDefKind::List(_)
-            | TypeDefKind::Option(_)
-            | TypeDefKind::Result(_)
-            | TypeDefKind::Tuple(_) => (),
-            _ => anyhow::bail!("unsupported native codec for {interface}.{name}"),
-        }
+        g.typedef(name, ty)?;
     }
     if service {
         let functions: Vec<_> = iface.functions.values().collect();

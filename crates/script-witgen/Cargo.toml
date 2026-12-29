@@ -10,11 +10,13 @@ description = "Build-time adapters for the local RPC bridge and component crossi
 [dependencies]
 anyhow = "1"
 heck = "0.5"
-wit-parser.workspace = true
+wit-bindgen-core = "0.64.1"
+wit-bindgen-rust = "0.64.1"
 
 [dev-dependencies]
 arbitrary = "1"
-wit-parser = { workspace = true, features = ["decoding"] }
+prettyplease = "0.3"
+syn = { version = "3", features = ["full"] }
 wit-smith = ">=0.263.0"
 
 [lints]

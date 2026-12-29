@@ -1,9 +1,5 @@
 ceiling = 600
 
-[[exclude]]
-path = "crates/script-wire/tests/generated/"
-reason = "Generated source subtree; edits belong in the generator or its inputs."
-
 [[exception]]
 path = "crates/graphshell-client/src/core.rs"
 reason = "The Graphshell session protocol with the I/O taken out. Existing source-size debt; a responsibility split must preserve Progress, Outcome, Pending and existing module visibility."

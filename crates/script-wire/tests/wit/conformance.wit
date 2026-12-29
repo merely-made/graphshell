@@ -62,6 +62,7 @@ interface values {
     }
 
     echo: func(value: bag) -> bag;
+    later: async func(value: string) -> string;
     %type: func(%loop: u32) -> result<handle, shape>;
 }
 

@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use anyhow::Result;
-use wit_parser::TypeDefKind;
+use wit_bindgen_core::wit_parser::TypeDefKind;
 
 use crate::{ident, named, read, type_name};
 

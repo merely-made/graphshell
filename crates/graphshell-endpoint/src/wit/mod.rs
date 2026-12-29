@@ -1,5 +1,6 @@
 #[allow(clippy::all, dead_code, unused, missing_docs)]
 pub mod bindings {
+    pub use crate::values::projections::*;
     use script_wire::*;
     include!(concat!(env!("OUT_DIR"), "/projection_session.rs"));
 }

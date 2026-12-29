@@ -24,9 +24,9 @@ The presentation root of the stack: zero dependencies on Mere, Cambium, or
 | --- | --- |
 | `chirograph` | Carrier-neutral projection messages by which an endpoint offers a scene, resource, or action |
 | `hest` | Shared command menus, palette sessions, and command IDs |
-| `graphshell-endpoint` | Application endpoint traits, `stdio` / `local` / `network` carriers, and the `mere:script@0.1.0` WIT world |
+| `graphshell-endpoint` | Application endpoint traits, `stdio` / `local` / `network` carriers, and native `mere:script@0.1.0` values from upstream `wit-bindgen-rust` |
 | `graphshell-client` | Transport-independent client state: snapshots, diffs, resume, and resource cache |
-| `script-wire`, `script-witgen` | wRPC value encoding, blocking WIT transports, and build-time Rust WIT binding generator |
+| `script-wire`, `script-witgen` | Local value codec, blocking transports and adapters over upstream declarations. [Conformance and wRPC replacement](design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md#what-still-uses-the-two-crates) |
 | `tinct` | Perceptual (OKLCH) seed-to-palette derivation and contrast-gated syntax palettes |
 | `vector-sheet` | Versioned vector sheet returned by a guest block for host painting |
 

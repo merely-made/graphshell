@@ -1,6 +1,6 @@
+#[forbid(unsafe_code)]
 #[allow(clippy::all, dead_code, unused)]
 mod ours {
-    use script_wire::*;
     include!("generated/conformance.rs");
 }
 
@@ -12,8 +12,8 @@ mod wrpc {
     });
 }
 
-use ours::test_conformance_shared::{Color, Numbers, Perms, Token};
-use ours::{Bag, Handle, Point, Shape};
+use ours::test::conformance::shared::{Color, Numbers, Perms, Token};
+use ours::test::conformance::values::{Bag, Handle, Point, Shape};
 use proptest::prelude::*;
 use script_wire::{Wire, finish};
 use wit_bindgen_wrpc::bytes::BytesMut;
@@ -49,8 +49,8 @@ fn point() -> impl Strategy<Value = Point> {
     (any::<u32>(), any::<u64>(), ".{0,12}", any::<bool>()).prop_map(|(x, y, t, m)| Point {
         x,
         y,
-        r#type: t,
-        r#match: m,
+        type_: t,
+        match_: m,
     })
 }
 
@@ -227,7 +227,7 @@ fn non_minimal_integers() {
         <u32 as Decode>::Decoder::default().decode(&mut buf),
         Ok(Some(0))
     );
-    println!("non-minimal u32: ours accepts {ours_accepts}, wRPC accepts {wrpc_accepts}");
+    assert_eq!(ours_accepts, wrpc_accepts);
 }
 
 #[test]
@@ -247,6 +247,74 @@ fn random_bytes_reach_the_decoder() {
         }
     }
     println!("random bytes: {whole} whole bags, {deep} refused past the eighth byte, of 20000");
+}
+
+#[derive(Default)]
+struct Loopback {
+    released: Vec<Handle>,
+    polls: Vec<String>,
+}
+
+impl ours::test::conformance::values::Handler for Loopback {
+    fn handle_new(&mut self, seed: u32) -> Handle {
+        Handle(seed.to_le_bytes().into())
+    }
+    fn handle_make(&mut self, name: String) -> Handle {
+        Handle(name.into_bytes())
+    }
+    fn handle_type(&mut self, this: &Handle, match_: u32) -> u32 {
+        this.0.len() as u32 + match_
+    }
+    fn echo(&mut self, value: Bag) -> Bag {
+        value
+    }
+    fn later(
+        &mut self,
+        cx: &mut std::task::Context<'_>,
+        value: &String,
+    ) -> std::task::Poll<String> {
+        self.polls.push(value.clone());
+        if self.polls.len() == 1 {
+            cx.waker().wake_by_ref();
+            std::task::Poll::Pending
+        } else {
+            std::task::Poll::Ready(value.clone())
+        }
+    }
+    fn type_(&mut self, loop_: u32) -> Result<Handle, Shape> {
+        Ok(self.handle_new(loop_))
+    }
+    fn drop_handle(&mut self, this: Handle) {
+        self.released.push(this);
+    }
+}
+
+impl script_wire::Transport for Loopback {
+    fn call(&mut self, frame: Vec<u8>) -> std::io::Result<Vec<u8>> {
+        ours::test::conformance::values::dispatch(self, &frame)
+    }
+}
+
+#[test]
+fn dispatch_borrows_a_pending_request_and_validates_before_effects() {
+    use ours::test::conformance::values::{Client, dispatch};
+    let mut client = Client(Loopback::default());
+    let handle = client.handle_new(37).unwrap();
+    assert_eq!(client.handle_type(&handle, 5).unwrap(), 9);
+    assert_eq!(client.type_(37).unwrap().unwrap(), handle);
+    assert_eq!(client.handle_make("m".into()).unwrap().0, b"m");
+    let mut later = ours(&("later".to_owned(), "abc".to_owned()));
+    later.push(0);
+    assert!(dispatch(&mut client.0, &later).is_err());
+    assert!(client.0.polls.is_empty());
+    assert_eq!(client.later("abc".into()).unwrap(), "abc");
+    assert_eq!(client.0.polls, ["abc", "abc"]);
+    let mut drop = ours(&("[drop]handle".to_owned(), handle.clone()));
+    drop.push(0);
+    assert!(dispatch(&mut client.0, &drop).is_err());
+    assert!(client.0.released.is_empty());
+    client.drop_handle(handle.clone()).unwrap();
+    assert_eq!(client.0.released, [handle]);
 }
 
 #[test]

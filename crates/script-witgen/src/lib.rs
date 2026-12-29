@@ -1,36 +1,20 @@
+//! Adapters over existing Rust bindings. The upstream backend owns the data.
 mod cross;
 mod wire;
 
-use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 use heck::{ToSnakeCase, ToUpperCamelCase};
-use wit_parser::{
-    Function, FunctionKind, Handle, InterfaceId, PackageId, Resolve, Type, TypeDefKind, TypeId,
-    TypeOwner,
+use wit_bindgen_core::wit_parser::{
+    self, Function, FunctionKind, Handle, InterfaceId, PackageId, Resolve, Type, TypeDefKind,
+    TypeId,
 };
+use wit_bindgen_rust::to_rust_ident as ident;
 
 pub use cross::generate_cross;
-pub use wire::{generate_rpc, generate_wire};
-
-const KEYWORDS: &[&str] = &[
-    "as", "async", "await", "break", "const", "continue", "dyn", "else", "enum", "extern", "false",
-    "fn", "for", "gen", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub",
-    "ref", "return", "static", "struct", "trait", "true", "try", "type", "unsafe", "use", "where",
-    "while", "abstract", "become", "box", "do", "final", "macro", "override", "priv", "typeof",
-    "unsized", "virtual", "yield",
-];
-
-fn ident(name: &str) -> String {
-    let snake = name.to_snake_case();
-    match snake.as_str() {
-        "self" | "super" | "crate" => format!("{snake}_"),
-        s if KEYWORDS.contains(&s) => format!("r#{snake}"),
-        _ => snake,
-    }
-}
+pub use wire::{adapters, generate_rpc, generate_wire};
 
 fn type_name(name: &str) -> String {
     let camel = name.to_upper_camel_case();
@@ -43,23 +27,6 @@ fn type_name(name: &str) -> String {
 
 fn const_name(name: &str) -> String {
     name.to_snake_case().to_uppercase()
-}
-
-pub fn generate(wit: &Path, interface: &str) -> Result<String> {
-    generate_with(wit, interface, &[])
-}
-
-pub fn generate_with(wit: &Path, interface: &str, bound: &[(&str, &str)]) -> Result<String> {
-    let (resolve, package) = read(wit)?;
-    let mut elsewhere = BTreeMap::new();
-    for (name, path) in bound {
-        elsewhere.insert(named(&resolve, package, name)?, (*path).to_string());
-    }
-    bind(&resolve, named(&resolve, package, interface)?, elsewhere)
-}
-
-pub fn generate_interface(resolve: &Resolve, id: InterfaceId) -> Result<String> {
-    bind(resolve, id, BTreeMap::new())
 }
 
 fn read(wit: &Path) -> Result<(Resolve, PackageId)> {
@@ -76,98 +43,13 @@ fn named(resolve: &Resolve, package: PackageId, interface: &str) -> Result<Inter
         .with_context(|| format!("no interface `{interface}`"))
 }
 
-fn bind(
-    resolve: &Resolve,
-    id: InterfaceId,
-    elsewhere: BTreeMap<InterfaceId, String>,
-) -> Result<String> {
-    let mut deps = Vec::new();
-    borrowed(resolve, id, &mut deps)?;
-    let mut out = String::new();
-    for &dep in deps.iter().filter(|dep| !elsewhere.contains_key(*dep)) {
-        let mut g = Gen {
-            resolve,
-            top: id,
-            current: dep,
-            elsewhere: &elsewhere,
-            wire_only: false,
-            out: String::new(),
-        };
-        g.types()?;
-        writeln!(
-            out,
-            "pub mod {} {{\n    use super::*;\n{}}}",
-            module(resolve, dep),
-            g.out
-        )?;
-    }
-    let mut g = Gen {
-        resolve,
-        top: id,
-        current: id,
-        elsewhere: &elsewhere,
-        wire_only: false,
-        out: String::new(),
-    };
-    g.types()?;
-    let functions: Vec<&Function> = resolve.interfaces[id].functions.values().collect();
-    g.handler(&functions)?;
-    g.client(&functions)?;
-    out.push_str(&g.out);
-    Ok(out)
-}
-
-fn module(resolve: &Resolve, id: InterfaceId) -> String {
-    let iface = &resolve.interfaces[id];
-    let name = iface.name.as_deref().unwrap_or("anonymous");
-    match iface.package {
-        Some(p) => {
-            let pkg = &resolve.packages[p].name;
-            format!(
-                "{}_{}_{}",
-                ident(&pkg.namespace),
-                ident(&pkg.name),
-                ident(name)
-            )
-            .replace("r#", "")
-        },
-        None => ident(name).replace("r#", ""),
-    }
-}
-
-fn borrowed(resolve: &Resolve, id: InterfaceId, deps: &mut Vec<InterfaceId>) -> Result<()> {
-    for &ty in resolve.interfaces[id].types.values() {
-        if let TypeDefKind::Type(Type::Id(other)) = resolve.types[ty].kind {
-            match resolve.types[other].owner {
-                TypeOwner::Interface(o) if o != id && !deps.contains(&o) => {
-                    borrowed(resolve, o, deps)?;
-                    deps.push(o);
-                },
-                TypeOwner::World(_) => bail!("unsupported type owned by a world"),
-                _ => {},
-            }
-        }
-    }
-    Ok(())
-}
-
 struct Gen<'a> {
     resolve: &'a Resolve,
-    top: InterfaceId,
     current: InterfaceId,
-    elsewhere: &'a BTreeMap<InterfaceId, String>,
-    wire_only: bool,
     out: String,
 }
 
 impl Gen<'_> {
-    fn types(&mut self) -> Result<()> {
-        for (name, &ty) in &self.resolve.interfaces[self.current].types {
-            self.typedef(name, ty)?;
-        }
-        Ok(())
-    }
-
     fn ty(&self, ty: &Type) -> Result<String> {
         Ok(match ty {
             Type::Bool => "bool".into(),
@@ -186,34 +68,12 @@ impl Gen<'_> {
             Type::Id(id) => {
                 let def = &self.resolve.types[*id];
                 if let Some(name) = &def.name {
-                    return self.path(def.owner, name);
+                    return Ok(type_name(name));
                 }
                 self.anon(&def.kind)?
             },
             other => bail!("unsupported type {other:?}"),
         })
-    }
-
-    fn path(&self, owner: TypeOwner, name: &str) -> Result<String> {
-        let TypeOwner::Interface(owner) = owner else {
-            bail!("unsupported type owned by a world");
-        };
-        if owner == self.current {
-            return Ok(type_name(name));
-        }
-        if let Some(path) = self.elsewhere.get(&owner) {
-            return Ok(format!("{path}::{}", type_name(name)));
-        }
-        let up = if self.current == self.top {
-            ""
-        } else {
-            "super::"
-        };
-        Ok(format!(
-            "{up}{}::{}",
-            module(self.resolve, owner),
-            type_name(name)
-        ))
     }
 
     fn anon(&self, kind: &TypeDefKind) -> Result<String> {
@@ -232,7 +92,7 @@ impl Gen<'_> {
             },
             TypeDefKind::Handle(Handle::Own(r) | Handle::Borrow(r)) => {
                 let def = &self.resolve.types[*r];
-                self.path(def.owner, def.name.as_deref().context("unnamed resource")?)?
+                type_name(def.name.as_deref().context("unnamed resource")?)
             },
             TypeDefKind::Type(t) => self.ty(t)?,
             TypeDefKind::Map(..) => bail!("unsupported map"),
@@ -260,7 +120,9 @@ impl Gen<'_> {
             | TypeDefKind::Map(..)
             | TypeDefKind::FixedLengthList(..)
             | TypeDefKind::Future(_)
-            | TypeDefKind::Stream(_)) => writeln!(out, "pub type {rust} = {};", self.anon(kind)?)?,
+            | TypeDefKind::Stream(_)) => {
+                self.anon(kind)?;
+            },
             TypeDefKind::Resource => {
                 writeln!(
                     out,
@@ -273,15 +135,8 @@ impl Gen<'_> {
                 )?;
             },
             TypeDefKind::Record(r) => {
-                if !self.wire_only {
-                    writeln!(
-                        out,
-                        "#[derive(Clone, Debug, PartialEq)]\npub struct {rust} {{"
-                    )?;
-                    for f in &r.fields {
-                        writeln!(out, "    pub {}: {},", ident(&f.name), self.ty(&f.ty)?)?;
-                    }
-                    writeln!(out, "}}")?;
+                for field in &r.fields {
+                    self.ty(&field.ty)?;
                 }
                 writeln!(
                     out,
@@ -299,64 +154,8 @@ impl Gen<'_> {
                 }
                 writeln!(out, "        }})\n    }}\n}}")?;
             },
-            TypeDefKind::Variant(v) => {
-                if !self.wire_only {
-                    writeln!(
-                        out,
-                        "#[derive(Clone, Debug, PartialEq)]\npub enum {rust} {{"
-                    )?;
-                    for c in &v.cases {
-                        let case = type_name(&c.name);
-                        match &c.ty {
-                            Some(t) => writeln!(out, "    {case}({}),", self.ty(t)?)?,
-                            None => writeln!(out, "    {case},")?,
-                        }
-                    }
-                    writeln!(out, "}}")?;
-                }
-                writeln!(
-                    out,
-                    "impl Wire for {rust} {{\n    fn put(&self, out: &mut Vec<u8>) {{\n        match self {{"
-                )?;
-                for (i, c) in v.cases.iter().enumerate() {
-                    let case = type_name(&c.name);
-                    match &c.ty {
-                        Some(_) => writeln!(
-                            out,
-                            "            Self::{case}(v) => {{ put_disc(out, {i}); v.put(out) }},"
-                        )?,
-                        None => writeln!(out, "            Self::{case} => put_disc(out, {i}),")?,
-                    }
-                }
-                writeln!(
-                    out,
-                    "        }}\n    }}\n    fn take(input: &mut &[u8]) -> std::io::Result<Self> {{\n        Ok(match take_disc(input)? {{"
-                )?;
-                for (i, c) in v.cases.iter().enumerate() {
-                    let case = type_name(&c.name);
-                    match &c.ty {
-                        Some(_) => {
-                            writeln!(out, "            {i} => Self::{case}(Wire::take(input)?),")?
-                        },
-                        None => writeln!(out, "            {i} => Self::{case},")?,
-                    }
-                }
-                writeln!(
-                    out,
-                    "            d => return Err(bad(format!(\"unknown {name} case {{d}}\"))),\n        }})\n    }}\n}}"
-                )?;
-            },
+            TypeDefKind::Variant(v) => self.variant_codec(out, &rust, name, v)?,
             TypeDefKind::Enum(e) => {
-                if !self.wire_only {
-                    writeln!(
-                        out,
-                        "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\npub enum {rust} {{"
-                    )?;
-                    for c in &e.cases {
-                        writeln!(out, "    {},", type_name(&c.name))?;
-                    }
-                    writeln!(out, "}}")?;
-                }
                 writeln!(
                     out,
                     "impl Wire for {rust} {{\n    fn put(&self, out: &mut Vec<u8>) {{ put_disc(out, *self as u32) }}\n    \
@@ -400,6 +199,48 @@ impl Gen<'_> {
             other => bail!("unsupported type definition `{name}`: {other:?}"),
         }
         self.out.push_str(out);
+        Ok(())
+    }
+
+    fn variant_codec(
+        &self,
+        out: &mut String,
+        rust: &str,
+        name: &str,
+        v: &wit_parser::Variant,
+    ) -> Result<()> {
+        for case in &v.cases {
+            self.opt(&case.ty)?;
+        }
+        writeln!(
+            out,
+            "impl Wire for {rust} {{\n    fn put(&self, out: &mut Vec<u8>) {{\n        match self {{"
+        )?;
+        for (i, c) in v.cases.iter().enumerate() {
+            let case = type_name(&c.name);
+            match &c.ty {
+                Some(_) => writeln!(
+                    out,
+                    "            Self::{case}(v) => {{ put_disc(out, {i}); v.put(out) }},"
+                )?,
+                None => writeln!(out, "            Self::{case} => put_disc(out, {i}),")?,
+            }
+        }
+        writeln!(
+            out,
+            "        }}\n    }}\n    fn take(input: &mut &[u8]) -> std::io::Result<Self> {{\n        Ok(match take_disc(input)? {{"
+        )?;
+        for (i, c) in v.cases.iter().enumerate() {
+            let case = type_name(&c.name);
+            match &c.ty {
+                Some(_) => writeln!(out, "            {i} => Self::{case}(Wire::take(input)?),")?,
+                None => writeln!(out, "            {i} => Self::{case},")?,
+            }
+        }
+        writeln!(
+            out,
+            "            d => return Err(bad(format!(\"unknown {name} case {{d}}\"))),\n        }})\n    }}\n}}"
+        )?;
         Ok(())
     }
 
@@ -476,13 +317,16 @@ impl Gen<'_> {
             for p in params {
                 let n = ident(&p.name);
                 let t = self.ty(&p.ty)?;
-                args.push_str(&format!(", {n}: {t}"));
+                // A pending call may be polled again. Keep its decoded arguments
+                // in the dispatch frame instead of moving them into the first poll.
+                let borrow = if f.kind.is_async() { "&" } else { "" };
+                args.push_str(&format!(", {n}: {borrow}{t}"));
                 arms.push_str(&format!("            let {n}: {t} = Wire::take(input)?;\n"));
-                call.push_str(&format!("{n}, "));
+                call.push_str(&format!("{borrow}{n}, "));
             }
             trait_src.push_str(&format!("    fn {name}(&mut self{args}) -> {ret};\n"));
             arms.push_str(&format!(
-                "            {}.put(&mut out);\n        }},\n",
+                "            finish::<()>(input)?;\n            {}.put(&mut out);\n        }},\n",
                 if f.kind.is_async() {
                     format!("block_on(|cx| handler.{name}({call}))")
                 } else {
@@ -494,7 +338,7 @@ impl Gen<'_> {
             let snake = ident(&r);
             trait_src.push_str(&format!("    fn drop_{snake}(&mut self, this: {r});\n"));
             arms.push_str(&format!(
-                "        {key:?} => handler.drop_{snake}(Wire::take(input)?),\n"
+                "        {key:?} => handler.drop_{snake}(finish(input)?),\n"
             ));
         }
         trait_src.push_str("}\n");
@@ -507,7 +351,6 @@ impl Gen<'_> {
              \x20   match String::take(input)?.as_str() {{\n{arms}\
              \x20       f => return Err(bad(format!(\"unknown function `{{f}}`\"))),\n\
              \x20   }}\n\
-             \x20   if !input.is_empty() {{ return Err(bad(\"trailing bytes\".into())); }}\n\
              \x20   Ok(out)\n\
              }}"
         )?;

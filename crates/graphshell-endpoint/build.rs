@@ -44,8 +44,7 @@ fn main() {
 
         #[cfg(feature = "wit")]
         {
-            let bound = [("projections", "crate::values::projections")];
-            let session = script_witgen::generate_with(&wit, "projection-session", &bound)
+            let session = script_witgen::generate_rpc(&wit, "projection-session")
                 .expect("projection-session binds");
             std::fs::write(out.join("projection_session.rs"), session).unwrap();
         }

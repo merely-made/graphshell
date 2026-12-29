@@ -146,6 +146,14 @@ and the [retirement ledger](#retirement-ledger).
 
   Links: area The stack · draws on stack-components D9, stack-components D14 · plans stack-components P2, stack-components P5 · stack · summary The values feature means plain native data. Callers explicitly select conversion, guest crossings and wire support.
 
+- **D16. Retire the standalone generator (Mark, 2026-12-29).** Applies
+  D7 and D14. “yeah, let's retire the standalone generator too. keep the
+  conformance tests, obviously.” Run the golden fixture and arbitrary
+  interface coverage on upstream declarations with the same adapters as
+  production. Keep comparison against an independent upstream codec.
+
+  Links: area The stack · draws on stack-components D7, stack-components D14 · plans stack-components P2, stack-components P5 · stack · summary Conformance and coverage use upstream declarations. Retire the standalone emitter while retaining independent tests of the wire.
+
 ## Scope and related plans
 
 This plan owns the cross-repository decisions, consumer cuts and deletion
@@ -493,9 +501,24 @@ Preserve Chirograph's session adapter. Do not stack two RPC envelopes.
 #### What still uses the two crates
 
 **Replacing the RPC generator is a smaller job than deleting the crates.**
-The local projection and settings transcripts below both ran over generated
-wRPC calls. They also both depended on the very types, conversions and
-checks we want to retire. Treat the following as separate deletion gates.
+Generated calls can carry both services without using `Wire` to translate
+values. They still depend on the local provider interfaces, policy and
+checks. Treat these as separate deletion gates.
+
+**D16.** `generate`, `generate_with` and `generate_interface` are retired
+along with the record, enum, variant and alias templates. The
+[golden test](../../../crates/script-witgen/tests/golden.rs) and
+[coverage tool](../../../crates/script-witgen/examples/coverage.rs) use
+the product's upstream data filter. Local adapters supply codecs, flag
+masks and opaque handles. The [conformance suite](../../../crates/script-wire/tests/conformance.rs)
+still compares independent encoders and decoders, including malformed
+values. Regenerate the snapshot with `SCRIPT_WITGEN_BLESS=1` only when
+its inputs change, inspect the diff, then rerun without that variable.
+
+**Checks.** Run `cargo test -p script-witgen -p script-wire --features script-wire/ipc --tests`
+and `cargo run -p script-witgen --example coverage -- --smith 1000 crates/script-wire/tests/wit crates/graphshell-endpoint/wit --compile`.
+Distinguish rendering an interface from compiling it. The coverage tool
+compiles all named inputs and up to 500 randomized interfaces.
 
 | Responsibility today | Replacement and deletion test |
 | --- | --- |
@@ -506,8 +529,9 @@ checks we want to retire. Treat the following as separate deletion gates.
 | `Wire`, `finish`, `Transport`, `Serve`, pipe, IPC, `block_on` and the blocking `Calls::poll_wait`. | Replace the value codec and call loop where an admitted transport exists. Keep strict malformed/trailing-byte, interrupted call, bounded frame, backpressure, simultaneous notice and IPC endpoint-transfer tests. Prove the binding can cancel a blocked wait without stalling its sibling. Retire a test-only transport with its last test, rather than introducing a production transport to match it. |
 | Native `Calls::close`, the Wasmtime resource table and `WitServer` cleanup. | The client explicitly calls `drop_session`. The component destructor in `app-host/src/projection.rs` reaches it too. Release one owned session, wake its waiter and keep the second usable. Reclaim the remainder on binding loss as `wit::serve` does today. A completed invocation is not the lifetime of a binding. |
 
-**Last references.** Move conformance and malformed-input coverage before
-removing the generated golden file and its `line-ceiling.toml` exception.
+**Last references.** Preserve conformance and malformed-input coverage
+when the old codec and its golden file retire. The generated subtree's
+`line-ceiling.toml` exception is gone.
 Check both Graphshell workspaces, `host/testing/guest-runtime-p7`'s tool and
 Wasm host, native and guest targets, and clean consumer resolves including
 Turnstone's `[patch.crates-io]` entries. A patch entry is not a live RPC
@@ -672,12 +696,80 @@ copy counts as less maintenance, not as eliminating the underlying work.
 | Ostiary's custody operation inventory, resident special cases and mismatched-answer helpers | Remove from the generic path. Move the policy and consent vocabulary to Dramatis. | P3, P4; live lapse during watch and permission parity for each operation. |
 | Work/result polling to dispatch an offered projection | Replace the handwritten exchange, keep offer lifecycle and the projection protocol. | P3 to P5; provider reconnect, stale completion and lost viewer. |
 | `blob.call`, `log.call` and `mere.reservoir.ensure` as intents, invented targets and answer-only snapshots | Delete after service cutover. Keep genuine view intents, history, ledger views and verification. | P4; the operations work with presentation unavailable. |
-| `script-witgen` | Replace client/dispatcher templates; retire value and conversion generation only where covered. | [P5 gates](#what-still-uses-the-two-crates); native types, direct handlers, generated guest crossings and clean builds. |
+| `script-witgen` | Native data and standalone emitters retired. Replace client, dispatch and codec templates; keep crossings until callers share types. | [P5 gates](#what-still-uses-the-two-crates); direct handlers, generated guest crossings and clean builds. |
 | `script-wire` | Replace the RPC codec and transports; separate size checks, crossings and lifetime ownership. | [P5 gates](#what-still-uses-the-two-crates), P6; preserve limits, cleanup and lightweight callers. |
 | Handwritten standard imports and duplicated sandbox plumbing | Retire only equivalent parts. Keep the capability and isolation policy. | P7; deterministic and denied profiles, both host families. |
 | Chirograph, Incipit, OS admission, custody, scheduling, domain semantics, real-time and shared-device paths | Retain. They solve different problems from a component ABI. | P3 to P8; host and domain invariants survive every binding. |
 
 ## Findings
+
+- **2026-12-29, D16.** Before the cut, 19 of 19 real interfaces
+  rendered but the compile check failed on `fetch`: polling moved its
+  owned request. Adapters now borrow async arguments across polls.
+  Dispatch checks the full request before invoking the handler, including
+  a resource drop. The conformance test repolls a string request and
+  checks that trailing bytes cause neither a poll nor a release.
+  After the cut all 19 real interfaces and 1,722 interfaces from 999
+  generated packages rendered. The 19 plus the first 500 generated
+  interfaces compiled together. The checked-in suite passed ten
+  conformance tests against 0.12 (including three 20,000-case property
+  tests), five transport tests including endpoint transfer, and the
+  unblessed golden comparison. The same ten conformance tests passed
+  against the RC in a separate build.
+- **2026-12-29, source accounting.** Relative to `397592d42`,
+  `script-witgen/src` fell from 683 lines to 517. The last 153 lines of
+  `lib.rs` cover call shapes, resource methods, handlers, dispatch and
+  client calls. `cross.rs` (70 lines) bridges native and guest types.
+  `script-wire/src` has 356 lines for values, 138 for pipe and IPC,
+  22 for polling and 19 for the crate root and transport traits.
+  These are responsibilities, not a net savings estimate. Replacing
+  call generation leaves the provider interfaces and the off-RPC uses.
+- **2026-12-29, RC values.** A local Windows comparison used
+  [wit-bindgen-wrpc 0.13.0-rc.3](https://docs.rs/crate/wit-bindgen-wrpc/0.13.0-rc.3)
+  and `wrpc_core::pack` and `unpack`. All 240 native samples from the six
+  interfaces encoded to identical bytes and round-tripped. Both block
+  and viewer `ViewResult` matched at 1 MiB minus one, exactly 1 MiB and
+  1 MiB plus one. Upstream rejected incomplete and trailing values.
+  Packing still materializes the payload; this is not a counting API.
+  The RC bindings for these interfaces and the services also compiled
+  for `wasm32-wasip2`. That was a compile check, not a browser run.
+- **2026-12-29, Windows package counts.** In one Cargo resolution, adding
+  RC bindings to the endpoint's conversion and crossing features changes
+  the normal package name/version count from 31 to 70 (55 to 84 with
+  build edges). Settings goes from 4 to 54 (35 to 64). For `values`
+  alone it would be 8 to 51 (31 to 60). This excludes the measuring
+  crate, includes proc macros and does not measure runtime size. Keep
+  the RPC dependency off the direct paths per D15.
+- **2026-12-29, RC transport.** On Windows, 13 projection operations
+  and two settings operations bound with generated clients and handlers.
+  Matched the local pipe on all 22 projection and 16 settings outcomes
+  and 16 settings gate checks, using in-memory duplex streams and again
+  using a fresh local named pipe per invocation within one process.
+  The private D13 release worked and reporting success without closing
+  failed the control. The direct adapters used `Cross` in place of the
+  old encode-then-decode bridge, plus conversions between `Vec<u8>`
+  and `Bytes` and explicit resource handling. They still used the real
+  `WitServer`, `SettingsServer` and their local checks. The test did
+  not replace the serializable `ipc-channel` endpoint or run Djinn.
+- **2026-12-29, stable versus RC.** [0.12](https://docs.rs/crate/wit-bindgen-wrpc/0.12.0)
+  and the RC both matched all 38 outcomes on paired Windows named
+  pipes, one per direction per invocation, using the same structural
+  conversions. With one duplex pipe using Tokio split halves, stable
+  settings passed but the projection run timed out after 60 seconds.
+  A repeat traced invocation 19: the private `release` handler had
+  finished and its empty reply had not completed the call. Changing
+  only that private operation to return a Boolean and checking the
+  acknowledgement let all 22 outcomes pass. A deliberately false
+  success still failed the provider-close assertion. This is an
+  observation about these bindings and this transport, not all pipes.
+- **2026-12-29, negative controls on both bindings.** A settings
+  snapshot reference of 1,048,577 bytes reached the generated provider
+  despite the local service's 1,048,576-byte frame limit. The upstream
+  binding was not configured with our limit. Dropping a pending notice
+  call left the provider wait live after 200 ms and a successful sibling
+  call. Explicit release ended the wait; the cancelled call could not
+  receive the reply. Require a bounded channel and an invocation
+  cancellation path separate from releasing the whole session.
 
 - **2026-12-29, native binding split.** `crates/graphshell-endpoint/build/native.rs`
   uses `wit-bindgen-rust` 0.64.1 for the six interface modules and for
@@ -833,3 +925,7 @@ copy counts as less maintenance, not as eliminating the underlying work.
   viewer, projection, settings and Woodshed notation callers select their
   adapters explicitly. RPC, guest conversions and byte budgets remain
   separate retirement gates.
+- **2026-12-29:** D16 retired the standalone generator. The
+  conformance fixture and coverage tool consume upstream data and
+  production adapters. The RPC comparison is evidence for replacing
+  the call and codec paths, not a production transport switch.

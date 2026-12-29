@@ -1,10 +1,18 @@
 use std::path::Path;
+use wit_bindgen_core::wit_parser::Resolve;
+
+mod support;
 
 #[test]
 fn conformance_bindings_are_current() {
     let wire = Path::new(env!("CARGO_MANIFEST_DIR")).join("../script-wire/tests");
-    let generated = script_witgen::generate(&wire.join("wit/conformance.wit"), "values")
+    let mut resolve = Resolve::default();
+    let pkg = resolve.push_file(wire.join("wit/conformance.wit")).unwrap();
+    let generated = support::with_adapters(&resolve, resolve.packages[pkg].interfaces["values"])
         .expect("the conformance interface binds");
+    let generated = format!(
+        "// Generated from tests/wit/conformance.wit by the golden test. Do not edit.\n{generated}"
+    );
     let golden = wire.join("generated/conformance.rs");
     if std::env::var_os("SCRIPT_WITGEN_BLESS").is_some() {
         std::fs::write(&golden, &generated).unwrap();

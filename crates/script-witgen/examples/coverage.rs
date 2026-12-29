@@ -1,6 +1,9 @@
 use std::collections::BTreeMap;
 
-use wit_parser::{Resolve, decoding::DecodedWasm};
+use wit_bindgen_core::wit_parser::{self, Resolve, decoding::DecodedWasm};
+
+#[path = "../tests/support/mod.rs"]
+mod support;
 
 #[derive(Default)]
 struct Tally {
@@ -16,7 +19,7 @@ impl Tally {
             let pkg = &resolve.packages[p];
             for (name, &id) in &pkg.interfaces {
                 self.total += 1;
-                match script_witgen::generate_interface(resolve, id) {
+                match support::with_adapters(resolve, id) {
                     Ok(code) => {
                         self.bound += 1;
                         if self.emitted.len() < 500 || show {
