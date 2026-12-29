@@ -33,7 +33,7 @@ and the [retirement ledger](#retirement-ledger).
   composes portable implementations and WASI supplies standard system
   interfaces. Apply this across the family, including our own software.
 
-  Links: area The stack · draws on mere:stack.1, mere:stack.2, mere:stack.3, mere:stack.8, mere:stack.9, wasm-components D2, wasm-components D4, pane-workspace D6 · stack · summary Component-oriented software composition through WebAssembly, WIT and WASI is the fourth architectural commitment of the Merely stack.
+  Links: area The stack · draws on mere:stack.1, mere:stack.2, mere:stack.8, wasm-components D2, wasm-components D4, pane-workspace D6 · stack · summary Component-oriented software composition through WebAssembly, WIT and WASI is the fourth architectural commitment of the Merely stack.
 
 - **D2. What must have a contract (Mark, 2026-12-29).** Refines
   `mere:stack.3`. Selected: “Every independently replaceable service,
@@ -45,14 +45,14 @@ and the [retirement ledger](#retirement-ledger).
   extending this to APIs released together across repositories (P2).
   A repository boundary alone does not yet mandate WIT.
 
-  Links: area The stack · draws on stack-components D1, mere:stack.1, mere:stack.3 · plans stack-components P1, stack-components P2 · stack · summary Every independently replaceable service has a WIT contract, including native and resident services. A contract need not put a runtime or serialization on a native call.
+  Links: area The stack · draws on stack-components D1, mere:stack.1, mere:engine-split D1 · plans stack-components P1, stack-components P2 · stack · summary Every independently replaceable service has a WIT contract, including native and resident services. A contract need not put a runtime or serialization on a native call.
 
 - **D3. Package ownership (Mark, 2026-12-29).** Refines `mere:stack.9`.
   “Domain owners publish independently versioned WIT packages. Graphshell
   owns presentation and hosting interfaces, shared tooling and composition.”
   The original C0 placement describes the implementation we are leaving.
 
-  Links: area The stack · draws on stack-components D2, mere:stack.9 · amends mere:capability-door D14 · plans stack-components P1 · stack · summary The owner versions its domain packages independently. Graphshell owns presentation, hosting, common tooling and composition.
+  Links: area The stack · draws on stack-components D2, mere:engine-split D22 · amends mere:capability-door D14 · plans stack-components P1 · stack · summary The owner versions its domain packages independently. Graphshell owns presentation, hosting, common tooling and composition.
 
 - **D4. Authority at binding and at use (Mark, 2026-12-29).** Refines
   `mere:capability-door D8`; applies `mere:stack.2`. “A generic door admits
@@ -549,11 +549,22 @@ copy counts as less maintenance, not as eliminating the underlying work.
   and `isocosm/crates/campaign-records/authority-guest/wit/world.wit`.
   Both differ in projections; the starter also differs in session calls
   (including mounts and async wait) and lacks the change-check additions.
-  Neither difference alone demonstrates a broken consumer. Turnstone,
-  Cleromancy and Isocosm authority builds copy from
-  `DEP_GRAPHSHELL_ENDPOINT_WIT`. The concurrent `mere:authoring` proposal
-  is outside the 13. Its five roles use invocation handles and relative
-  coordinates, separating a host contract from native rules in Eidetic.
+  Neither difference alone demonstrates a broken consumer.
+- **2026-12-29, exact copy sites.** Seven build scripts copy the whole
+  file from `DEP_GRAPHSHELL_ENDPOINT_WIT` for one world each: Cleromancy
+  (base authority), Turnstone (causal), Isocosm campaign records, Retinue
+  Signalman records, Woodshed and Graphshell community-list (checking),
+  plus Woodshed notation (block guest). Separately, app-host,
+  authority-host, block-host, document-host, guest-sandbox and mod-host
+  call `guest_build::materialize_wit`. Retire the whole-file step at all
+  these sites. `settings-wit/build.rs` reads that source to generate
+  bindings rather than copying it, so change its input, not its purpose.
+- **2026-12-29, authoring.** The separate
+  [authoring package](2026-12-29_common_authoring_plan.md) adds five
+  roles outside the 13: text, bytes, tree, statements and arrangement.
+  Qualify them under P7 and P8 with their owners. Invocation-local
+  handles and relative coordinates separate the host contract from the
+  native rules in Eidetic. The bindings alone do not qualify each product.
 - **2026-12-29, native path.** `crates/graphshell-endpoint/Cargo.toml`
   makes `wit` depend on `values`, not on Wasmtime. The current
   `src/wit/server.rs` bounds even direct handler results through `capped`;
@@ -576,6 +587,21 @@ copy counts as less maintenance, not as eliminating the underlying work.
   `discover(none)` used 10 and 59 for the same descriptor, plus 4 bytes
   each way on `script-wire`'s pipe. These are the current CBOR and local
   bridge representations, not upstream wRPC frames or a general ratio.
+- **2026-12-29, same sealed keyframe.** For the fixture's empty scene the
+  Chirograph reply was 534 bytes and the generated reply 510 before pipe
+  framing. Both contained the identical 507-byte sealed envelope. Changing
+  the last byte failed verification. The difference in the replies was
+  24 bytes, not a proportional reduction in the cost of a large scene.
+- **2026-12-29, upstream codec.** `wit-bindgen-wrpc` 0.12.0 generated
+  bindings for the actual `projection-relay` world. Its decoder and
+  encoder reproduced the current dispatcher's 59-byte discovery result
+  byte for byte, and the local client read that result. This is evidence
+  for replacing a codec, not for invocation-level interoperability.
+  The generated provider has three functions on `Handler` and ten
+  methods on `HandlerSession`, with no provider callback for dropping a
+  session. The current local `drop_session` reaches the provider. Keep
+  that behavior behind an adapter or upstream fix until P5 passes;
+  transport teardown alone cannot release just one of two live sessions.
 - **2026-12-29, local generator.** `crates/script-witgen/src/lib.rs`
   rejects streams, futures, maps and fixed-length lists; it drives async
   handlers with `block_on`. The Windows comparison in capability-door's

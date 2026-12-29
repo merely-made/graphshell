@@ -2759,7 +2759,7 @@ title = "Fourth architectural commitment (Mark, 2026-12-29)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
 area = "The stack"
 summary = "Component-oriented software composition through WebAssembly, WIT and WASI is the fourth architectural commitment of the Merely stack."
-draws_on = ["pane-workspace D6", "wasm-components D2", "wasm-components D4", "mere:stack.1", "mere:stack.2", "mere:stack.3", "mere:stack.8", "mere:stack.9"]
+draws_on = ["pane-workspace D6", "wasm-components D2", "wasm-components D4", "mere:stack.1", "mere:stack.2", "mere:stack.8"]
 stack = true
 
 [decisions."stack-components D2"]
@@ -2767,7 +2767,7 @@ title = "What must have a contract (Mark, 2026-12-29)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
 area = "The stack"
 summary = "Every independently replaceable service has a WIT contract, including native and resident services. A contract need not put a runtime or serialization on a native call."
-draws_on = ["stack-components D1", "mere:stack.1", "mere:stack.3"]
+draws_on = ["stack-components D1", "mere:engine-split D1", "mere:stack.1"]
 plans = ["stack-components"]
 stack = true
 
@@ -2776,7 +2776,7 @@ title = "Package ownership (Mark, 2026-12-29)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
 area = "The stack"
 summary = "The owner versions its domain packages independently. Graphshell owns presentation, hosting, common tooling and composition."
-draws_on = ["stack-components D2", "mere:stack.9"]
+draws_on = ["stack-components D2", "mere:engine-split D22"]
 amends = ["mere:capability-door D14"]
 plans = ["stack-components"]
 stack = true
