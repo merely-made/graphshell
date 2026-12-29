@@ -246,6 +246,10 @@ impl NativeIdentityUi for SystemNativeIdentityUi {
 }
 
 #[cfg(test)]
+#[path = "identity_ui/private_restore.rs"]
+mod private_restore;
+
+#[cfg(test)]
 mod shown_tests {
     use super::{shown, shown_name, shown_windows_path};
 

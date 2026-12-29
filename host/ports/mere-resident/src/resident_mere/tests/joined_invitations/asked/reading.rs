@@ -2,11 +2,21 @@
 //! in this test is the fixture's Owner. Never open an installed wallet.
 use super::*;
 use crate::friend_reading::{FriendReading, FriendReadingSettings};
-use crate::sync::paired_devices::{start_pair, wait};
+use crate::sync::paired_devices::{Device, start_pair, wait};
 use friend_reads::{Asking, Permission};
 use iroh_relay::server::{RelayConfig, Server, ServerConfig};
 use personae::InMemoryProvider;
 use std::net::Ipv4Addr;
+
+async fn devices(
+    enrolled: &Joined,
+    identity: &InMemoryProvider,
+    root: &std::path::Path,
+) -> (Device, Device) {
+    let seat = |host: &Arc<dyn ResidentCustody>| (Arc::clone(host), host.wallet_dir().unwrap());
+    let other = &enrolled.computer.custody;
+    start_pair(identity, root, seat(&enrolled.main), seat(other), |listed| listed).await
+}
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_decline_sticks_then_one_explicit_request_renews_without_asking() {
@@ -14,16 +24,8 @@ async fn a_decline_sticks_then_one_explicit_request_renews_without_asking() {
     let enrolled = joined(seed);
     let root = tempfile::tempdir().unwrap();
     let identity = InMemoryProvider::from_seed([seed; 32]);
-    let seat = |host: &Arc<dyn ResidentCustody>| (Arc::clone(host), host.wallet_dir().unwrap());
     let other = &enrolled.computer.custody;
-    let (main, peer) = start_pair(
-        &identity,
-        root.path(),
-        seat(&enrolled.main),
-        seat(other),
-        |listed| listed,
-    )
-    .await;
+    let (main, peer) = devices(&enrolled, &identity, root.path()).await;
     let mut config = ServerConfig::default();
     config.relay = Some(RelayConfig::new((Ipv4Addr::LOCALHOST, 0)));
     let server = Server::spawn(config).await.unwrap();
@@ -123,4 +125,85 @@ async fn a_decline_sticks_then_one_explicit_request_renews_without_asking() {
     assert!(issue().await.is_err());
     assert!(service.status().await.issued.is_empty());
     owner.was_asked(0);
+}
+
+/// The same browser requests both a direct permission and one through a
+/// machine. Only the latter serves pages during the withdrawal check.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "serves a browser; run by qualify-friend-read.mjs"]
+async fn serves_a_browser_through_a_joined_machine() {
+    use crate::door::page_reads::PageReads;
+    use crate::friend_reading::LABEL;
+    use crate::resident_mere_coop_identity::OwnerIdentity;
+    use graphshell_host::{coop::Signer, invitation::InvitationParty};
+    use smolweb_gateway::{network::Reach, read::ReadPolicy};
+    use std::time::Duration;
+
+    let dir = std::path::PathBuf::from(std::env::var_os("FRIEND_READING_DIR").unwrap());
+    let enrolled = joined(0x48);
+    let root = tempfile::tempdir().unwrap();
+    let identity = InMemoryProvider::from_seed([0x48; 32]);
+    let (main, peer) = devices(&enrolled, &identity, root.path()).await;
+    let mut config = ServerConfig::default();
+    config.relay = Some(RelayConfig::new((Ipv4Addr::LOCALHOST, 0)));
+    let server = Server::spawn(config).await.unwrap();
+    let relay = format!("http://{}", server.http_addr().unwrap());
+    let start = |device: &Device, name: &str| {
+        let reads = PageReads::new(ReadPolicy {
+            reach: Reach::AnyNetwork,
+            ..ReadPolicy::default()
+        });
+        let service = FriendReading::new(
+            Arc::clone(&device.custody),
+            &root.path().join(name),
+            vec![relay.parse().unwrap()],
+            FriendReadingSettings::default(),
+            Box::leak(Box::new(reads)),
+        );
+        service.use_graph(&device.host);
+        service
+    };
+    let direct = start(&main, "direct");
+    let service = start(&peer, "machine");
+    let other = &peer.custody;
+    let wallet = other.wallet_dir().unwrap();
+    let party = ResidentParty::new(Arc::clone(other), wallet.clone());
+    let endpoint = party.carrier(LABEL).unwrap().public_key().to_bytes();
+    let signer = OwnerIdentity::for_reading(Arc::clone(other), wallet, &endpoint).unwrap();
+    let writer = signer.issuer(LABEL).unwrap();
+    let master = enrolled.main.master_public_key().to_bytes();
+    direct.enable(true).await.unwrap();
+    service.enable(true).await.unwrap();
+    wait("machine grant", async || {
+        main.host.key_paired_devices().await.unwrap();
+        main.host.give_permits(8).await.unwrap();
+        peer.host.key_paired_devices().await.unwrap();
+        peer.host.reading_grant(master, writer, endpoint).await.is_ok()
+    }).await;
+    println!("serving");
+    let request = dir.join("request.json");
+    let mut issued = false;
+    let mut withdrawn = false;
+    while !dir.join("stop").exists() {
+        if !issued && let Ok(asking) = std::fs::read(&request) {
+            let file = direct.issue(&asking).await.unwrap();
+            assert!(Permission::open(&file).unwrap().machine.is_none());
+            std::fs::write(dir.join("direct.json"), file).unwrap();
+            let file = service.issue(&asking).await.unwrap();
+            assert!(Permission::open(&file).unwrap().machine.is_some());
+            std::fs::write(dir.join("permission.part"), file).unwrap();
+            std::fs::rename(dir.join("permission.part"), dir.join("permission.json")).unwrap();
+            issued = true;
+        }
+        if !withdrawn && dir.join("withdraw").exists() {
+            let issued = service.status().await.issued;
+            assert_eq!(issued.len(), 1);
+            service.withdraw(&issued[0].0).unwrap();
+            std::fs::write(dir.join("withdrawn"), []).unwrap();
+            withdrawn = true;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    service.enable(false).await.unwrap();
+    direct.enable(false).await.unwrap();
 }
