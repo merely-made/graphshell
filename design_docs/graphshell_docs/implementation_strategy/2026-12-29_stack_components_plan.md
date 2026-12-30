@@ -236,9 +236,15 @@ criteria. The detailed work has one home per subject:
   governs browser execution. [Script identity](2026-12-22_script_identity_plan.md)
   governs the artifact and its updates.
 - [Applications and panes](2026-12-19_pane_workspace_plan.md) D6 and D7,
-  [commands](2026-12-14_command_surfaces_plan.md) D23 to D28 and
-  [mod projects](2026-11-25_mod_projects_plan.md): one runner, editable
+  [commands](2026-12-14_command_surfaces_plan.md) D23 to D28 and D33,
+  and [mod projects](2026-11-25_mod_projects_plan.md): one runner, editable
   workflows, permissions, inspection, replacement and recovery.
+- [Authoring handoff](2026-12-29_common_authoring_plan.md#from-a-command-to-an-owner-result):
+  Graphshell distributes the five scoped `propose` interfaces (common-authoring
+  D1). They do not replace independently versioned domain services (D3).
+  Cargo metadata locates the WIT source. Check language-neutral, offline
+  bundle delivery under D12 separately from guest execution under P7 and
+  product integration under P8.
 - [Hosting contract](../technical_architecture/2026-12-06_hosting_contract.md)
   and [projection offers](2026-10-30_app_projection_offers.md): mounting,
   relay, disclosures and the current application-provider exchange.

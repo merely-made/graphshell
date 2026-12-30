@@ -1,6 +1,7 @@
 # Common authoring components
 
-**Status: in progress, 2026-12-29.** Host contract and component binding.
+**Status: in progress, 2026-12-30.** Native bindings exist. The command
+handoff and browser qualification below remain open.
 The native decisions are in
 `eidetic/design_docs/eidetic_docs/implementation_strategy/2026-12-29_authoring_plan.md`.
 
@@ -51,6 +52,44 @@ part and an unchanged historical citation follow the
 [document parts plan](2026-12-24_document_parts_plan.md) and
 eidetic:authoring D3/D6. A transfer across documents derives.
 
+## From a command to an owner result
+
+Integration checks for [command surfaces](2026-12-14_command_surfaces_plan.md) C1, C2,
+C6c and C7 and [stack components](2026-12-29_stack_components_plan.md) D2–D4,
+D10 and D12. A command can ask for a proposal or for a change. A successful
+proposal completes the former. Only the owner can confirm the latter.
+
+| Boundary | What crosses it | What stays behind |
+| --- | --- | --- |
+| Control to command | Reference to a named command, argument sources and independent source and destination rules | Placement, shortcut and appearance. Saving a script through C7 edits the definition, not a document. |
+| Command to runner | Hest operation, schema and effect, live offer and target, run and call identity | Incipit keeps the program revision and pending ticket. Resolve the versioned WIT role and domain meaning separately from the provider choice. |
+| Host to tool, when used | A fresh invocation with scoped handles and relative values; a typed proposal or refusal comes back | The host correlates the reply to the call. Real addresses, owner revisions, durable part IDs and permission checks stay private. |
+| Host to owner | For a reviewed proposal, Eidetic's `Request` binds request ID, author, owner, target, expected version, schema and typed operations | The owner rechecks authority and base at use, validates the change and reports its own outcome. A native domain command can go directly to its owner. |
+
+**Done when:** exercise both paths from a named command:
+
+- **Review an edit.** Run a scoped text tool. Show the proposal privately.
+  Cancel without writing. Change the source before applying and reject the
+  stale request. Explicit refresh must produce a separate comparison only
+  for proven untouched ranges. Revoke access while reviewing and refuse
+  application even if the bytes still match. Discard a late reply to an
+  obsolete call. Refreshing a reading must never run the tool.
+- **Clip to notebook.** Run [C6c](2026-12-14_command_surfaces_plan.md#c6c-author-buttons-and-groups)
+  through Knot's evidence-bearing `InsertKnotClipV2`, not a text splice.
+  Keep the original citation and selectors, bind the note separately and
+  check its base. Fail citation storage after the note saves. Report the
+  saved passage and missing citation separately; never repeat the insertion
+  to repair the evidence.
+
+For either path, correlate each owner request with its
+[Incipit ticket](../../../host/crates/incipit/src/application.rs) and target.
+Preserve the typed owner result alongside [Hest status](../../../crates/hest/src/invocation.rs):
+`Done` alone cannot distinguish a completed comparison, an applied edit
+and durable storage. Submission and acceptance prove none of these.
+Preserve the completed prefix and unattempted targets. If a write
+may have happened but confirmation was lost, reconcile with the owner
+before offering a retry ([C2](2026-12-14_command_surfaces_plan.md#c2-presets-composition-and-completion)).
+
 ## Standards and conversions
 
 [WIT](https://component-model.bytecodealliance.org/design/wit.html) describes
@@ -68,11 +107,21 @@ starts after the editor resolves composition and selection.
 
 ## Findings
 
-- 2026-12-29. `crates/graphshell-endpoint/build.rs` publishes a single
-  package directory. Putting a second package inside it would change
-  existing directory consumers. The independent metadata key preserves them.
+- 2026-12-29. `crates/graphshell-endpoint/build.rs` originally published a
+  single package directory. Separate `wit` and `authoring_wit` Cargo metadata
+  keys preserve directory consumers.
 - 2026-12-29. `host/crates/script/guest-sandbox` supplies the metered engine,
   store and WASI floor. Component composition needs no new execution engine.
+- 2026-12-30. `knot-editor/apps/desktop/src/authoring.rs::propose` checks
+  the component digest, source stamp and requested scope through the host's
+  admission callback and returns a private text review. This native entry
+  point does not itself register a command or qualify browser execution.
+- 2026-12-30. `turnstone/src/knot_authoring/insert_clip.rs` waits for a
+  change and resolves the note again after acceptance before reporting
+  Saved. Errors become Rejected. In `knot-editor/crates/knot-editor/src/endpoint.rs`,
+  `append_clip_to_current` saves text before recording the citation. A
+  citation failure can therefore reach the caller as an error after a
+  successful save. A single rejection status loses that distinction.
 
 ## Progress
 

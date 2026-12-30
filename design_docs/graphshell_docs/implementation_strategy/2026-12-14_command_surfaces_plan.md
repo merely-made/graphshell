@@ -1257,6 +1257,15 @@ Change focus to Map and verify the named source and destination, then
 revoke the destination during the prompt and check that neither note
 changes. Exercise the same command from a shortcut and a menu.
 
+Apply [C6a](#c6a-compose-and-inspect-in-place) with the Inspector closed.
+Each surface obtains its own offer. While the picker is open, edit the
+shared script: the running call keeps its original revision (D27). In a
+separate run, open another arrangement that keeps Read but replaces the
+source documents (`turnstone/design_docs/2026-12-01_graphshell_synthesis_plan.md`
+D125). Refuse the stale source without writing to either note.
+Check evidence and partial completion
+against the [authoring handoff](2026-12-29_common_authoring_plan.md#from-a-command-to-an-owner-result).
+
 Place the button twice. Reshape one copy, cancel and check both. Apply
 a local radius change, switch icons, shrink the toolbar and reopen it at
 full width. Check the saved radius on that copy alone. Verify an imported
