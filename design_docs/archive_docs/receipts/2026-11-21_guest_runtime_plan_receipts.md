@@ -698,3 +698,41 @@ cd host && cargo run
 Origin: Mere's former `crates/probes/wasmtime-async-p1`, a local probe that was
 never tracked. `guest/` and `host/` are each their own workspace root with their
 own `Cargo.lock`, outside the host workspace.
+
+## 2026-12-29: current async guests
+
+Graphshell `224d829c1` plus this change, Windows, Wasmtime 51.0.0.
+Ran [the P7 command with a browser and timings](../../../host/testing/guest-runtime-p7/README.md#run)
+from the root. Local logs and component inputs in
+`Code/testing/graphshell/2026-12-29-p7-carriers/` (`p7-qualified.txt`,
+`qualified/`). Each original component was built once and checked by
+SHA-256 across both Pulley compilations. The host imported only
+`env.wasmtime_fiber_init` and `env.wasmtime_fiber_switch`.
+
+- Native Pulley64, Node 24.11.0 with JSPI enabled and headless Chrome
+  159.0.8154.113: 22 projection outcomes matched the generated pipe
+  reference. One session closed and none remained. Changing entry 3
+  produced the first mismatch at 3. The RPC reference uses the RC; the
+  page actually runs the component.
+- All 13 document cases in each JS runtime matched the native control,
+  including fuel and peak memory. The import-free loop consumed 2,000,000
+  fuel. Memory peaks were 26,279,936 and 59,834,368 bytes at the 32 and
+  64 MiB limits. With persistent turns and overlapping entry, trap and
+  fresh attach, cross-cap comparison and a wrong expectation, 17/17
+  checks passed. The projection and document runs counted 7 and 160
+  fiber switches and checked complete teardown. Separate controls rejected
+  missing JSPI, an absent native report and a one-unit fuel discrepancy
+  (`negative.txt`).
+
+| Host | Projection run only, ms | Document set turn, ms |
+| --- | ---: | ---: |
+| Native compiler | 6.473 | 0.0079 |
+| Native Pulley64 | 184.120 | 0.0507 |
+| Node, Pulley32 | 165.361 | 0.072 |
+| Chromium, Pulley32 | 168.000 | 0.072 |
+
+Medians, 15 native rounds and seven JS projection rounds. The JS turn
+measurement uses 200 turns per round. Treat as a single machine reading;
+other runs varied with host load. The old browser-engine comparison
+is archived above. This run does not replace it or time a real DOM or
+network fetch.

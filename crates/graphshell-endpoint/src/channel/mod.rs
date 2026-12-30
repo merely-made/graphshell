@@ -2,6 +2,8 @@
 //! The OS adapters own message limits and hang-up, not WIT codecs or dispatch.
 #[cfg(feature = "wit-ipc")]
 pub mod ipc;
+#[cfg(all(test, feature = "wrpc", feature = "wit-testkit"))]
+mod pending;
 #[cfg(any(unix, windows))]
 pub mod pipe;
 
@@ -35,10 +37,12 @@ pub trait Transport: Send {
     fn call(&mut self, frame: Vec<u8>) -> io::Result<Vec<u8>>;
 }
 
+/// A binding may dispatch several independent calls concurrently. Unary
+/// pipe and IPC transports still serialize on each individual connection.
 pub trait Serve {
     /// # Errors
     /// Returns the first transport or service error.
-    fn serve(self, reply: impl AsyncFnMut(&[u8]) -> io::Result<Vec<u8>>) -> io::Result<()>;
+    fn serve(self, reply: impl AsyncFn(&[u8]) -> io::Result<Vec<u8>>) -> io::Result<()>;
 }
 
 // A quiet notice wait must not keep a dead peer's sessions alive. Receive

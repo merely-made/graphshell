@@ -33,6 +33,7 @@ members = [
     "crates/script/wasi-host",
     "crates/script/wasm-tests",
     "crates/system/djinn-testkit",
+    "testing/service-carrier",
     "crates/system/fetch",
     "crates/system/fetch/gemini",
     "crates/system/fetch/ipfs",

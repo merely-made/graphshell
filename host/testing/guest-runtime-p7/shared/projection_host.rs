@@ -1,7 +1,7 @@
-use graphshell_endpoint::wit::bindings::{Handler, Session};
+use graphshell_endpoint::wit::WitServer;
+use graphshell_endpoint::wit::bindings::Session;
 use graphshell_endpoint::wit::testkit::{CALLS_BEFORE_REVOCATION, CountdownGate, FixtureEndpoint};
-use graphshell_endpoint::wit::{self, WitServer};
-use wasmtime::component::{Component, HasSelf, Linker, Resource, ResourceTable};
+use wasmtime::component::{Component, HasSelf, Linker};
 use wasmtime::{Engine, Store};
 
 pub struct SessionRep(Session);
@@ -12,10 +12,18 @@ wasmtime::component::bindgen!({
         "../../../crates/script/app-host/guest-projection/wit",
     ],
     world: "mere:projection-test/projection-consumer",
+    imports: { default: async },
     with: { "mere:script/projection-session.session": SessionRep },
 });
 
-use mere::script::projection_session as ps;
+use mere::script::{projection_session as ps, projections, scenes, scores};
+
+graphshell_endpoint::cross_session_values!(mere::script);
+type Service = Box<Server>;
+
+#[path = "../../../crates/script/app-host/src/projection/imports.rs"]
+mod imports;
+use imports::Imports;
 
 pub type Server = WitServer<FixtureEndpoint, CountdownGate>;
 
@@ -24,102 +32,6 @@ pub fn server() -> Server {
         FixtureEndpoint::default(),
         CountdownGate::new(CALLS_BEFORE_REVOCATION),
     )
-}
-
-fn wire(f: wit::Failure) -> ps::Failure {
-    match f {
-        wit::Failure::Revoked => ps::Failure::Revoked,
-        wit::Failure::Expired => ps::Failure::Expired,
-        wit::Failure::TooLarge(n) => ps::Failure::TooLarge(n),
-        wit::Failure::Refused(s) => ps::Failure::Refused(s),
-        wit::Failure::Malformed(s) => ps::Failure::Malformed(s),
-    }
-}
-
-fn notice(n: wit::Notice) -> ps::Notice {
-    ps::Notice {
-        epoch: n.epoch,
-        revision: n.revision,
-    }
-}
-
-pub struct Host {
-    pub table: ResourceTable,
-    pub server: Server,
-}
-
-impl Host {
-    fn session(&self, s: &Resource<SessionRep>) -> Session {
-        self.table
-            .get(s)
-            .map(|r| r.0.clone())
-            .unwrap_or(Session(Vec::new()))
-    }
-}
-
-impl ps::Host for Host {
-    fn discover(&mut self) -> Result<Vec<u8>, ps::Failure> {
-        self.server.discover().map_err(wire)
-    }
-    fn open(&mut self, request: Vec<u8>) -> Result<(Resource<SessionRep>, Vec<u8>), ps::Failure> {
-        let (session, opened) = self.server.open(request).map_err(wire)?;
-        let res = self
-            .table
-            .push(SessionRep(session))
-            .map_err(|e| ps::Failure::Refused(e.to_string()))?;
-        Ok((res, opened))
-    }
-}
-
-impl ps::HostSession for Host {
-    fn snapshot(&mut self, s: Resource<SessionRep>, ask: Vec<u8>) -> Result<Vec<u8>, ps::Failure> {
-        let s = self.session(&s);
-        self.server.session_snapshot(&s, ask).map_err(wire)
-    }
-    fn fetch(&mut self, s: Resource<SessionRep>, address: Vec<u8>) -> Result<Vec<u8>, ps::Failure> {
-        let s = self.session(&s);
-        self.server.session_fetch(&s, address).map_err(wire)
-    }
-    fn chunk(
-        &mut self,
-        s: Resource<SessionRep>,
-        address: Vec<u8>,
-        offset: u64,
-        length: u32,
-    ) -> Result<Vec<u8>, ps::Failure> {
-        let s = self.session(&s);
-        self.server
-            .session_chunk(&s, address, offset, length)
-            .map_err(wire)
-    }
-    fn resume(&mut self, s: Resource<SessionRep>, request: Vec<u8>) -> Result<Vec<u8>, ps::Failure> {
-        let s = self.session(&s);
-        self.server.session_resume(&s, request).map_err(wire)
-    }
-    fn intent(&mut self, s: Resource<SessionRep>, call: Vec<u8>) -> Result<Vec<u8>, ps::Failure> {
-        let s = self.session(&s);
-        self.server.session_intent(&s, call).map_err(wire)
-    }
-    fn suspend(&mut self, s: Resource<SessionRep>) -> Result<(), ps::Failure> {
-        let s = self.session(&s);
-        self.server.session_suspend(&s).map_err(wire)
-    }
-    fn take_notice(&mut self, s: Resource<SessionRep>) -> Option<ps::Notice> {
-        let s = self.session(&s);
-        self.server.session_take_notice(&s).map(notice)
-    }
-    fn wait_notice(&mut self, s: Resource<SessionRep>) -> Result<ps::Notice, ps::Failure> {
-        let s = self.session(&s);
-        self.server
-            .session_wait_notice(&s)
-            .map(notice)
-            .map_err(wire)
-    }
-    fn drop(&mut self, s: Resource<SessionRep>) -> wasmtime::Result<()> {
-        let rep = self.table.delete(s)?;
-        self.server.drop_session(rep.0);
-        Ok(())
-    }
 }
 
 pub struct Projection {
@@ -131,7 +43,7 @@ pub struct Projection {
 }
 
 pub struct Started {
-    store: Store<Host>,
+    store: Store<Imports>,
     guest: ProjectionConsumer,
     output: crate::stubs::StubOutput,
 }
@@ -139,15 +51,11 @@ pub struct Started {
 pub fn start(engine: &Engine, component: &Component) -> wasmtime::Result<Started> {
     let mut linker = Linker::new(engine);
     let output = crate::stubs::add_wasi_stubs(&mut linker)?;
-    ps::add_to_linker::<Host, HasSelf<Host>>(&mut linker, |h| h)?;
-    let mut store = Store::new(
-        engine,
-        Host {
-            table: ResourceTable::new(),
-            server: server(),
-        },
-    );
-    let guest = ProjectionConsumer::instantiate(&mut store, component, &linker)?;
+    ps::add_to_linker::<Imports, HasSelf<Imports>>(&mut linker, |h| h)?;
+    let mut store = Store::new(engine, Imports::new(Box::new(server())));
+    let guest = crate::config::drive(ProjectionConsumer::instantiate_async(
+        &mut store, component, &linker,
+    ))?;
     Ok(Started {
         store,
         guest,
@@ -157,12 +65,15 @@ pub fn start(engine: &Engine, component: &Component) -> wasmtime::Result<Started
 
 impl Started {
     pub fn run(mut self) -> wasmtime::Result<Projection> {
-        let transcript = self.guest.call_run(&mut self.store)?;
-        let host = self.store.data();
+        let transcript = crate::config::drive(
+            self.store
+                .run_concurrent(async |accessor| self.guest.call_run(accessor).await),
+        )??;
+        let server = self.store.data().service.as_ref().expect("fixture server");
         Ok(Projection {
             transcript,
-            closed_sessions: host.server.gate.closed.len(),
-            open_sessions: host.server.open_sessions(),
+            closed_sessions: server.gate.closed.len(),
+            open_sessions: server.open_sessions(),
             stderr: self.output.stderr(),
             wasi_calls: self.output.calls(),
         })

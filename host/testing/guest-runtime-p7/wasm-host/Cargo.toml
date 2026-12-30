@@ -11,11 +11,6 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-wasmtime = { version = "51", default-features = false, features = ["runtime", "pulley", "component-model"] }
-graphshell-endpoint = { path = "../../../../crates/graphshell-endpoint", features = ["wit-testkit"] }
+wasmtime = { version = "51", default-features = false, features = ["runtime", "pulley", "component-model-async", "custom-fiber"] }
+graphshell-endpoint = { path = "../../../../crates/graphshell-endpoint", features = ["wit-testkit", "value-cross"] }
 serde_json = "1"
-wasmtime-wasi = { version = "51", default-features = false, features = ["p2"], optional = true }
-
-[features]
-async = ["wasmtime/async"]
-wasi = ["dep:wasmtime-wasi"]

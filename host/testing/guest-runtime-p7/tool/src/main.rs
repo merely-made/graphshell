@@ -141,6 +141,14 @@ fn native(args: &[&str]) -> Result<()> {
         got.len(),
         results.len()
     );
+    if !rt.is_pulley()
+        || got != want
+        || got == altered
+        || run["closedSessions"] != 1
+        || run["openSessions"] != 0
+    {
+        return Err("native projection control failed".into());
+    }
     Ok(())
 }
 

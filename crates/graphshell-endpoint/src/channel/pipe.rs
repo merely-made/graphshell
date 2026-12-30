@@ -65,7 +65,7 @@ impl Transport for Client {
 }
 
 impl Serve for Server {
-    fn serve(self, reply: impl AsyncFnMut(&[u8]) -> io::Result<Vec<u8>>) -> io::Result<()> {
+    fn serve(self, reply: impl AsyncFn(&[u8]) -> io::Result<Vec<u8>>) -> io::Result<()> {
         let Self {
             mut rx,
             mut tx,
@@ -102,4 +102,10 @@ fn disconnect_interrupts_a_pending_invocation() {
 #[test]
 fn partial_length_is_not_a_clean_hangup() {
     assert!(read_frame(&mut &[1, 2][..], 32).is_err());
+}
+
+#[cfg(all(feature = "wrpc", feature = "wit-testkit"))]
+#[test]
+fn pending_generated_wait_observes_delivery_hangup_and_illegal_pipelining() {
+    super::pending::exercise(pair, |client, frame| write_frame(&mut client.tx, frame));
 }

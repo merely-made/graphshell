@@ -190,6 +190,13 @@ and the [retirement ledger](#retirement-ledger).
 
   Links: area The stack · amends stack-components D16 · draws on stack-components D17 · plans stack-components P5 · stack · summary Keep a frozen, test-only value oracle against both upstream lines. Retire the generator, production codec and dispatch.
 
+- **D22. Compare admitted carriers (Mark, 2026-12-29).** Applies D6,
+  D17 and D19. “Qualify both plain delivery and one wRPC invocation per
+  Yamux stream on a real Djinn-admitted local connection. Keep Yamux
+  test-only, without choosing a production carrier.”
+
+  Links: area The stack · draws on stack-components D6, stack-components D17, stack-components D19 · plans stack-components P5, stack-components P6 · stack · summary Compare plain service delivery and one invocation per Yamux stream after Djinn admission. Yamux is a test dependency, not a production selection.
+
 ## Scope and related plans
 
 This plan owns the cross-repository decisions, consumer cuts and deletion
@@ -563,15 +570,39 @@ path. The following is the actual division of work:
 - `cargo run -p graphshell-endpoint --example coverage -- --smith 1000 crates/graphshell-endpoint/tests/wit crates/graphshell-endpoint/wit --compile`
   renders all interfaces and compiles the named inputs plus up to 500
   randomized interfaces with the upstream generator.
-- The P7 [native reference](../../../host/testing/guest-runtime-p7/README.md)
-  runs without the older browser control. Exercise the page separately.
-  Consumer resolution must succeed after the two Cargo patch entries
-  disappear. Turnstone removed both in `f1491f16`.
+- [P7](../../../host/testing/guest-runtime-p7/README.md) runs the same
+  guests on native and browser Pulley. Only its independent projection
+  reference uses RPC. Turnstone removed both Cargo patch entries in
+  `f1491f16`.
 
-**Still open for shipping RPC:** qualify the released upstream line, the
-application's admitted carrier, cancellation and backpressure on that
-carrier, and P6 for streaming. These are not reasons to retain either
-superseded crate. The Chirograph CBOR stream is unchanged.
+#### Admitted local carriers (D22)
+
+The [test host](../../../host/testing/service-carrier/README.md) uses
+Djinn's real local listener, peer facts, app admission and challenge.
+Check an ungranted app and a refused channel before the successful
+exchange. After Ostiary's `ChannelOpened`, both ends have one byte
+stream. Compare two bindings of the same generated clients and servers:
+
+| Binding | Unit of delivery | What happens to another call? |
+| --- | --- | --- |
+| Plain | One wRPC request through its root close, then the response. Repeat on the same connection. | A waiting call holds the connection. End it on loss. |
+| Yamux, test only | One invocation per independently flow-controlled stream. wRPC paths belong to values **inside** the invocation. | Keep driving the connection and polling other calls. A stalled or reset stream does not end a sibling. |
+
+The provider and its authority live for the binding, not the stream.
+Recheck on use. Interrupt pending waits on release or lapse. On transport
+loss clean up the whole binding and reject its keys on reconnect.
+Cancellation stops the waiter; it does not roll back a committed operation.
+A caller missing a release acknowledgement can retry on the same binding
+without closing the successor.
+
+**Still open for shipping RPC:** rerun against the released upstream line.
+Select and qualify the actual application carrier, including real launch,
+service/version negotiation and grant changes, end-to-end cancellation
+and resource budgets under load. D22 tests a local app and provider in one
+process with a disposable grant. It neither installs a resident nor
+implements P3 or the product paths in P6. Keep D13's private release.
+These are not reasons to retain the retired crates. The Chirograph CBOR
+stream is unchanged.
 
 **Upstream scope.** [wRPC #265](https://github.com/bytecodealliance/wrpc/issues/265)
 tracks resource drop for Rust and Go. The [wire specification](https://github.com/bytecodealliance/wrpc/blob/main/SPEC.md#resources)
@@ -612,6 +643,16 @@ streams. Existing range reads stay useful for actual random access.
   revoked grant or loss. Release reservations and discard private staging.
   Never apply a partial diff or advance the last acknowledged revision.
   Reuse the session's resume rules. A stream is not a new replay protocol.
+
+**What the RC establishes.** A [private test world](../../../crates/graphshell-endpoint/tests/streaming/fixture.rs)
+returns `tuple<stream<u8>, future<result<_, string>>>`. Drive the body,
+completion and invocation I/O together. The ready-stream control shows
+that a small producer chunk and a bounded connection do not bound the
+encoded value. Pace the source, and enforce inbound limits before the
+decoder allocates, independently of sender behavior. The fixture checks
+delivered chunks and total staged data, not hostile decoder allocations.
+Its over-limit sealed keyframe exercises the wire, not the large graph
+workload. Production WIT and the existing inline ceiling have not changed.
 
 **Done when** transfers below, at and above the inline and total limits
 behave as specified. Replay the large graph workload on the actual
@@ -739,6 +780,20 @@ copy counts as less maintenance, not as eliminating the underlying work.
 
 ## Findings
 
+- **2026-12-29, D22.** Both admitted paths matched the projection and
+  settings transcripts on Windows and Linux. The extra framing on Yamux
+  allowed a settings read during both a quiet notice wait and a blocked
+  large response. A negative control exposed an invocation reset ending
+  the whole connection. Handle Yamux's `WriteZero` on that stream and
+  continue driving the connection. Connection errors still end the binding.
+  [Measurements and controls](../../archive_docs/receipts/2026-12-29_stack_components_plan_receipts.md).
+- **2026-12-29, D8.** RC.3 coalesced an always-ready producer's entire
+  keyframe into one value. Pacing controlled production under backpressure.
+  The streamed result remained private on cancellation, late refusal,
+  length failure, corruption and lapse. These are native test bindings;
+  [P7](2026-11-21_guest_runtime_plan.md#p7-a-guest-on-wasmtime-in-a-page-d9)
+  separately runs actual async components, not this RPC or stream.
+
 - **2026-12-29, dependency check.** Counting distinct package names
   including the caller with `cargo tree -e normal`: endpoint values 8,
   value-size 12, direct `wit,value-cross` 35, RPC qualification 80.
@@ -764,10 +819,9 @@ copy counts as less maintenance, not as eliminating the underlying work.
   transferred IPC, nested relay, loss during a quiet wait, malformed
   release, duplicate release and a missing reply. The Windows app-host
   and owner suites exercised Wasmtime. The P7 reference independently
-  wrote all 22 outcomes. Both the older default P7 control and
-  `wasm32-unknown-unknown` page host still fail on their shared Wasmtime
-  imports and stale signatures; see [P7](../../../host/testing/guest-runtime-p7/README.md).
-  Crate retirement is not browser parity.
+  wrote all 22 outcomes. At retirement the browser and native P7 hosts
+  failed on stale imports and signatures. The subsequent P7 restoration
+  above addresses that separate failure.
 
 - **2026-12-29, D16.** Before the cut, 19 of 19 real interfaces
   rendered but the compile check failed on `fetch`: polling moved its
@@ -999,3 +1053,6 @@ copy counts as less maintenance, not as eliminating the underlying work.
   the qualification bindings for projection and settings. Direct and
   component builds stay independent. P5 production transport and P6
   large-value work remain open.
+- **2026-12-29:** D22 compared plain and Yamux on the admitted local
+  stream, including P6's test transfer and failure paths. P7 of the
+  guest runtime plan runs the current async guests in Chromium again.

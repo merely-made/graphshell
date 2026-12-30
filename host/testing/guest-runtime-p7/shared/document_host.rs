@@ -4,6 +4,7 @@ use wasmtime::{Engine, ResourceLimiter, Store, StoreLimits, StoreLimitsBuilder};
 wasmtime::component::bindgen!({
     path: "../../../crates/script/wit",
     world: "document-core",
+    exports: { default: async },
 });
 
 use mere::script::document::{DocumentQuery, DocumentView, Mutation, ViewNode};
@@ -274,7 +275,30 @@ impl mere::script::caps::Host for ScriptHost {
     }
 }
 
-impl mere::script::net::Host for ScriptHost {
+impl mere::script::net::Host for ScriptHost {}
+
+impl<T: Send + 'static> mere::script::net::HostWithStore<T> for HasSelf<ScriptHost> {
+    async fn fetch(
+        accessor: &wasmtime::component::Accessor<T, Self>,
+        req: mere::script::net::Request,
+    ) -> Result<mere::script::net::Response, String> {
+        // Exercise a pending import, including a wake, without granting network I/O.
+        let result = accessor.with(|mut host| host.get().fetch(req));
+        let mut yielded = false;
+        std::future::poll_fn(|cx| {
+            if std::mem::replace(&mut yielded, true) {
+                std::task::Poll::Ready(())
+            } else {
+                cx.waker().wake_by_ref();
+                std::task::Poll::Pending
+            }
+        })
+        .await;
+        result
+    }
+}
+
+impl ScriptHost {
     fn fetch(
         &mut self,
         req: mere::script::net::Request,
@@ -386,8 +410,10 @@ impl Script {
         store.limiter(|h| &mut h.limits);
         store.set_fuel(limits.fuel.unwrap_or(UNLIMITED_FUEL))?;
         store.set_epoch_deadline(UNLIMITED_EPOCHS);
-        let guest = DocumentCore::instantiate(&mut store, component, linker)?;
-        guest.call_activate(&mut store)?;
+        let guest = crate::config::drive(DocumentCore::instantiate_async(
+            &mut store, component, linker,
+        ))?;
+        crate::config::drive(guest.call_activate(&mut store))?;
         Ok(Script {
             store,
             guest,
@@ -413,7 +439,10 @@ impl Script {
                 kind: kind.into(),
                 payload: payload.into(),
             };
-            match self.guest.call_handle_event(&mut self.store, &event) {
+            let turn = crate::config::drive(self.store.run_concurrent(async |accessor| {
+                self.guest.call_handle_event(accessor, event).await
+            }));
+            match turn.and_then(std::convert::identity) {
                 Err(error) => {
                     self.ended = true;
                     trapped(&error)

@@ -36,11 +36,11 @@ async function projectionP7(load) {
     const t0 = performance.now();
     const host = await PulleyHost.create(files.host);
     const t1 = performance.now();
-    host.load(SLOT.projection, files.projection);
+    await host.load(SLOT.projection, files.projection);
     const t2 = performance.now();
-    host.projectionStart();
+    await host.projectionStart();
     const t3 = performance.now();
-    const result = host.projectionRun();
+    const result = await host.projectionRun();
     const t4 = performance.now();
     if (JSON.stringify(result.transcript) !== JSON.stringify(reference)) {
       throw new Error('Pulley projection run differs from the reference');
@@ -50,6 +50,7 @@ async function projectionP7(load) {
     deserialize.push(t2 - t1);
     start.push(t3 - t2);
     run.push(t4 - t3);
+    await host.close();
   }
   return {
     loadCompileInstantiateAndRun: summary(total),
@@ -67,54 +68,57 @@ async function documentP7(load) {
   for (let round = 0; round < TURN_ROUNDS; round += 1) {
     deserialize.push((await timed(() => host.load(SLOT.document, bytes))).ms);
     attach.push((await timed(() => host.attach({ guest: 'document' }))).ms);
-    const { ms, value } = await timed(() => {
+    const { ms, value } = await timed(async () => {
       let last;
-      for (let i = 0; i < TURNS; i += 1) last = host.deliver('set', 'x');
+      for (let i = 0; i < TURNS; i += 1) last = await host.deliver('set', 'x');
       return last;
     });
     if (value.outcome !== 'applied' || value.revision !== TURNS) throw new Error('Pulley set turns did not all apply');
     turn.push(ms / TURNS);
-    host.detach();
+    await host.detach();
   }
+  await host.close();
   return { deserializeGuest: summary(deserialize), attach: summary(attach), setTurn: summary(turn) };
 }
 
 async function bombP7(load) {
   const host = await PulleyHost.create(await load('build/host.wasm'));
-  host.load(SLOT.bomb, await load('build/bomb.pulley32.cwasm'));
+  await host.load(SLOT.bomb, await load('build/bomb.pulley32.cwasm'));
   const ms = [];
   for (let round = 0; round < TURN_ROUNDS; round += 1) {
-    host.attach({ guest: 'bomb', memoryCap: BOMB_CAP });
+    await host.attach({ guest: 'bomb', memoryCap: BOMB_CAP });
     const { ms: took, value } = await timed(() => host.deliver('grow'));
     if (value.outcome !== 'trapped' || value.growthsDenied < 1) throw new Error('Pulley bomb was not denied by the cap');
     ms.push(took);
-    host.detach();
+    await host.detach();
   }
+  await host.close();
   return summary(ms);
 }
 
 async function loopP7(load) {
   const host = await PulleyHost.create(await load('build/host.wasm'));
-  host.load(SLOT.bomb, await load('build/bomb.pulley32.cwasm'));
+  await host.load(SLOT.bomb, await load('build/bomb.pulley32.cwasm'));
   const readings = {};
   for (const fuel of LOOP_FUEL) {
     const ms = [];
     for (let round = 0; round < TURN_ROUNDS; round += 1) {
-      host.attach({ guest: 'bomb', fuel });
+      await host.attach({ guest: 'bomb', fuel });
       const { ms: took, value } = await timed(() => host.deliver('loop'));
       if (value.outcome !== 'trapped' || !value.message.includes('all fuel consumed')) throw new Error('loop was not cut off by fuel');
       ms.push(took);
-      host.detach();
+      await host.detach();
     }
     readings[`fuel_${fuel}`] = summary(ms);
   }
+  await host.close();
   return readings;
 }
 
 export async function timeAll(load) {
   return {
     note: 'Medians over the rounds named. Each timed run is checked (transcript equal, turns applied, traps as expected).',
-    projection_20_call_script: await projectionP7(load),
+    projection_script: await projectionP7(load),
     document_set_turn_200_per_round: await documentP7(load),
     bomb_grow_to_256MiB_cap_deliver_only: await bombP7(load),
     runaway_loop_cut_off_by_fuel: await loopP7(load),

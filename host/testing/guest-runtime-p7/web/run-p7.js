@@ -21,16 +21,16 @@ function firstDifference(got, want) {
 
 export async function openHost(load) {
   const host = await PulleyHost.create(await load(HOST));
-  host.load(SLOT.projection, await load(PROJECTION));
-  host.load(SLOT.document, await load(DOCUMENT));
-  host.load(SLOT.bomb, await load(BOMB));
+  await host.load(SLOT.projection, await load(PROJECTION));
+  await host.load(SLOT.document, await load(DOCUMENT));
+  await host.load(SLOT.bomb, await load(BOMB));
   return host;
 }
 
 export async function runProjection(load, { control = false } = {}) {
   const host = await openHost(load);
-  host.projectionStart();
-  const run = host.projectionRun();
+  await host.projectionStart();
+  const run = await host.projectionRun();
   const reference = await json(load, REFERENCE);
   if (control) reference[CONTROL_CALL][1] += ' (altered by the control)';
   const differsAt = firstDifference(run.transcript, reference);
@@ -46,6 +46,7 @@ export async function runProjection(load, { control = false } = {}) {
     stderr: run.stderr,
     wasiCalls: run.wasiCalls,
     hostImports: host.imports,
+    fiberSwitches: await host.close(),
   };
 }
 
@@ -66,7 +67,7 @@ const CHECKS = {
 
 const AGREE = [
   'outcome', 'message', 'appliedRevision', 'text', 'revision', 'fuelUsed',
-  'memoryPeakBytes', 'growthsDenied', 'stderr',
+  'memoryPeakBytes', 'growthsDenied', 'stderr', 'wasiCalls',
 ];
 
 export function evaluate(expect, result) {
@@ -75,27 +76,31 @@ export function evaluate(expect, result) {
   return checks;
 }
 
-function persistentScript(host) {
+async function persistentScript(host) {
   const entries = [];
   const check = (name, checks) => entries.push({ name, group: 'script', checks, passed: Object.values(checks).every(Boolean) });
 
-  host.attach({ guest: 'document' });
-  const first = host.deliver('set', 'one');
-  const second = host.deliver('set', 'two');
-  host.detach();
+  await host.attach({ guest: 'document' });
+  const pending = host.deliver('set', 'one');
+  const overlap = await host.deliver('set', 'invalid').then(() => false,
+    error => error.message === 'P7 host busy or closed');
+  const first = await pending;
+  const second = await host.deliver('set', 'two');
+  await host.detach();
   check('script: the document and instance persist across turns', {
+    overlappingCallRejected: overlap,
     firstApplied: first.outcome === 'applied' && first.appliedRevision === 1 && first.text === 'one',
     secondApplied: second.outcome === 'applied' && second.appliedRevision === 2 && second.text === 'two',
   });
 
-  host.attach({ guest: 'bomb', fuel: 2000000 });
-  const before = host.deliver('noop');
-  const cut = host.deliver('loop');
-  const after = host.deliver('noop');
-  host.detach();
-  host.attach({ guest: 'bomb', fuel: 2000000 });
-  const fresh = host.deliver('noop');
-  host.detach();
+  await host.attach({ guest: 'bomb', fuel: 2000000 });
+  const before = await host.deliver('noop');
+  const cut = await host.deliver('loop');
+  const after = await host.deliver('noop');
+  await host.detach();
+  await host.attach({ guest: 'bomb', fuel: 2000000 });
+  const fresh = await host.deliver('noop');
+  await host.detach();
   check('script: a cut-off turn ends the script and a fresh attach completes a turn', {
     beforeApplied: before.outcome === 'applied',
     cutOffByFuel: cut.outcome === 'trapped' && cut.message.includes('all fuel consumed'),
@@ -109,32 +114,31 @@ function persistentScript(host) {
 export async function runCases(load) {
   const host = await openHost(load);
   const cases = await json(load, CASES);
-  let native = null;
-  try {
-    native = await json(load, NATIVE);
-  } catch {
+  const native = await json(load, NATIVE);
+  if (native.target !== 'pulley64' || native.cases.length !== cases.length ||
+      !native.projection.pulley || !native.projection.equal || !native.projection.controlCaught ||
+      native.projection.closedSessions !== 1 || native.projection.openSessions !== 0) {
+    throw new Error('missing or invalid Pulley64 control');
   }
   const out = [];
   for (const [index, c] of cases.entries()) {
     const entry = { name: c.name, group: c.group };
     try {
-      const result = host.turn(c.request);
+      const result = await host.turn(c.request);
       entry.result = result;
       entry.checks = evaluate(c.expect, result);
-      if (native) {
-        const there = native.cases[index];
-        entry.nativeAgrees = there.name === c.name
-          && AGREE.every((k) => JSON.stringify(there.result[k]) === JSON.stringify(result[k]));
-        entry.nativeDiffers = AGREE.filter((k) => JSON.stringify(there.result[k]) !== JSON.stringify(result[k]));
-      }
-      entry.passed = Object.values(entry.checks).every(Boolean) && (!native || entry.nativeAgrees);
+      const there = native.cases[index];
+      entry.nativeAgrees = there.name === c.name
+        && AGREE.every((k) => JSON.stringify(there.result[k]) === JSON.stringify(result[k]));
+      entry.nativeDiffers = AGREE.filter((k) => JSON.stringify(there.result[k]) !== JSON.stringify(result[k]));
+      entry.passed = Object.values(entry.checks).every(Boolean) && entry.nativeAgrees;
     } catch (error) {
       entry.passed = false;
       entry.error = String(error?.stack ?? error);
     }
     out.push(entry);
   }
-  out.push(...persistentScript(host));
+  out.push(...await persistentScript(host));
   const peak = (needle) => out.find((e) => e.name.includes(needle))?.result?.memoryPeakBytes;
   const small = peak('denied at a 32 MiB cap');
   const large = peak('at a 64 MiB cap');
@@ -146,7 +150,7 @@ export async function runCases(load) {
     passed: wrong !== null && Object.values(wrong).every((ok) => !ok),
   };
   const all = [...out, cross, instrument];
-  return { passed: all.every((e) => e.passed), nativeCompared: Boolean(native), cases: all };
+  return { passed: all.every((e) => e.passed), nativeCompared: true, fiberSwitches: await host.close(), cases: all };
 }
 
 export function toJson(value) {

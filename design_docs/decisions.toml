@@ -1052,6 +1052,14 @@ area = "The stack"
 summary = "Keep the Pulley alternative runnable and preserve evidence before retiring earlier experiments"
 plans = ["guest-runtime"]
 
+[decisions."guest-runtime D15"]
+title = "Restore the current P7 browser host (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-21_guest_runtime_plan.md"
+area = "The stack"
+summary = "Keep P7 running in a browser against the current async guests and independent controls."
+draws_on = ["guest-runtime D14", "wasm-components D4"]
+plans = ["guest-runtime"]
+
 [decisions."hosting-relay D1"]
 title = "Where the mount reference lives"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-12-06_hosting_relay_plan.md"
@@ -2949,6 +2957,15 @@ area = "The stack"
 summary = "Keep a frozen, test-only value oracle against both upstream lines. Retire the generator, production codec and dispatch."
 draws_on = ["stack-components D17"]
 amends = ["stack-components D16"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D22"]
+title = "Compare admitted carriers (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Compare plain service delivery and one invocation per Yamux stream after Djinn admission. Yamux is a test dependency, not a production selection."
+draws_on = ["stack-components D6", "stack-components D17", "stack-components D19"]
 plans = ["stack-components"]
 stack = true
 

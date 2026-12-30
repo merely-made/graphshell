@@ -323,6 +323,9 @@ Derive bindings from the verified component, bind the generated files to
 that input and tool version, and test them in a real browser. Async
 instantiation does not establish async calls. Preserve the second P7 route
 as a separate comparison. A Node result is not browser evidence.
+[The restored P7 page](../../../host/testing/guest-runtime-p7/README.md)
+runs real async calls on Wasmtime/Pulley with JSPI. It does not qualify
+the generated browser-engine binding, worker limits or a shipping application.
 
 The [command and workflow plan](2026-12-14_command_surfaces_plan.md)
 owns operation schemas, taint checks, terminal outcomes and active runs.

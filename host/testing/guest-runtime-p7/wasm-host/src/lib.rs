@@ -14,6 +14,17 @@ mod projection_host;
 mod stubs;
 
 mod platform {
+    /// Wasmtime's custom-fiber entry address is an indirect function index,
+    /// not a linear-memory address. Keep the typed call inside this module.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn enter_fiber(
+        entry: extern "C" fn(*mut u8, *mut u8) -> *mut u8,
+        arg: *mut u8,
+        top: *mut u8,
+    ) -> *mut u8 {
+        entry(arg, top)
+    }
+
     use core::sync::atomic::{AtomicPtr, Ordering};
 
     const SLOTS: usize = 2;
@@ -66,7 +77,22 @@ fn with_runtime(f: impl FnOnce(&mut driver::Runtime) -> wasmtime::Result<String>
 
 #[unsafe(no_mangle)]
 pub extern "C" fn alloc(len: usize) -> *mut u8 {
-    Vec::<u8>::with_capacity(len).leak().as_mut_ptr()
+    Box::into_raw(vec![0u8; len].into_boxed_slice()).cast()
+}
+
+/// # Safety
+/// The caller returns exactly one buffer from alloc with its original length.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn free(ptr: *mut u8, len: usize) {
+    // SAFETY: each host invocation owns its input buffers until it returns.
+    unsafe { drop(Box::from_raw(core::ptr::slice_from_raw_parts_mut(ptr, len))) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn shutdown() -> i32 {
+    // Dropping a store may resume its parked worker to let it exit.
+    RUNTIME.with(|rt| drop(rt.take()));
+    0
 }
 
 #[unsafe(no_mangle)]

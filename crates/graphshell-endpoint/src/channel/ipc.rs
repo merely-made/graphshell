@@ -61,8 +61,14 @@ impl Transport for Client {
 }
 
 impl Serve for Server {
-    fn serve(self, reply: impl AsyncFnMut(&[u8]) -> io::Result<Vec<u8>>) -> io::Result<()> {
+    fn serve(self, reply: impl AsyncFn(&[u8]) -> io::Result<Vec<u8>>) -> io::Result<()> {
         let Self { rx, tx, max } = self;
         super::messages(move || recv(&rx, max), |frame| tx.send(frame), reply)
     }
+}
+
+#[cfg(all(feature = "wrpc", feature = "wit-testkit"))]
+#[test]
+fn pending_generated_wait_observes_delivery_hangup_and_illegal_pipelining() {
+    super::pending::exercise(pair, |client, frame| client.tx.send(frame));
 }

@@ -2,7 +2,8 @@
 
 > **Governed by [the hosting contract](../technical_architecture/2026-12-06_hosting_contract.md) (2026-12-06).** Where this document disagrees with it about hosts, guests, endpoints, carriers or nesting, the contract wins.
 
-**Status:** 2026-11-21. In progress. P0 and P1 are met. Converted to modules, the projection guest
+**Status:** 2026-12-29. In progress. P7 runs the current async guests in Chromium (Finding 34).
+The earlier comparisons below are historical. P0 and P1 are met. Converted to modules, the projection guest
 reproduces the native transcript in a browser, all 20 calls, and the document guest runs there under
 its time limit, memory cap and fetch rules, each beside a control (Findings 14 to 16). P2 is met:
 the unchanged hosts pass on Pulley at roughly 8 to 32 times the compiler's run time, and Wasmtime
@@ -14,7 +15,7 @@ the module in Node and a browser, but its compilers do not build on Windows (Fin
 P5 is met: the readout table is below and its questions are ruled (D8 to D11), which add two
 phases, both met. P6: each wasm host has a `pulley` feature, off by default (Findings 29). P7: both
 guests run on Wasmtime built for the browser target, in Chromium, with fuel and a store limit
-holding as they do natively (Findings 30 to 33). D12 keeps D1's route with this one recorded beside
+holding as they do natively (Findings 30 to 34). D12 keeps D1's route with this one recorded beside
 it; D13 closes the module layer. The plan is complete but for P4's native Wasmer run.
 
 **For:** the web build. Graphshell's wasm hosts run guests on Wasmtime, which compiles them to machine
@@ -99,6 +100,12 @@ the document guest runs there with a turn cut off by an epoch or fuel limit and 
 a store limit, each beside a control; the same cases are timed beside D1's route; what the page had to
 supply (platform functions, WASI) is listed. If a step cannot be made to work, the plan says which and
 why, and that is the result.
+
+**Keeping P7 runnable (D14, D15).** [Rebuild the guests and run the page](../../../host/testing/guest-runtime-p7/README.md)
+against a fresh generated pipe transcript and the native Pulley64 control. Require the altered
+reference to fail at the altered entry. Compare the document results including their fuel, memory
+and WASI observations. Exercise a suspended import, reject overlapping entry and unwind the
+fiber stacks. The D1 timings in Finding 33 belong to the retired probes, not this repeatable check.
 
 ## Readout (P5)
 
@@ -268,6 +275,13 @@ outcome. D1 to D13 are in answer order.
 
   Links: area The stack · plans guest-runtime P7 · summary Keep the Pulley alternative runnable and preserve evidence before retiring earlier experiments
 
+- **D15. Restore the current P7 browser host (Mark, 2026-12-29).**
+  “let's get the p7 browser host working again.” Outcome: applies D14. Run the current
+  async world in the page. D12 still distinguishes this alternative from the browser's
+  own engine. A native transcript alone cannot meet P7.
+
+  Links: area The stack · draws on guest-runtime D14, wasm-components D4 · plans guest-runtime P7 · summary Keep P7 running in a browser against the current async guests and independent controls.
+
 ## Open questions
 
 1. Answered 2026-11-21 (D4): the time limit is a supervisor terminating the guest's worker. Natively
@@ -287,11 +301,6 @@ outcome. D1 to D13 are in answer order.
    whose build downloads a prebuilt V8. Which, or neither, is Mark's.
 7. Whether Vano or Bole should get a `WebAssembly` object from wasmi or Wasmtime on Pulley
    (Findings 28). Raised by Mark on 2026-11-22; it belongs to Genet's plans, not this one.
-8. What to do with P7 now that the world has async functions. Its hosts implement the world of
-   2026-11-23 and do not compile against today's. Porting them needs Wasmtime's async component
-   support in the page build, which Findings 32 says did not run there. Port it, with P7's own
-   done-condition (it runs, or the plan says which step cannot and why), or retire it with its
-   findings kept. D14 and the components plan's W9 both ask for the route to stay.
 
 ## Findings
 
@@ -430,7 +439,7 @@ outcome. D1 to D13 are in answer order.
     when something ticks it: on one thread that is the host's own imports, so a guest that loops
     without calling out is not stopped by an epoch, and fuel is what ends it. There is no wall-clock
     limit on one thread; that needs D1's worker, or fuel as a count of work.
-32. What does not build or run there: `wasmtime-wasi` (it stops at `mio`, then at `getrandom`), which
+32. In the November build (see Finding 34 for async): `wasmtime-wasi` (it stops at `mio`, then at `getrandom`), which
     is why the WASI imports are hand-written; async, since wasm32 has no stack switching, so a guest
     cannot be paused and resumed on fuel; a clock, since both WASI clocks answer zero. Every guest must
     be compiled natively with the same Wasmtime and settings, fuel and epochs included, because both
@@ -442,6 +451,16 @@ outcome. D1 to D13 are in answer order.
     Pulley guest arrives compiled and runs on the calling thread. The document is a fixture, so
     neither turn time speaks for Genet's DOM. The bytecode is larger than the guest: 4.1 MB for the
     1.8 MB projection component.
+
+34. P7, restored 2026-12-29. Finding 32's async restriction was on Wasmtime's built-in
+    stack switcher for this target. The [page](../../../host/testing/guest-runtime-p7/web/fibers.js)
+    now implements the two custom fiber hooks. JavaScript Promise Integration saves the engine
+    stack; the host also switches Rust's stack in linear memory. The typed projection imports
+    are shared with app-host. The document fixture actually suspends before returning a fetch
+    answer. The scheduler can run self-waking imports. Waiting for an external event, a real
+    network fetch, preemption by a wall clock and general WASI support remain outside this
+    result. Keep fuel on the import-free loop. Load only trusted local bytecode compiled for
+    the exact engine configuration. [Run evidence](../../archive_docs/receipts/2026-11-21_guest_runtime_plan_receipts.md#2026-12-29-current-async-guests).
 
 ## Progress
 
@@ -469,4 +488,6 @@ outcome. D1 to D13 are in answer order.
 - 2026-12-23: D14's removal carried out. The six earlier probe directories are gone and their
   READMEs are kept in the receipts. D14's check is not met: P7 does not build against the current
   WIT world, which has had async functions since 2026-12-17, with or without the six. The receipts
-  carry the errors. Open question 8 asks what to do with it.
+  carry the errors. D15 later resolved this.
+- 2026-12-29: P7 restored against the async world. D14's check now passes without the retired
+  probes. The page, Node and native controls run from one command.

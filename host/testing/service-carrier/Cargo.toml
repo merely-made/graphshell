@@ -1,0 +1,34 @@
+[package]
+name = "service-carrier-qualification"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+autotests = false
+
+[features]
+wrpc = []
+
+[[test]]
+name = "admission"
+path = "tests/admission.rs"
+required-features = ["wrpc"]
+
+[target.'cfg(any(target_os = "linux", windows))'.dev-dependencies]
+chirograph.workspace = true
+djinn = { workspace = true, features = ["door-serve"] }
+graphshell-endpoint = { workspace = true, features = ["wrpc", "wit-testkit"] }
+ostiary = { workspace = true, features = ["native"] }
+peer-facts.workspace = true
+serde.workspace = true
+settings-wit = { workspace = true, features = ["wrpc", "testkit"] }
+tempfile = "3"
+tokio = { version = "1", features = ["io-util", "rt-multi-thread", "macros", "sync", "net", "time"] }
+tokio-util = { version = "0.7", features = ["compat"] }
+uuid.workspace = true
+wit-bindgen-wrpc = "0.13.0-rc.3"
+yamux = "0.14"
+
+[lints]
+workspace = true
