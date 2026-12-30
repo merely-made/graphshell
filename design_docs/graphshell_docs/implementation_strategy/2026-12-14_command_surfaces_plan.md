@@ -1,6 +1,6 @@
 # Commands, readings and customizable surfaces across the stack
 
-**Status: in progress, 2026-12-30.** D1 to D29 record the rulings.
+**Status: in progress, 2026-12-30.** D1 to D33 record the rulings.
 [Authoring buttons and groups](#c6c-author-buttons-and-groups) is planned.
 Incipit runs linear entries. C2, C7 and C8 describe the remaining
 application workflow and export work. The contracts
@@ -238,6 +238,33 @@ the four-study composition and the [product checks](#adoption-and-acceptance-by-
 
   Links: area The stack · amends command-surfaces D2, command-surfaces D12, command-surfaces D13 · plans command-surfaces C6c · summary Author reusable buttons and groups independently of the commands they present.
 
+- **D30. Adjustable shapes for ordinary buttons (Mark, 2026-12-30).**
+  Refines D29 and applies D13. “Stick to adjustable shapes for ordinary
+  buttons. Leave freeform outlines to custom controls.”
+
+  Links: area The stack · draws on command-surfaces D13, command-surfaces D21 · amends command-surfaces D29 · plans command-surfaces C6c · summary Adjust a standard button shape with parameters and reserve freeform outlines for custom controls.
+
+- **D31. One group with independently operable regions (Mark, 2026-12-30).**
+  Refines D29 and applies D13. “Draw one outer shape and divide it into
+  independently clickable regions, with simple rows and columns as presets.
+  Each region stays keyboard accessible. (Recommended)”
+
+  Links: area The stack · draws on command-surfaces D13, command-surfaces D30 · amends command-surfaces D29 · plans command-surfaces C6c · summary Divide one outline into regions with independent pointer, keyboard and assistive actions.
+
+- **D32. Rebind secondary gestures on the primary row (Mark, 2026-12-30).**
+  Refines D20 and D29. On Turnstone's protected row, Mark chose option
+  3, “Also let me reassign secondary gestures on the built-ins, keeping
+  their original menus accessible another way.” Mark: “3, they are still
+  available through commands/palettes.”
+
+  Links: area The stack · draws on command-surfaces D4, command-surfaces D19 · amends command-surfaces D20, command-surfaces D29 · plans command-surfaces C6, command-surfaces C6c · summary Keep primary navigation and state cues while allowing secondary gestures to change and retaining the original menus as palette commands.
+
+- **D33. Write a named command in the button editor (Mark, 2026-12-30).**
+  Refines D2, D12 and D29. “Let me write or edit a script right there.
+  Save it as a named command that other controls can use. (Recommended)”
+
+  Links: area The stack · draws on command-surfaces D18, command-surfaces D27, command-packs D10 · amends command-surfaces D2, command-surfaces D12, command-surfaces D29 · plans command-surfaces C6c, command-surfaces C7 · summary Author a script in Customize and reference its named command from buttons, menus and shortcuts.
+
 ## Findings
 
 **2026-12-30.** Turnstone builds its toolbar separately from its catalog.
@@ -246,7 +273,9 @@ runs them through the [pack host](../../../host/crates/script/command-packs/src/
 `turnstone/src/chrome_view/toolbar.rs` constructs items in Rust.
 In `turnstone/src/chrome_view/history_button.rs`, `history_at` tests the
 placed rectangle of each direction. Painting a curved seam alone would
-leave the old rectangles deciding which history opens.
+leave the old rectangles deciding which history opens. The same file's
+`open_history_menu` takes a direction and looks up a control. It does
+not supply the independent palette entry required by D32.
 
 **2026-12-21.** The loader's [implementation types](../../../host/crates/script/document-host/src/mod_loader/loader/types.rs)
 are Native, Wasm and Lua. Its [contribution list](../../../host/crates/script/document-host/src/mod_loader/loader/contributes.rs)
@@ -925,12 +954,13 @@ and compatible event types. Separate draft, preview, commit and cancellation.
 A read-only meter can have zero commands. A zoom control can read one value
 and offer several commands. A single command can appear in several widgets.
 
-**Toolbars (D20).** Protect one non-replaceable primary navigation row under
+**Toolbars (D20, D32).** Protect one non-replaceable primary navigation row under
 Turnstone D34 (top or bottom), keeping traffic lights, caption buttons, drag
-regions, location pressure and trust indication with the host. Allow
-additional named toolbars to dock independently at any window or pane edge
-as ordered surfaces of stable placements with orientation, overflow policy
-and compact alternatives. Each secondary toolbar carries an explicit C1a
+regions, location pressure and trust indication with the host. Within
+the row, [style and group buttons and rebind secondary gestures](#c6c-author-buttons-and-groups).
+Allow additional named toolbars to dock independently at any window or
+pane edge as ordered surfaces of stable placements with orientation,
+overflow policy and compact alternatives. Each carries an explicit C1a
 subject binding (`Own`, `Follow`, `FocusedInOwnSpace`, `Application` or a
 fixed subject) and renders a visible target label whenever bound away from
 active focus so a tool for a pinned page or camera never masquerades as
@@ -1169,11 +1199,56 @@ or another workflow when its last button is removed. A script runs as its
 actual provider with the current grants (C7), never as the toolbar.
 Inspection, editing, preview and changes to readings must not invoke it.
 
-**Open design choices, not rulings.** How are custom paths edited?
-Can a group divide a shaped area into clickable regions or just join
-rectangular targets visually? How much of D20's primary row can be
-restyled or rebound? Can the button editor author a named script in place
-or only select it? D19's host protections and C7 admission apply either way.
+**Button outlines (D30).** Choose a shape and adjust its parameters,
+such as the corner radius of a rounded rectangle or the depth of a bevel.
+Save the shape key and parameters. Derive the contour at the displayed
+size so a compact layout does not overwrite the preferred values. The
+ordinary button editor neither edits points and curves nor imports an
+outline. A custom icon (C5) changes the mark inside the button. Freeform
+outlines belong to custom controls under C6a's drawing, input and
+accessibility contract.
+
+**Groups (D31).** Draw one outer shape and divide it into regions.
+Rows and columns are presets. A circular compass can use wedges. Save
+the division and a stable member key per region. A member keeps its
+bindings when the dividing lines move. A shaped group does not require
+a freeform editor on each member.
+
+Use the same transformed, clipped division for painting, hover, press,
+secondary click and hold. A shared edge has one deterministic owner.
+Reject overlapping interiors. A point outside the outline cannot hit a
+member through its bounding box. Resizing or moving between regions
+during a press cannot transfer the gesture to another command (C3).
+Expose the group and each member's role, name, state, focus and actions
+independently. Keyboard and assistive input address members by key,
+without synthesizing a click at the center of a bounding box. Preserve
+every action in compact layouts or labeled overflow (C6).
+
+**Primary navigation (D32).** Restyle and group built-ins while preserving
+their primary actions, live state cues and D20's responsive order. Put
+personal commands in the actions area or on extra bars. Secondary click
+and hold can be reassigned independently. Show the effective bindings in
+help and restore the defaults through Customize.
+
+Expose the original menus as named commands in the palette, independent
+of those bindings. For Turnstone, “Back history” and “Forward history”
+open the same menus as the default gestures. Capture the originating tab
+and arrangement path before focus enters the palette. Revalidate them on
+use. Do not synthesize a press, require a visible button or navigate just
+by opening the menu. A stale choice cannot jump to a different tab.
+
+**Script authoring (D33).** Beside the action picker, create or edit a
+script without leaving the button draft. Name the command. Show its
+inputs, owner, required permissions and other uses. Edit the shared source
+or fork a separately named command and rebind this button. The button
+stores a reference, never its own copy of the source. Personal placement
+edits cannot rewrite an installed pack (D18).
+
+Save through the command's authoring and admission route (C7). Make the
+named command discoverable to other controls, menus and shortcuts. Report
+missing runtimes and refused revisions in place. Keep the last admitted
+revision distinguishable from a failed edit. Cancelling a draft must
+neither publish a command nor change an existing binding.
 
 **Done when:** make a “Clip to notebook” button beside Read (C6a). Click
 to clip to a pinned note. Hold to choose a different destination for
@@ -1183,8 +1258,10 @@ revoke the destination during the prompt and check that neither note
 changes. Exercise the same command from a shortcut and a menu.
 
 Place the button twice. Reshape one copy, cancel and check both. Apply
-a local change, edit the shared command, detach one copy and reopen the
-workspace. Verify exactly which edits followed which definition. Remove
+a local radius change, switch icons, shrink the toolbar and reopen it at
+full width. Check the saved radius on that copy alone. Verify an imported
+icon cannot replace the outline. Edit the shared command, detach one copy
+and reopen the workspace. Verify which edits follow each definition. Remove
 both buttons and invoke the command from the shortcut. Remove its provider:
 the shortcut must report the missing dependency rather than run a namesake.
 
@@ -1194,6 +1271,25 @@ retains its own name, focus, availability, menu and live single or double
 arrow (Turnstone synthesis D127–D129). Opening a menu must not navigate
 on release. Cross an arrangement and return; the arrows must follow
 the new destinations, even after the group is resized and restored.
+Change a row to a column and then a circular compass. Pick a point
+inside one wedge and inside a neighbour's bounding box. Check that only
+the visible wedge responds. The same test must fail with rectangle-only
+routing. Check the seam, a transparent corner, an overlay, focus travel
+and cancellation during a resize.
+
+Rebind secondary click and hold on both directions to non-navigation
+commands. Each binding fires once without navigating on release. From
+the palette, open both original menus with the row compacted. Check that
+the same pages and arrangements appear and that dismissal leaves history
+untouched. Change the originating tab before choosing a destination and
+verify refusal. Reset and repeat with the default gestures.
+
+Write a script in Customize. Cancel once, then save and bind its named
+command to two buttons and a shortcut. Confirm the editor lists all three
+uses. Edit the shared script and verify all three follow the admitted
+revision. Fork for one button and verify the other two stay together.
+Reject a revision and revoke a grant. Check the displayed reason and
+that neither preview nor the refused code produces an effect.
 
 ### C7. Package admission and lifecycle
 
@@ -1576,3 +1672,7 @@ settings and help at adoption.
   modifier keys to a leaf with pointer and wheel input.
 - 2026-12-30: D29 adds button and group authoring to C6c. The checks
   describe work to build, not a shipped button editor.
+- 2026-12-30: D30 to D33 settle adjustable shapes, divided groups,
+  secondary gestures on the primary row and writing scripts in place.
+  C6c checks the seam, focus on each member, original menus through the
+  palette and shared versus forked commands.

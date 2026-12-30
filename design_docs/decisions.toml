@@ -553,6 +553,42 @@ summary = "Author reusable buttons and groups independently of the commands they
 amends = ["command-surfaces D2", "command-surfaces D12", "command-surfaces D13"]
 plans = ["command-surfaces"]
 
+[decisions."command-surfaces D30"]
+title = "Adjustable shapes for ordinary buttons (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Adjust a standard button shape with parameters and reserve freeform outlines for custom controls."
+draws_on = ["command-surfaces D13", "command-surfaces D21"]
+amends = ["command-surfaces D29"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D31"]
+title = "One group with independently operable regions (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Divide one outline into regions with independent pointer, keyboard and assistive actions."
+draws_on = ["command-surfaces D13", "command-surfaces D30"]
+amends = ["command-surfaces D29"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D32"]
+title = "Rebind secondary gestures on the primary row (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Keep primary navigation and state cues while allowing secondary gestures to change and retaining the original menus as palette commands."
+draws_on = ["command-surfaces D4", "command-surfaces D19"]
+amends = ["command-surfaces D20", "command-surfaces D29"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D33"]
+title = "Write a named command in the button editor (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Author a script in Customize and reference its named command from buttons, menus and shortcuts."
+draws_on = ["command-packs D10", "command-surfaces D18", "command-surfaces D27"]
+amends = ["command-surfaces D2", "command-surfaces D12", "command-surfaces D29"]
+plans = ["command-surfaces"]
+
 [decisions."common-authoring D1"]
 title = "Separate package (Mark, 2026-12-29)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
