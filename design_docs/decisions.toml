@@ -598,6 +598,42 @@ draws_on = ["command-surfaces D10", "command-surfaces D18", "pane-workspace D3",
 amends = ["command-surfaces D3", "command-surfaces D12", "command-surfaces D29"]
 plans = ["command-surfaces"]
 
+[decisions."command-surfaces D35"]
+title = "Settings search scope (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Search all available settings by default with narrower pane and wider library scopes."
+draws_on = ["command-surfaces D3", "pane-workspace D3"]
+amends = ["command-surfaces D34"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D36"]
+title = "Use controls in search results (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Group usable matches under headings with expansion and navigation back to the source block."
+draws_on = ["command-surfaces D35"]
+amends = ["command-surfaces D34"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D37"]
+title = "Hold the active result steady (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Defer moving or removing the active result until both focus has left and its edit has settled."
+draws_on = ["command-surfaces D10"]
+amends = ["command-surfaces D36"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D38"]
+title = "Personalize a saved query (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Keep pins and exclusions local to the query and give a dragged-out result a separate placement."
+draws_on = ["command-surfaces D18", "command-surfaces D29"]
+amends = ["command-surfaces D34"]
+plans = ["command-surfaces"]
+
 [decisions."common-authoring D1"]
 title = "Separate package (Mark, 2026-12-29)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"

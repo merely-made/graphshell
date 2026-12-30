@@ -1,6 +1,6 @@
 # Commands, readings and customizable surfaces across the stack
 
-**Status: in progress, 2026-12-30.** D1 to D34 record the rulings.
+**Status: in progress, 2026-12-30.** D1 to D38 record the rulings.
 [Button authoring](#c6c-author-buttons-and-groups) and
 [block-based panes and saved queries](#c6d-block-based-panes-and-saved-queries)
 are planned.
@@ -274,6 +274,32 @@ the four-study composition and the [product checks](#adoption-and-acceptance-by-
   A saved query can fill a whole pane or sit among hand-placed blocks.
 
   Links: area The stack · draws on command-surfaces D10, command-surfaces D18, pane-workspace D3, pane-workspace D5 · amends command-surfaces D3, command-surfaces D12, command-surfaces D29 · plans command-surfaces C3, command-surfaces C6d · summary Compose searchable panes from reusable blocks and live queries over the same catalog.
+
+- **D35. Settings search scope (Mark, 2026-12-30).** Refines D34.
+  Mark: "Search all available settings, including hidden ones. Offer
+  “This pane” and a wider search across commands and blocks. (Recommended)"
+
+  Links: area The stack · draws on command-surfaces D3, pane-workspace D3 · amends command-surfaces D34 · plans command-surfaces C6d · summary Search all available settings by default with narrower pane and wider library scopes.
+
+- **D36. Use controls in search results (Mark, 2026-12-30).** Refines D34.
+  “Show matching controls you can use right there, under their section
+  headings. Let me expand the surrounding block or jump to its original
+  location. (Recommended)”
+
+  Links: area The stack · draws on command-surfaces D35 · amends command-surfaces D34 · plans command-surfaces C6d · summary Group usable matches under headings with expansion and navigation back to the source block.
+
+- **D37. Hold the active result steady (Mark, 2026-12-30).** Refines D36.
+  “Keep the active row in place until I leave it and any edit is settled.
+  Update the rest live. (Recommended)”
+
+  Links: area The stack · draws on command-surfaces D10 · amends command-surfaces D36 · plans command-surfaces C6d · summary Defer moving or removing the active result until both focus has left and its edit has settled.
+
+- **D38. Personalize a saved query (Mark, 2026-12-30).** Refines D34.
+  “Allow pins and exclusions within that query. Dragging out creates a
+  separate placement of the same control; the query still follows its
+  rules. (Recommended)”
+
+  Links: area The stack · draws on command-surfaces D18, command-surfaces D29 · amends command-surfaces D34 · plans command-surfaces C6d · summary Keep pins and exclusions local to the query and give a dragged-out result a separate placement.
 
 ## Findings
 
@@ -1355,7 +1381,7 @@ the effective target, consequential warnings and pending edits visible.
 | --- | --- |
 | Block definition | Qualified key, kind, semantic heading, description, aliases, tags, subject, provider, relationships and supported presentations. Refer to child blocks, commands, readings and setting bindings by key. |
 | Placement | Its own key, parent, manual order, presentation overrides and C1a context rules. Two placements can address the same setting without sharing focus or drafts. |
-| Saved query | Stable key, source and scope, search terms, typed filters, grouping, sort keys and presentation. Save the rule, not today's results. |
+| Saved query | Stable key, source and scope, search terms, typed filters, grouping, sort keys, presentation, pins and exclusions. Save the rule, not today's results. |
 | Current view | Resolve admitted matches, availability, effective state and actions against the current owner. Keep focus, scroll, folds and unfinished edits with the view. |
 
 **Composition.** Use Knot's text tools for explanatory prose, headings
@@ -1397,10 +1423,32 @@ permission and owner revisions. Withdraw inaccessible results and stale
 offers even during an edit. A saved query cannot restore a grant, switch
 to a different source on failure or export its live results.
 
-**Open design choices, not rulings.** Which catalog does Settings search
-by default? How much of a matching block appears and can it be edited
-there? When may a live update move the active row? Which manual changes
-can a person make to query results?
+**Search (D35–D36).** Start with all available settings. A setting hidden
+by a layout is still searchable; a setting the owner cannot disclose is
+not. **This pane** narrows to the pane's contents, including folded and
+offscreen sections. Widening the search includes commands and blocks.
+Changing scope does not rearrange the pane.
+
+Show the section heading and matching controls first. Edit a result
+through the same owner and validation as in its source block. Expand
+in place for surrounding context or jump to the original location.
+Keep expansion local to the results. For a hidden setting, identify its
+home section without silently making the placement visible again.
+
+**Live results (D37).** Keep background updates from moving the active
+row as other matches arrive, move or leave. Preserve its focus, caret and
+draft. Reconcile its position or removal against the latest results
+only after focus has left the row and the edit is settled. Leaving
+while Apply is pending is insufficient, as is a successful Apply while
+focus remains. A rejected edit with a retained draft still needs attention.
+This hold never extends disclosure or write access (C1a).
+
+**Pins and exclusions (D38).** Store these against stable result identities
+on the named query. They survive a re-sort and do not change other queries
+or the catalog. Distinguish pinning a result from pinning its provider or
+subject. Dragging a result out, or using the equivalent keyboard action,
+creates a new placement referring to the same control. It copies neither
+the draft nor a live offer. It does not pin, exclude or remove the result.
 
 **Done when:** find the same Omnibar controls by heading, alias and
 setting ID. Move the block, rename its heading and follow the old link.
@@ -1408,6 +1456,23 @@ Duplicate it, apply a change in one copy while the other has a draft,
 and check the owner value and the second draft separately. Restore
 the layout without undoing the setting. Include Network and Site Data
 from outside the current managed rows.
+
+Hide an Omnibar setting. Find it in the default search, edit it there,
+expand the block and follow its source link. Verify that clearing search
+restores the hidden layout. Compare **This pane** and the wider scope.
+In a narrow pane, compare the initial “address bar” results with the
+expanded section. Check that a match is usable without scanning unrelated
+controls and that warnings and the target remain legible.
+
+Reset a match in **Changed from defaults** while other rows re-sort.
+Test both event orders: leave before confirmation and confirm before
+leaving. Check the row remains until both have happened. Repeat with
+a rejected write, then revoke access and check withdrawal.
+
+Pin one result and exclude another. Reorder and reopen the query; check
+a second query over the same catalog is unchanged. Drag a third match
+to a manual section. Make it stop matching and match again. The manual
+placement survives, and the result returns exactly once.
 
 Save, embed and reopen a query. Add a matching extension command,
 rename it, remove its provider and restore it. Check membership and
@@ -1806,3 +1871,8 @@ settings and help at adoption.
 - 2026-12-30: D34 adds C6d for searchable block-based panes, including
   Settings as a default layout and saved queries as sections or panes.
   These are design and acceptance requirements, not shipped controls.
+- 2026-12-30: D35 to D38 settle search scope, inline controls, live row
+  movement and query customization. On visual density, Mark: “I'm a
+  little conflicted, but we can always scale back if it turns out that
+  it's too busy”. C6d calls for comparing compact and expanded results before
+  reconsidering the presentation.
