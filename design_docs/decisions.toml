@@ -3013,6 +3013,34 @@ draws_on = ["stack-components D6", "stack-components D17", "stack-components D19
 plans = ["stack-components"]
 stack = true
 
+[decisions."stack-components D23"]
+title = "Large-graph qualification (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Qualify a versioned large transfer with one component on native and P7 Chromium. Hosts stage and verify the bytes. Keep the shipping world unchanged."
+draws_on = ["guest-runtime D15", "stack-components D8", "stack-components D19", "stack-components D22"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D24"]
+title = "Session identity on a relay (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Seal the public session at the producer. Keep handles hop-local and reject a different sealed name even with a valid digest."
+draws_on = ["stack-components D6", "stack-components D8"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D25"]
+title = "How far to adapt the decoder (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Guard the bounded transfer before generated value decoding. Keep arbitrary WIT layout and decoder allocation controls upstream."
+draws_on = ["stack-components D17", "stack-components D23"]
+amends = ["stack-components D7"]
+plans = ["stack-components"]
+stack = true
+
 [decisions."table-projection D1"]
 title = "Rows are instances, cells are addressed (Mark, 2026-11-14)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-14_table_projection_plan.md"

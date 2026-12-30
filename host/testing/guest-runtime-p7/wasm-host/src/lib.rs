@@ -12,6 +12,8 @@ mod driver;
 mod projection_host;
 #[path = "../../shared/stubs.rs"]
 mod stubs;
+#[path = "../../shared/transfer.rs"]
+mod transfer;
 
 mod platform {
     /// Wasmtime's custom-fiber entry address is an indirect function index,
@@ -91,6 +93,7 @@ pub unsafe extern "C" fn free(ptr: *mut u8, len: usize) {
 #[unsafe(no_mangle)]
 pub extern "C" fn shutdown() -> i32 {
     // Dropping a store may resume its parked worker to let it exit.
+    FRAME.with(|frame| drop(frame.take()));
     RUNTIME.with(|rt| drop(rt.take()));
     0
 }
@@ -181,5 +184,65 @@ pub extern "C" fn script_detach() -> i32 {
     with_runtime(|rt| {
         rt.script_detach();
         Ok("{}".into())
+    })
+}
+
+// The browser supplies the fixture in bounded reads, not a giant JS array
+// or base64 string. It remains private to this host until verification.
+#[derive(Default)]
+struct Frame {
+    input: bytes::BytesMut,
+    expected: usize,
+    ready: Option<bytes::Bytes>,
+}
+thread_local! { static FRAME: RefCell<Frame> = RefCell::default(); }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn frame_start(n: usize) -> i32 {
+    with_runtime(|_| {
+        wasmtime::ensure!(n > 0 && n <= transfer::TOTAL, "source budget");
+        FRAME.with(|frame| {
+            frame.replace(Frame {
+                input: bytes::BytesMut::with_capacity(n),
+                expected: n,
+                ready: None,
+            })
+        });
+        Ok("{}".into())
+    })
+}
+
+/// # Safety
+/// The input is an alloc-owned buffer borrowed for the duration of this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn frame_push(ptr: *const u8, len: usize) -> i32 {
+    with_runtime(|_| {
+        FRAME.with_borrow_mut(|frame| {
+            wasmtime::ensure!(
+                frame.ready.is_none()
+                    && len > 0
+                    && len <= 65536
+                    && len <= frame.expected - frame.input.len(),
+                "invalid input chunk"
+            );
+            // SAFETY: PulleyHost owns the range until this call returns.
+            frame
+                .input
+                .extend_from_slice(unsafe { core::slice::from_raw_parts(ptr, len) });
+            if frame.input.len() == frame.expected {
+                frame.ready = Some(std::mem::take(&mut frame.input).freeze());
+            }
+            Ok("{}".into())
+        })
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn transfer(nodes: usize, scenario: u32) -> i32 {
+    with_runtime(|rt| {
+        let source = FRAME
+            .with_borrow(|frame| frame.ready.clone())
+            .ok_or_else(|| wasmtime::Error::msg("truncated input"))?;
+        rt.transfer(source, nodes, scenario)
     })
 }

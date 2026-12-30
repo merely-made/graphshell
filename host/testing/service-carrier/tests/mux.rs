@@ -10,18 +10,20 @@ use tokio_util::compat::{Compat, FuturesAsyncReadCompatExt, TokioAsyncReadCompat
 use wit_bindgen_wrpc::futures::{StreamExt, stream::FuturesUnordered};
 use yamux::{Config, Connection, Mode};
 
-type Driver = Connection<Compat<Socket>>;
-fn driver(socket: Socket, mode: Mode) -> Driver {
+fn driver<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(
+    socket: S,
+    mode: Mode,
+) -> Connection<Compat<S>> {
     let mut config = Config::default();
     config.set_max_num_streams(IN_FLIGHT);
     config.set_max_connection_receive_window(Some(IN_FLIGHT * yamux::DEFAULT_CREDIT as usize));
     Connection::new(socket.compat(), config, mode)
 }
 
-pub fn client(socket: Socket) -> (Mux, JoinHandle<()>) {
-    let mut conn = driver(socket, Mode::Client);
+pub fn client(mut socket: Socket) -> (Mux, JoinHandle<()>) {
     let (open, mut next) = mpsc::channel::<oneshot::Sender<Socket>>(IN_FLIGHT);
     let task = tokio::spawn(async move {
+        let mut conn = driver(&mut socket, Mode::Client);
         loop {
             tokio::select! {
                 request = next.recv() => {
@@ -36,6 +38,13 @@ pub fn client(socket: Socket) -> (Mux, JoinHandle<()>) {
             }
         }
         poll_fn(|cx| conn.poll_close(cx)).await.unwrap();
+        drop(conn);
+        // No callers remain. poll_close flushed GO_AWAY and shut down
+        // writing, but the peer may still be flushing control frames.
+        // Keep the read half until peer EOF. Run::finish bounds this join.
+        tokio::io::copy(&mut socket, &mut tokio::io::sink())
+            .await
+            .unwrap();
     });
     (Mux(open), task)
 }
@@ -61,4 +70,25 @@ pub async fn serve(socket: Socket, routes: Routes) -> io::Result<()> {
             }
         }
     }
+}
+
+#[tokio::test]
+async fn connection_close_keeps_the_read_half_for_crossing_writes() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    // Force the peer's last write to cross the client's shutdown. A client
+    // which drops the whole socket after flushing GO_AWAY breaks this write.
+    tokio::time::timeout(crate::door::DEADLINE, async {
+        let (socket, mut peer) = tokio::io::duplex(256);
+        let (mux, task) = client(Box::new(socket));
+        drop(mux);
+        let mut terminal = Vec::new();
+        peer.read_to_end(&mut terminal).await.unwrap();
+        assert!(!terminal.is_empty());
+        peer.write_all(&terminal).await.unwrap();
+        peer.shutdown().await.unwrap();
+        task.await.unwrap();
+    })
+    .await
+    .expect("peer close must drain");
 }

@@ -1,0 +1,19 @@
+[workspace]
+
+[package]
+name = "p6-transfer-guest"
+version = "0.0.1"
+edition = "2024"
+publish = false
+license = "MPL-2.0"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+futures-util = { version = "0.3", default-features = false }
+wit-bindgen = { version = "0.64", features = ["async", "inter-task-wakeup"] }
+
+[profile.release]
+opt-level = "s"
+strip = true

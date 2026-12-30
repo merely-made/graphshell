@@ -31,6 +31,9 @@ mod projection_host;
 #[cfg(feature = "control")]
 #[path = "../../shared/stubs.rs"]
 mod stubs;
+#[cfg(feature = "control")]
+#[path = "../../shared/transfer.rs"]
+mod transfer;
 
 #[cfg(feature = "control")]
 const NATIVE_PULLEY: &str = "pulley64";
@@ -248,6 +251,36 @@ fn imports(path: &str) -> Result<()> {
     Ok(())
 }
 
+#[cfg(feature = "control")]
+fn qualify_transfer(args: &[&str]) -> Result<()> {
+    let [input, graph, nodes, target] = args else {
+        return Err("transfer wants a guest, graph, node count and engine".into());
+    };
+    let engine = Engine::new(&config_for(
+        "transfer",
+        match *target {
+            "compiler" => None,
+            "pulley64" => Some(NATIVE_PULLEY),
+            _ => return Err("unknown engine".into()),
+        },
+    )?)?;
+    let guest = Component::new(&engine, fs::read(input)?)?;
+    let nodes: usize = nodes.parse()?;
+    if fs::metadata(graph)?.len() > transfer::TOTAL as u64 {
+        return Err("graph budget".into());
+    }
+    let source = bytes::Bytes::from(fs::read(graph)?);
+    for scenario in [1, 0, 0, 2, 3, 4] {
+        let start = Instant::now();
+        let report = transfer::run(&engine, &guest, source.clone(), nodes, scenario)?;
+        println!(
+            "{}",
+            json!({"engine":target, "ms":start.elapsed().as_millis(), "report":serde_json::from_str::<Value>(&report)?})
+        );
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -262,6 +295,8 @@ fn main() -> ExitCode {
         #[cfg(feature = "control")]
         ["native", rest @ ..] => native(rest),
         #[cfg(feature = "control")]
+        ["transfer", rest @ ..] => qualify_transfer(rest),
+        #[cfg(feature = "control")]
         ["time", rest @ ..] => time_on("compiler", None, rest)
             .and_then(|()| time_on(NATIVE_PULLEY, Some(NATIVE_PULLEY), rest)),
         #[cfg(feature = "control")]
@@ -270,7 +305,7 @@ fn main() -> ExitCode {
         _ => Err("usage: reference <output.json> (other commands require control)".into()),
         #[cfg(feature = "control")]
         _ => Err(
-            "usage: reference | precompile | native | time | imports (see the source header)"
+            "usage: reference | precompile | native | transfer | time | imports (see the source header)"
                 .into(),
         ),
     };
