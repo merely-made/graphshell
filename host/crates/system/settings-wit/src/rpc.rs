@@ -1,65 +1,69 @@
-use script_wire::{Serve, Transport};
-use surface_api::settings::RevisionedSettingsProvider;
-use workbench::SettingsRef;
+//! Upstream settings callers and service, only for native RPC qualification.
+use crate::{Cross, Remote, SettingsCalls, SettingsServer, bindings as b};
+use graphshell_endpoint::channel::{Serve, Transport, block_on, caller, request};
+use std::{
+    io,
+    sync::{Arc, Mutex},
+};
 
-use crate::bindings::{
-    self, Client, Failure, Handler, Refusal, SettingsSnapshot, WriteOutcome, WriteRequest,
-};
-use crate::{
-    Access, Remote, SettingsCalls, SettingsGate, native_request, wire_outcome, wire_snapshot,
-};
+mod generated {
+    include!(concat!(env!("OUT_DIR"), "/settings_rpc.rs"));
+}
+use generated::exports::mere::script::settings as s;
+use generated::mere::script::settings as api;
+cross_settings!(api);
+cross_settings!(s);
 
 pub const MAX_FRAME: usize = 1 << 20;
 
-pub struct SettingsServer<P, G> {
-    pub provider: P,
-    pub gate: G,
-}
-
-impl<P, G> SettingsServer<P, G> {
-    pub fn new(provider: P, gate: G) -> Self {
-        Self { provider, gate }
+struct Service<T>(Mutex<T>);
+impl<T: b::Handler + Send + 'static> s::Handler for Arc<Service<T>> {
+    async fn snapshot(&self, r: String) -> io::Result<Result<s::SettingsSnapshot, s::Failure>> {
+        Ok(self.0.lock().unwrap().snapshot(r).cross())
+    }
+    async fn write(&self, r: s::WriteRequest) -> io::Result<s::WriteOutcome> {
+        Ok(self.0.lock().unwrap().write(r.cross()).cross())
     }
 }
 
-impl<P: RevisionedSettingsProvider, G: SettingsGate> Handler for SettingsServer<P, G> {
-    fn snapshot(&mut self, reference: String) -> Result<SettingsSnapshot, Failure> {
-        let reference = SettingsRef(reference);
-        self.gate
-            .admit(&reference, Access::Read)
-            .map_err(Failure::Denied)?;
-        self.provider
-            .snapshot(&reference)
-            .map(|s| wire_snapshot(&s))
-            .map_err(|u| Failure::Unavailable(u.message))
-    }
-
-    fn write(&mut self, request: WriteRequest) -> WriteOutcome {
-        let reference = SettingsRef(request.reference.clone());
-        if let Err(message) = self.gate.admit(&reference, Access::Write) {
-            return WriteOutcome::Denied(Refusal {
-                request_id: request.request_id,
-                message,
-            });
-        }
-        wire_outcome(&self.provider.apply_revisioned(native_request(request)))
-    }
-}
-
-pub fn serve<P, G>(server: &mut SettingsServer<P, G>, channel: impl Serve) -> std::io::Result<()>
+/// Serve the private settings binding.
+/// # Errors
+/// Returns the first protocol or channel failure.
+pub fn serve<P, G>(
+    server: SettingsServer<P, G>,
+    channel: impl Serve,
+) -> io::Result<SettingsServer<P, G>>
 where
-    P: RevisionedSettingsProvider,
-    G: SettingsGate,
+    SettingsServer<P, G>: b::Handler + Send + 'static,
 {
-    channel.serve(|frame| bindings::dispatch(server, frame))
+    let svc = Arc::new(Service(Mutex::new(server)));
+    channel.serve(async |frame| {
+        let mut reply = Vec::new();
+        let (header, stream) = request(frame, &mut reply)?;
+        let call = generated::handle(&svc, &header.instance, &header.name, stream)
+            .map_err(|_| io::Error::other("unknown settings call"))?;
+        call.await.map_err(io::Error::other)?;
+        Ok(reply)
+    })?;
+    Arc::into_inner(svc)
+        .ok_or_else(|| io::Error::other("unfinished settings call"))?
+        .0
+        .into_inner()
+        .map_err(|_| io::Error::other("provider panicked"))
 }
+
+pub struct Client<T>(pub T);
 
 impl<T: Transport> SettingsCalls for Client<T> {
-    fn snapshot(&mut self, reference: String) -> Result<Result<SettingsSnapshot, Failure>, String> {
-        Client::snapshot(self, reference).map_err(|e| e.to_string())
+    fn snapshot(&mut self, r: String) -> Result<Result<b::SettingsSnapshot, b::Failure>, String> {
+        block_on(api::snapshot(caller(&mut self.0), &r))
+            .map(Cross::cross)
+            .map_err(|e| e.to_string())
     }
-    fn write(&mut self, request: WriteRequest) -> Result<WriteOutcome, String> {
-        Client::write(self, request).map_err(|e| e.to_string())
+    fn write(&mut self, r: b::WriteRequest) -> Result<b::WriteOutcome, String> {
+        block_on(api::write(caller(&mut self.0), &r.cross()))
+            .map(Cross::cross)
+            .map_err(|e| e.to_string())
     }
 }
 

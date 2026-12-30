@@ -1,8 +1,9 @@
+#![cfg(feature = "rpc-channel")]
 use std::io;
 
-use script_wire::{Serve, Transport};
+use graphshell_endpoint::channel::{Serve, Transport};
 
-fn echo(frame: &[u8]) -> io::Result<Vec<u8>> {
+async fn echo(frame: &[u8]) -> io::Result<Vec<u8>> {
     Ok(frame.iter().rev().copied().collect())
 }
 
@@ -21,24 +22,24 @@ fn exercise(mut client: impl Transport, server: impl Serve + Send + 'static, max
 #[cfg(any(unix, windows))]
 #[test]
 fn pipes_carry_frames() {
-    let (client, server) = script_wire::pipe::pair(1 << 16).unwrap();
+    let (client, server) = graphshell_endpoint::channel::pipe::pair(1 << 16).unwrap();
     exercise(client, server, 1 << 16);
 }
 
 #[cfg(any(unix, windows))]
 #[test]
 fn pipes_refuse_an_oversized_frame() {
-    let (mut client, server) = script_wire::pipe::pair(16).unwrap();
+    let (mut client, server) = graphshell_endpoint::channel::pipe::pair(16).unwrap();
     let served = std::thread::spawn(move || server.serve(echo));
     assert!(client.call(vec![0; 17]).is_err());
     assert!(served.join().unwrap().is_err());
 }
 
-#[cfg(feature = "ipc")]
+#[cfg(feature = "wit-ipc")]
 mod ipc {
     use super::*;
+    use graphshell_endpoint::channel::ipc::{Server, pair};
     use ipc_channel::ipc::channel;
-    use script_wire::ipc::{Server, pair};
 
     #[test]
     fn ipc_carries_frames() {

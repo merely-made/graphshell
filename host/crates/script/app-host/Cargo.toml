@@ -18,7 +18,7 @@ test-support = []
 graphshell-endpoint = { workspace = true, features = ["wit", "value-cross"] }
 guest-sandbox = { workspace = true }
 wasmtime = "51"
-settings-wit = { workspace = true, features = ["rpc", "cross"] }
+settings-wit = { workspace = true, features = ["provider", "cross"] }
 tokio = { version = "1", default-features = false, features = ["sync"] }
 
 [build-dependencies]
@@ -29,10 +29,9 @@ app-host = { path = ".", features = ["test-support"] }
 chirograph = { workspace = true }
 wasmtime-wasi = "51"
 tokio = { version = "1", features = ["rt", "macros"] }
-graphshell-endpoint = { workspace = true, features = ["wit-testkit", "relay"] }
-settings-wit = { workspace = true, features = ["testkit"] }
+graphshell-endpoint = { workspace = true, features = ["wit-testkit", "wrpc", "relay"] }
+settings-wit = { workspace = true, features = ["testkit", "wrpc"] }
 sceno = { workspace = true }
-script-wire.workspace = true
 workbench = { workspace = true }
 
 [lints]

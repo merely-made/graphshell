@@ -1,4 +1,4 @@
-#![cfg(feature = "rpc")]
+#![cfg(feature = "wrpc")]
 
 use settings_wit::bindings::{
     Client, Failure, Handler, SettingsSnapshot, WriteOutcome, WriteRequest,
@@ -31,12 +31,13 @@ impl SettingsCalls for Direct {
     }
 }
 
-fn over_pipe<R>(f: impl FnOnce(Client<script_wire::pipe::Client>) -> R) -> (R, Server) {
-    let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
+fn over_pipe<R>(
+    f: impl FnOnce(Client<graphshell_endpoint::channel::pipe::Client>) -> R,
+) -> (R, Server) {
+    let (client, end) = graphshell_endpoint::channel::pipe::pair(MAX_FRAME).unwrap();
     let provider = std::thread::spawn(move || {
-        let mut s = server();
-        serve(&mut s, end).unwrap();
-        s
+        let s = server();
+        serve(s, end).unwrap()
     });
     let r = f(Client(client));
     (r, provider.join().unwrap())
@@ -134,7 +135,7 @@ fn remote_is_an_owner() {
 
 #[test]
 fn a_vanished_owner_reads_as_unavailable() {
-    let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
+    let (client, end) = graphshell_endpoint::channel::pipe::pair(MAX_FRAME).unwrap();
     drop(end);
     let mut remote = Remote::new(client);
     let page = SettingsRef(APPEARANCE.into());
@@ -173,5 +174,5 @@ fn conversions_round_trip() {
 #[test]
 fn the_client_type_is_the_generated_one() {
     fn calls<C: SettingsCalls>() {}
-    calls::<Client<script_wire::pipe::Client>>();
+    calls::<Client<graphshell_endpoint::channel::pipe::Client>>();
 }

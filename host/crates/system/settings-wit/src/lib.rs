@@ -7,15 +7,19 @@ mod values {
 #[cfg(feature = "cross")]
 pub use graphshell_endpoint::Cross;
 
-#[allow(clippy::all, dead_code, unused, missing_docs)]
 pub mod bindings {
     pub use super::values::mere::script::settings::*;
     #[cfg(feature = "cross")]
     pub use crate::Cross;
-    #[cfg(feature = "rpc")]
-    use script_wire::*;
-    #[cfg(feature = "rpc")]
-    include!(concat!(env!("OUT_DIR"), "/settings.rs"));
+    #[cfg(feature = "provider")]
+    pub trait Handler {
+        /// # Errors
+        /// Reports unavailable settings or denial by the settings gate.
+        fn snapshot(&mut self, reference: String) -> Result<SettingsSnapshot, Failure>;
+        fn write(&mut self, request: WriteRequest) -> WriteOutcome;
+    }
+    #[cfg(feature = "wrpc")]
+    pub use super::rpc::Client;
 }
 
 #[cfg(feature = "cross")]
@@ -42,7 +46,11 @@ mod owner;
 #[cfg(feature = "convert")]
 pub use owner::{Access, Remote, SettingsGate};
 
-#[cfg(feature = "rpc")]
+#[cfg(feature = "provider")]
+mod provider;
+#[cfg(feature = "provider")]
+pub use provider::SettingsServer;
+#[cfg(feature = "wrpc")]
 mod rpc;
-#[cfg(feature = "rpc")]
-pub use rpc::{MAX_FRAME, SettingsServer, serve};
+#[cfg(feature = "wrpc")]
+pub use rpc::{MAX_FRAME, serve};

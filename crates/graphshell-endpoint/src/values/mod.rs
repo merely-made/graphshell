@@ -24,19 +24,7 @@ pub use crate::Cross;
 #[cfg(feature = "value-cross")]
 include!(concat!(env!("OUT_DIR"), "/cross.rs"));
 
-#[cfg(feature = "value-wire")]
-pub use script_wire::size;
-#[cfg(feature = "value-wire")]
-mod wire {
-    macro_rules! codecs {
-        ($($interface:ident),*) => { $(
-            #[allow(clippy::all, unused_imports)]
-            mod $interface {
-                use crate::values::$interface::*;
-                use script_wire::*;
-                include!(concat!(env!("OUT_DIR"), "/", stringify!($interface), ".rs"));
-            }
-        )* };
-    }
-    codecs!(scenes, scores, sheets, projections, block_adapter, viewer);
-}
+#[cfg(feature = "value-size")]
+mod budget;
+#[cfg(feature = "wit")]
+pub(crate) use budget::size;

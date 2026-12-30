@@ -8,7 +8,12 @@ compiler and no `std` feature, and runs the projection guest and the document
 guests as Pulley bytecode compiled ahead of time. The page gives it bytes and
 reads JSON.
 
-Status, 2026-12-23: this probe does not build. Its two hosts in `shared/`
+The native reference runs independently of the browser control. From this
+directory run `cargo run --manifest-path tool/Cargo.toml --no-default-features -- reference <output.json>`
+with an output under `Code/testing/graphshell/`. It checks the projection
+transcript over generated wRPC calls on OS pipes. This does not test a page.
+
+Status, 2026-12-29: the default Wasmtime control and browser probe still do not build. Its two hosts in `shared/`
 implement the WIT world as it stood on 2026-11-23, and the world has had async
 functions since 2026-12-17. The steps below are as they stood when it last
 passed. The plan's receipts carry the errors under 2026-12-23.

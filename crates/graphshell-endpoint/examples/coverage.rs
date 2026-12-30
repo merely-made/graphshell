@@ -1,9 +1,34 @@
 use std::collections::BTreeMap;
 
-use wit_bindgen_core::wit_parser::{self, Resolve, decoding::DecodedWasm};
+use rpc_bindgen_core::wit_parser::{self, Resolve, decoding::DecodedWasm};
 
-#[path = "../tests/support/mod.rs"]
-mod support;
+// Use the same backend and flags as the private RPC views. Compile the
+// emitted bindings separately: rendering alone misses Rust type errors.
+fn bindings(source: &Resolve, id: wit_parser::InterfaceId) -> anyhow::Result<String> {
+    use rpc_bindgen_core::Files;
+    let mut resolve = source.clone();
+    let interface = resolve
+        .id_of(id)
+        .ok_or_else(|| anyhow::anyhow!("unnamed interface"))?;
+    let view = format!(
+        "package graphshell:coverage; world calls {{ import {interface}; export {interface}; }}"
+    );
+    let pkg = resolve.push_source("coverage.wit", &view)?;
+    let world = resolve.select_world(&[pkg], Some("calls"))?;
+    let mut files = Files::default();
+    wit_bindgen_wrpc_rust::Opts {
+        generate_all: true,
+        generate_unused_types: true,
+        ..Default::default()
+    }
+    .build()
+    .generate(&mut resolve, world, &mut files)?;
+    let (_, bytes) = files
+        .iter()
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("empty binding"))?;
+    Ok(std::str::from_utf8(bytes)?.to_owned())
+}
 
 #[derive(Default)]
 struct Tally {
@@ -19,7 +44,7 @@ impl Tally {
             let pkg = &resolve.packages[p];
             for (name, &id) in &pkg.interfaces {
                 self.total += 1;
-                match support::with_adapters(resolve, id) {
+                match bindings(resolve, id) {
                     Ok(code) => {
                         self.bound += 1;
                         if self.emitted.len() < 500 || show {
@@ -136,23 +161,23 @@ fn main() -> anyhow::Result<()> {
 }
 
 fn check(emitted: &[String]) -> anyhow::Result<()> {
-    let dir = std::env::temp_dir().join("script-witgen-corpus");
+    let dir = std::env::temp_dir().join("graphshell-wrpc-corpus");
     std::fs::create_dir_all(dir.join("src"))?;
-    let wire = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../script-wire")
-        .canonicalize()?;
-    let wire = wire.to_string_lossy().replace('\\', "/");
-    let wire = wire.strip_prefix("//?/").unwrap_or(&wire);
     std::fs::write(
         dir.join("Cargo.toml"),
-        format!(
-            "[package]\nname = \"corpus\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n\
-             [dependencies]\nscript-wire = {{ path = \"{wire}\" }}\n\n[workspace]\n"
-        ),
+        r#"[package]
+name = "corpus"
+version = "0.0.0"
+edition = "2024"
+publish = false
+[workspace]
+[dependencies]
+wit-bindgen-wrpc = "0.13.0-rc.3"
+"#,
     )?;
-    let mut src = String::from("#![allow(warnings, clippy::all)]\n");
+    let mut src = String::new();
     for (i, code) in emitted.iter().enumerate() {
-        src.push_str(&format!("pub mod m{i} {{\nuse script_wire::*;\n{code}}}\n"));
+        src.push_str(&format!("pub mod m{i} {{\n{code}}}\n"));
     }
     std::fs::write(dir.join("src/lib.rs"), src)?;
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());

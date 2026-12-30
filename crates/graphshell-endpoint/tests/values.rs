@@ -4,27 +4,57 @@ use chirograph::{ContentHash, IntentResult, Revision, SceneEpoch};
 use graphshell_endpoint::values::{Convert, projections, scenes, scores, sheets};
 use sceno::*;
 
-#[cfg(not(feature = "value-wire"))]
+#[cfg(feature = "wrpc")]
+mod wire {
+    include!(concat!(env!("OUT_DIR"), "/data_rpc.rs"));
+    use graphshell_endpoint::Cross;
+    use wit_bindgen_wrpc::{
+        bytes::BytesMut,
+        wrpc_core::{self, Decode, Encode},
+    };
+
+    graphshell_endpoint::cross_scenes!(mere::script::scenes);
+    graphshell_endpoint::cross_scores!(mere::script::scores);
+    graphshell_endpoint::cross_sheets!(mere::script::sheets);
+    graphshell_endpoint::cross_projections!(mere::script::projections);
+    pub trait Roundtrip {
+        fn roundtrip(self) -> Self;
+    }
+    fn through<T: Cross<U>, U: Cross<T> + Encode + Decode>(value: T) -> T {
+        let mut bytes = BytesMut::new();
+        wrpc_core::pack(value.cross(), &mut bytes).unwrap();
+        wrpc_core::unpack::<U>(bytes).unwrap().cross()
+    }
+    macro_rules! route {
+        ($($m:ident::$name:ident),*) => { $(
+            impl Roundtrip for graphshell_endpoint::values::$m::$name {
+                fn roundtrip(self) -> Self { through::<_,mere::script::$m::$name>(self) }
+            }
+        )* }
+    }
+    route!(
+        scenes::Scene,
+        scores::Score,
+        sheets::Sheet,
+        projections::ContentHash,
+        projections::IntentResult
+    );
+}
+#[cfg(not(feature = "wrpc"))]
+mod wire {
+    pub trait Roundtrip {}
+    impl<T> Roundtrip for T {}
+}
+
 fn there_and_back<D, W>(value: D)
 where
     D: Clone + PartialEq + std::fmt::Debug + Convert<W>,
-    W: Convert<D> + serde::Serialize + serde::de::DeserializeOwned,
+    W: wire::Roundtrip + Convert<D> + serde::Serialize + serde::de::DeserializeOwned,
 {
     let wit: W = value.clone().convert().unwrap();
     let wit: W = serde_json::from_slice(&serde_json::to_vec(&wit).unwrap()).unwrap();
-    assert_eq!(wit.convert().unwrap(), value);
-}
-
-#[cfg(feature = "value-wire")]
-fn there_and_back<D, W>(value: D)
-where
-    D: Clone + PartialEq + std::fmt::Debug + Convert<W>,
-    W: Convert<D> + script_wire::Wire,
-{
-    let wit: W = value.clone().convert().unwrap();
-    let mut bytes = Vec::new();
-    wit.put(&mut bytes);
-    let wit = script_wire::finish::<W>(&bytes).unwrap();
+    #[cfg(feature = "wrpc")]
+    let wit = wit.roundtrip();
     assert_eq!(wit.convert().unwrap(), value);
 }
 

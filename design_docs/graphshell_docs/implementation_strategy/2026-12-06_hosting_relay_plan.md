@@ -74,7 +74,7 @@ Where it differs from the plan as written:
 
 `projection-session` gains `query` and `retained-pages`. The bindings are
 generated at build time from `world.wit`; no golden file covers this
-interface (script-witgen's golden covers only the conformance interface).
+interface (the endpoint golden test covers only the conformance interface).
 
 Done when the WIT carrier passes the same transcript as the local carrier for
 every verb in `CarrierRequestBody`. **Met 2026-12-06.** The shared call script

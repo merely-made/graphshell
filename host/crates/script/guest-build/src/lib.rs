@@ -9,8 +9,6 @@ const CONTRACT_CRATES: &[&str] = &[
     "hest",
     "sceno",
     "scenotime",
-    "script-wire",
-    "script-witgen",
     "vector-sheet",
 ];
 

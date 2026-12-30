@@ -17,7 +17,7 @@ guest = ["dep:block-host"]
 block-host = { workspace = true, optional = true }
 sceno = { workspace = true }
 vector-sheet = { workspace = true }
-graphshell-endpoint = { workspace = true, features = ["value-convert", "value-wire"] }
+graphshell-endpoint = { workspace = true, features = ["value-convert", "value-size"] }
 
 [dev-dependencies]
 serde_json = { workspace = true }

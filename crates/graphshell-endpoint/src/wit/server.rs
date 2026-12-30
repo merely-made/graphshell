@@ -11,9 +11,8 @@ use chirograph::{
     SessionStatus,
 };
 use sceno::InstanceId;
-use script_wire::Serve;
 
-use super::bindings::{Handler, Session, dispatch};
+use super::bindings::{Handler, Session};
 use super::{Failure, Notice, capped, convert};
 use crate::values::projections as w;
 use crate::{
@@ -81,16 +80,59 @@ impl<E, G> WitServer<E, G> {
     }
 }
 
-pub fn serve<E, G>(server: &mut WitServer<E, G>, channel: impl Serve) -> std::io::Result<()>
+#[cfg(feature = "wrpc")]
+/// Serve a single binding. Preserve pre-existing direct sessions if this
+/// provider is reused, and release all of this binding's resources on EOF.
+///
+/// # Errors
+/// Returns protocol, channel, or binding initialization errors.
+pub fn serve<E, G>(
+    server: WitServer<E, G>,
+    channel: impl crate::channel::Serve,
+) -> std::io::Result<WitServer<E, G>>
 where
-    WitServer<E, G>: Handler,
+    WitServer<E, G>: Handler + Send + 'static,
     G: SessionGate,
 {
-    let ended = channel.serve(|frame| dispatch(server, frame));
-    for (_, opened) in std::mem::take(&mut server.sessions) {
-        server.gate.closed(&opened.id);
+    let first = server.next;
+    let server = std::sync::Arc::new(std::sync::Mutex::new(server));
+    let ended = super::client::serve(server.clone(), channel, first);
+    let mut server = std::sync::Arc::into_inner(server)
+        .ok_or_else(|| std::io::Error::other("unfinished projection call"))?
+        .into_inner()
+        .map_err(|_| std::io::Error::other("provider panicked"))?;
+    let remaining: Vec<_> = server
+        .sessions
+        .range(first..)
+        .map(|(&key, _)| key)
+        .collect();
+    for key in remaining {
+        server
+            .release(first, Session(key.to_le_bytes().to_vec()))
+            .map_err(|_| std::io::Error::other("session cleanup failed"))?;
     }
-    ended
+    ended.map(|()| server)
+}
+
+#[cfg(feature = "wrpc")]
+impl<E, G> WitServer<E, G>
+where
+    Self: Handler,
+{
+    // Keys are issued contiguously only after successful open. A missing key
+    // in this binding's issued range proves an earlier completed release.
+    pub(super) fn release(&mut self, first: u64, session: Session) -> Result<(), Failure> {
+        let key = handle_of(&session)
+            .filter(|id| (first..self.next).contains(id))
+            .ok_or_else(|| Failure::Refused("invalid session".into()))?;
+        if self.sessions.contains_key(&key) {
+            self.drop_session(session);
+            if self.sessions.contains_key(&key) {
+                return Err(Failure::Refused("session not released".into()));
+            }
+        }
+        Ok(())
+    }
 }
 
 fn crossed(f: CarrierFailure) -> Failure {
@@ -254,7 +296,11 @@ where
             },
         };
         let handle = self.next;
-        self.next += 1;
+        let Some(next) = handle.checked_add(1) else {
+            self.gate.closed(&id);
+            return Err(Failure::Refused("session handles exhausted".into()));
+        };
+        self.next = next;
         self.sessions.insert(
             handle,
             Opened {
@@ -472,6 +518,7 @@ where
 
     fn drop_session(&mut self, this: Session) {
         if let Some(opened) = handle_of(&this).and_then(|h| self.sessions.remove(&h)) {
+            self.endpoint.end_wait(&opened.id);
             self.gate.closed(&opened.id);
             self.wake_waits();
         }

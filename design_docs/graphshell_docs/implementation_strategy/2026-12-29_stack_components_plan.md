@@ -20,7 +20,7 @@ resident's dispatch loop or the rules for every other service.
 For the concrete cuts see [Armillary](#p3-armillary-binds-a-service-without-learning-the-domain),
 [the three service tunnels](#p4-retire-the-application-specific-plumbing),
 [the wire comparison](#p5-compare-the-wires-at-the-same-operation),
-[what still uses the two crates](#what-still-uses-the-two-crates)
+[how the two crates were retired](#how-the-two-crates-were-retired)
 and the [retirement ledger](#retirement-ledger).
 
 ## Decisions
@@ -153,6 +153,42 @@ and the [retirement ledger](#retirement-ledger).
   production. Keep comparison against an independent upstream codec.
 
   Links: area The stack · draws on stack-components D7, stack-components D14 · plans stack-components P2, stack-components P5 · stack · summary Conformance and coverage use upstream declarations. Retire the standalone emitter while retaining independent tests of the wire.
+
+- **D17. Upstream service bindings (Mark, 2026-12-29).** Refines D7.
+  “Target 0.13’s generated calls and codecs. Use the RC for qualification
+  and keep stable as the comparison until the release.” Mark: “1 on both.
+  let's go ahead and replace everything we can with upstream wrpc. what
+  would it take to retire both crates outright?”
+
+  Links: area The stack · amends stack-components D7 · plans stack-components P5 · stack · summary Target upstream wRPC 0.13 for service calls and codecs. Compare the release candidate against stable, without shipping the candidate.
+
+- **D18. Release acknowledgement (Mark, 2026-12-29).** Refines D13.
+  “Acknowledge completion only after cleanup or a verified repeat.
+  Distinguish refusal from a lost reply, without exposing other callers’
+  handles.”
+
+  Links: area The stack · amends stack-components D13 · plans stack-components P5 · stack · summary A binding acknowledges release after cleanup or a verified repeat. Refusal differs from an unknown outcome after disconnection.
+
+- **D19. Which paths ship (Mark, 2026-12-29).** Applies D15 and D17.
+  “Keep direct and component bindings in normal builds. Move every RPC
+  caller to opt-in upstream 0.13 qualification, without shipping the old
+  RPC implementation.”
+
+  Links: area The stack · draws on stack-components D15, stack-components D17 · plans stack-components P2, stack-components P5 · stack · summary Direct and component builds remain independent of RPC. Qualify the upstream service path explicitly.
+
+- **D20. Native byte budgets (Mark, 2026-12-29).** Applies D15.
+  “Use checked Postcard counting only for the supported native shapes.
+  Verify encoded lengths against upstream, including limit and integer
+  boundaries. Don’t change any bytes on the wire.”
+
+  Links: area The stack · draws on stack-components D14, stack-components D15 · plans stack-components P2, stack-components P5 · stack · summary Count supported native values without allocating a wire payload. Check the count against upstream wRPC. Postcard does not encode the RPC.
+
+- **D21. Independent oracle (Mark, 2026-12-29).** Refines D16.
+  “Keep the old codec and necessary fixture data only under tests as a
+  frozen independent oracle. Retire its generator and all shipping code.
+  Compare both upstream lines against it.”
+
+  Links: area The stack · amends stack-components D16 · draws on stack-components D17 · plans stack-components P5 · stack · summary Keep a frozen, test-only value oracle against both upstream lines. Retire the generator, production codec and dispatch.
 
 ## Scope and related plans
 
@@ -309,16 +345,17 @@ as a build dependency for the six endpoint interfaces and for settings.
 Select data only. Keep the published worlds unchanged. Apply our JSON
 field and variant spelling through upstream attributes. Exclude guest
 functions, component metadata and unsafe lifting from the native modules.
-The existing RPC bridge may implement traits on those types, not redeclare
-them. Keep it independently removable.
+The RPC build converts between native and generated service types at
+its boundary. Keep it independently removable.
 
 | Need | `graphshell-endpoint` feature | `settings-wit` feature |
 | --- | --- | --- |
 | Native values | `values` | default |
 | Domain conversions and validation | `value-convert` | `convert` |
 | Matching guest and host Rust types (`Cross`) | `value-cross` | `cross` |
-| Local encoded size and byte codec | `value-wire` | included in `rpc` |
-| Existing RPC service | `wit` (includes domain and byte support) | `rpc` (includes domain support) |
+| Checked native byte budget | `value-size` | not required |
+| Direct, object-safe provider | `wit` (includes conversion and size) | `provider` (includes conversion) |
+| Native RPC qualification only | `wrpc`, plus `wit-ipc` for a transferable endpoint | `wrpc` |
 
 Select crossings separately from RPC, even for app-host. Block-host
 needs the crossings; block-adapter needs conversion and the byte limit;
@@ -441,8 +478,8 @@ Discover }`. It can receive a `Notice` before the matching
 It can select a mount with `some(name)`. The latter call need not have a
 wire at all. The two contracts overlap but their traffic is not identical.
 
-For the same one-offer descriptor the current RPC bridge spends fewer
-bytes on names and structure. This favors a generated call for asking
+For the same one-offer descriptor, upstream wRPC spends more bytes on the
+request and fewer on the response (see discovery bytes in Findings). This favors a generated call for asking
 for a lock state, for example. It is not a reason to recode a projection.
 For a large sealed keyframe the payload stays the same size either way;
 bounded transfer, avoiding copies and resuming rather than resending it
@@ -456,12 +493,12 @@ matter much more than the outer header.
 | What evolves? | Explicit carrier and envelope versions, CBOR representation, independent vectors and old-reader behavior. | Package versions, generated signatures, resource lifetime and transport support. An export of the right name is insufficient. |
 | What stays? | The projection wire, sealed keyframes and diffs, notices, lateness rules and relays. | A scoped typed service at either end. The channel's authentication, authority, limits and recovery are still ours. |
 
-The current [generator](../../../crates/script-witgen/src/lib.rs) writes
-a function name followed by encoded values. [script-wire](../../../crates/script-wire/src/lib.rs)
-calls a blocking transport with a byte vector and expects one back. The
-pipe prepends a little-endian length. Sharing wRPC's **value encoding**
-does not implement the [upstream invocation protocol](https://github.com/bytecodealliance/wrpc).
-Do not call the local pipe interoperable on that basis. Browser native
+The retired pipe sent a name followed by value bytes. The new qualification
+path uses the [upstream invocation protocol](https://github.com/bytecodealliance/wrpc):
+a versioned interface and function header, argument frames and a closed
+root, then result frames and a closed root. A pipe prefixes the complete
+message with its length; IPC preserves message boundaries itself. This
+is not a claim that a raw wRPC socket understands the pipe prefix. Browser native
 messaging has its own JSON boundary. Keep versioned deterministic bytes
 where identity, a digest or signature depends on them; an RPC adapter must
 not decode a sealed envelope and construct a lookalike.
@@ -478,7 +515,7 @@ by missing behavior and a failing test, not by preference.
 
 **Release on the RPC binding (D13).** Keep the portable session world
 unchanged. Generate a private operation equivalent to
-`release: func(held: own<session>);` on the RPC side, sharing the exact
+`release: func(held: own<session>) -> result<_, failure>;` on the RPC side, sharing the exact
 session resource identity. Give this extension its own binding version.
 An owner close or component destructor takes the handle out of local
 use and hands it to that binding. The provider checks scope and
@@ -498,44 +535,43 @@ Remove the crates only when their last users, including value generation,
 size checks, `Cross` conversions and lightweight builds, have replacements.
 Preserve Chirograph's session adapter. Do not stack two RPC envelopes.
 
-#### What still uses the two crates
+#### How the two crates were retired
 
-**Replacing the RPC generator is a smaller job than deleting the crates.**
-Generated calls can carry both services without using `Wire` to translate
-values. They still depend on the local provider interfaces, policy and
-checks. Treat these as separate deletion gates.
+**Replacement under D17 to D21.** Both packages are removed. The app host keeps direct
+providers and the Wasmtime resource table. Guest builds still use the
+portable world. Neither the RC nor an RPC transport is needed on either
+path. The following is the actual division of work:
 
-**D16.** `generate`, `generate_with` and `generate_interface` are retired
-along with the record, enum, variant and alias templates. The
-[golden test](../../../crates/script-witgen/tests/golden.rs) and
-[coverage tool](../../../crates/script-witgen/examples/coverage.rs) use
-the product's upstream data filter. Local adapters supply codecs, flag
-masks and opaque handles. The [conformance suite](../../../crates/script-wire/tests/conformance.rs)
-still compares independent encoders and decoders, including malformed
-values. Regenerate the snapshot with `SCRIPT_WITGEN_BLESS=1` only when
-its inputs change, inspect the diff, then rerun without that variable.
-
-**Checks.** Run `cargo test -p script-witgen -p script-wire --features script-wire/ipc --tests`
-and `cargo run -p script-witgen --example coverage -- --smith 1000 crates/script-wire/tests/wit crates/graphshell-endpoint/wit --compile`.
-Distinguish rendering an interface from compiling it. The coverage tool
-compiles all named inputs and up to 500 randomized interfaces.
-
-| Responsibility today | Replacement and deletion test |
+| Responsibility | Implementation |
 | --- | --- |
-| `script-witgen` emits the native client, `Handler` and dispatcher for `projection-session` and `settings`. | Use the upstream generator on the RPC side. Keep direct calls usable without an executor. App-host stores `Box<dyn Handler + Send>` for both services; settings exposes a synchronous owner through `Remote` and `RefCell`. The generated async handlers are not drop-in trait objects. Use an adapter at the binding, never hold a borrow or lock over a wait. Run both transcripts through actual callers, including cancellation and transport failure. |
-| Endpoint and settings data are generated by upstream `wit-bindgen-rust` under [D14 and D15](#native-data-bindings-d14-and-d15). | The old `generate_values` is retired. Keep domain validation in `Convert`. Only request codec implementations for data actually crossing the wire or subject to its size checks. |
-| `script-witgen::generate_cross` and `graphshell_endpoint::Cross` bridge distinct Rust types for the same WIT. | The trait left `script-wire`. Reuse types where generators allow it; otherwise generate only the necessary conversions. Compile both directions in app-host, block-host, mod-host, their real guests and Woodshed notation. Check field, variant and nested-list round trips. Remove each macro when its final caller is gone. |
-| `script_wire::size` encodes a whole value just to count it. `wit::capped`, `block-adapter/src/convert.rs` and `mod-host/src/viewer.rs` enforce separate 1 MiB limits even off RPC. | Count the same encoded bytes with checked arithmetic without building a second payload. Test one byte below, at and above each limit, including length-prefix changes, plus the reported refusal size. A different measure needs a versioned rule. Bound decoding and frame allocation separately; P6 handles large sealed results. |
-| `Wire`, `finish`, `Transport`, `Serve`, pipe, IPC, `block_on` and the blocking `Calls::poll_wait`. | Replace the value codec and call loop where an admitted transport exists. Keep strict malformed/trailing-byte, interrupted call, bounded frame, backpressure, simultaneous notice and IPC endpoint-transfer tests. Prove the binding can cancel a blocked wait without stalling its sibling. Retire a test-only transport with its last test, rather than introducing a production transport to match it. |
-| Native `Calls::close`, the Wasmtime resource table and `WitServer` cleanup. | The client explicitly calls `drop_session`. The component destructor in `app-host/src/projection.rs` reaches it too. Release one owned session, wake its waiter and keep the second usable. Reclaim the remainder on binding loss as `wit::serve` does today. A completed invocation is not the lifetime of a binding. |
+| Records, variants, enums and aliases | Upstream `wit-bindgen-rust` and the [native filter](../../../crates/graphshell-endpoint/build/native.rs). [Crossings](../../../crates/graphshell-endpoint/build/cross.rs) only convert between independent generated Rust types. |
+| Calls, response types, resource representations, value codecs and dispatch | `wit-bindgen-wrpc` 0.13.0-rc.3 in [projection](../../../crates/graphshell-endpoint/src/wit/client.rs) and [settings](../../../host/crates/system/settings-wit/src/rpc.rs). The build derives [private RPC views](../../../crates/graphshell-endpoint/build/rpc.rs) from the published WIT, without publishing another copy. |
+| Direct native and component providers | The object-safe projection [Handler](../../../crates/graphshell-endpoint/src/wit/bindings.rs) and [settings provider](../../../host/crates/system/settings-wit/src/provider.rs) keep application policy. The generated async traits are not usable as the app host's boxed mutable providers. Each call reuses that policy. |
+| Lifetime | The private `mere:script@0.1.0-lifecycle` binding adds acknowledged release. A per-binding random prefix scopes the issued, monotonic keys. Only a successfully opened session advances the counter. An absent key in this binding's issued interval proves a repeat; malformed, foreign and never-issued keys receive the same refusal. End the wait, close the gate and wake waiters before success. Refuse counter wrap. A lost reply is a disconnect, not confirmation. Drain this binding's remaining sessions on EOF or error. |
+| OS delivery | [Bounded unary pipe and IPC](../../../crates/graphshell-endpoint/src/channel/mod.rs) survive only for qualification. Validate a single completed root before dispatch. A pending call can be interrupted by EOF. The generated service releases the provider lock between polls. One blocking channel serializes its calls; concurrent invocations at the handler are not multiplexing on one pipe. This adapter rejects nested paths. P6 requires a streaming transport. |
+| Size without RPC | [Count](../../../crates/graphshell-endpoint/src/values/budget.rs) the supported shapes with checked arithmetic; fail closed on overflow. [Build-time validation](../../../crates/graphshell-endpoint/build/budget.rs) rejects unqualified shapes including flags and chars. Postcard's signed varint widths match signed LEB for these values, not their bytes. Only the generated wRPC codec writes wire values. |
+| Independent comparison | [Frozen value oracle](../../../crates/graphshell-endpoint/tests/oracle/mod.rs) and its fixture under tests only. Run the [same properties](../../../crates/graphshell-endpoint/tests/oracle/suite.rs) against stable 0.12 and the RC, including mutated values. The [golden test](../../../crates/graphshell-endpoint/tests/golden.rs) checks upstream native declarations against the fixture. The [dispatch fixture](../../../crates/graphshell-endpoint/tests/dispatch.rs) uses real generated calls. There is no regeneration switch for the oracle. |
 
-**Last references.** Preserve conformance and malformed-input coverage
-when the old codec and its golden file retire. The generated subtree's
-`line-ceiling.toml` exception is gone.
-Check both Graphshell workspaces, `host/testing/guest-runtime-p7`'s tool and
-Wasm host, native and guest targets, and clean consumer resolves including
-Turnstone's `[patch.crates-io]` entries. A patch entry is not a live RPC
-caller but can still make resolution fail after a crate disappears.
+**Checks** from Graphshell's root:
+
+- `cargo test --workspace --all-features --all-targets` includes both
+  upstream lines, malformed calls, release, the 240 native samples and
+  both view limits. Run `cargo check -p graphshell-endpoint --features values`
+  separately to check the lean build.
+- `cargo test --manifest-path host/Cargo.toml -p app-host -p settings-wit -p block-adapter -p block-host -p mod-host --features settings-wit/wrpc --tests`
+  compares actual callers, gate decisions and component guests.
+- `cargo run -p graphshell-endpoint --example coverage -- --smith 1000 crates/graphshell-endpoint/tests/wit crates/graphshell-endpoint/wit --compile`
+  renders all interfaces and compiles the named inputs plus up to 500
+  randomized interfaces with the upstream generator.
+- The P7 [native reference](../../../host/testing/guest-runtime-p7/README.md)
+  runs without the older browser control. Exercise the page separately.
+  Consumer resolution must succeed after the two Cargo patch entries
+  disappear. Turnstone removed both in `f1491f16`.
+
+**Still open for shipping RPC:** qualify the released upstream line, the
+application's admitted carrier, cancellation and backpressure on that
+carrier, and P6 for streaming. These are not reasons to retain either
+superseded crate. The Chirograph CBOR stream is unchanged.
 
 **Upstream scope.** [wRPC #265](https://github.com/bytecodealliance/wrpc/issues/265)
 tracks resource drop for Rust and Go. The [wire specification](https://github.com/bytecodealliance/wrpc/blob/main/SPEC.md#resources)
@@ -696,12 +732,42 @@ copy counts as less maintenance, not as eliminating the underlying work.
 | Ostiary's custody operation inventory, resident special cases and mismatched-answer helpers | Remove from the generic path. Move the policy and consent vocabulary to Dramatis. | P3, P4; live lapse during watch and permission parity for each operation. |
 | Work/result polling to dispatch an offered projection | Replace the handwritten exchange, keep offer lifecycle and the projection protocol. | P3 to P5; provider reconnect, stale completion and lost viewer. |
 | `blob.call`, `log.call` and `mere.reservoir.ensure` as intents, invented targets and answer-only snapshots | Delete after service cutover. Keep genuine view intents, history, ledger views and verification. | P4; the operations work with presentation unavailable. |
-| `script-witgen` | Native data and standalone emitters retired. Replace client, dispatch and codec templates; keep crossings until callers share types. | [P5 gates](#what-still-uses-the-two-crates); direct handlers, generated guest crossings and clean builds. |
-| `script-wire` | Replace the RPC codec and transports; separate size checks, crossings and lifetime ownership. | [P5 gates](#what-still-uses-the-two-crates), P6; preserve limits, cleanup and lightweight callers. |
+| `script-witgen` | Retired. Upstream generates the native declarations and RPC bindings. | [P5](#how-the-two-crates-were-retired); structural conversions remain. |
+| `script-wire` | Retired. Test-only oracle, native byte budgets and qualification transports have separate owners. | [P5](#how-the-two-crates-were-retired); P6 still governs large values. |
 | Handwritten standard imports and duplicated sandbox plumbing | Retire only equivalent parts. Keep the capability and isolation policy. | P7; deterministic and denied profiles, both host families. |
 | Chirograph, Incipit, OS admission, custody, scheduling, domain semantics, real-time and shared-device paths | Retain. They solve different problems from a component ABI. | P3 to P8; host and domain invariants survive every binding. |
 
 ## Findings
+
+- **2026-12-29, dependency check.** Counting distinct package names
+  including the caller with `cargo tree -e normal`: endpoint values 8,
+  value-size 12, direct `wit,value-cross` 35, RPC qualification 80.
+  Settings alone 2, direct `provider,cross` 4, RPC qualification 59.
+  Normal and build dependency trees for the app, block adapter, viewer,
+  projection guest features and settings guest features excluded wRPC.
+  This is not a binary size or hot-path timing comparison.
+- **2026-12-29, replacement.** The upstream coverage run rendered all
+  17 `mere:script` interfaces and both test interfaces, plus 1,722
+  generated interfaces from 999 packages. All 519 selected interfaces
+  compiled. Each upstream line passed three 20,000-case properties
+  against the frozen oracle. The RC also round-tripped 240 native
+  samples. Signed and unsigned width transitions and both view types at
+  1 MiB minus one, exactly 1 MiB and 1 MiB plus one matched.
+- **2026-12-29, actual invocation.** For the fixture's `discover(none)`
+  the private RC binding spent 62 request and 63 response bytes before
+  the pipe's two four-byte lengths. The answer matched the direct
+  provider. Compare 19 and 253 for the Chirograph exchange and 10 and 59
+  before framing for the retired local protocol below. Do not generalize
+  these one-offer numbers to large envelopes.
+- **2026-12-29, native and component controls.** Windows and Linux (Ubuntu
+  on WSL) exercised the generated projection and settings paths, including
+  transferred IPC, nested relay, loss during a quiet wait, malformed
+  release, duplicate release and a missing reply. The Windows app-host
+  and owner suites exercised Wasmtime. The P7 reference independently
+  wrote all 22 outcomes. Both the older default P7 control and
+  `wasm32-unknown-unknown` page host still fail on their shared Wasmtime
+  imports and stale signatures; see [P7](../../../host/testing/guest-runtime-p7/README.md).
+  Crate retirement is not browser parity.
 
 - **2026-12-29, D16.** Before the cut, 19 of 19 real interfaces
   rendered but the compile check failed on `fetch`: polling moved its
@@ -838,7 +904,7 @@ copy counts as less maintenance, not as eliminating the underlying work.
 - **2026-12-29, discovery bytes.** `stdio::serve_basic` with request ID 1
   used 19 request and 253 response bytes. The generated local
   `discover(none)` used 10 and 59 for the same descriptor, plus 4 bytes
-  each way on `script-wire`'s pipe. These are the current CBOR and local
+  each way on `script-wire`'s pipe. These were the CBOR and former local
   bridge representations, not upstream wRPC frames or a general ratio.
 - **2026-12-29, same sealed keyframe.** For the fixture's empty scene the
   Chirograph reply was 534 bytes and the generated reply 510 before pipe
@@ -860,7 +926,7 @@ copy counts as less maintenance, not as eliminating the underlying work.
   all 22 outcomes of `graphshell-endpoint/src/wit/testkit.rs` over
   upstream in-memory framing versus the local pipe. These include local
   checks, not 22 network round trips. A private copy of `projection-relay`
-  changed the package version and added `release: func(held: own<session>);`.
+  changed the package version and added `release: func(held: own<session>) -> result<_, failure>;`.
   With two sessions open, dropping a Rust copy left both usable. Explicit
   release woke a pending wait with a refusal, rejected stale use and left
   the sibling usable. Repeating release caused no extra provider close.
@@ -915,8 +981,8 @@ copy counts as less maintenance, not as eliminating the underlying work.
 
 - **2026-12-29:** D9 to D13 settle joint releases, saved roles, the
   first-party door cutover, offline bundles and private resource release.
-  Generated calls compared on projection and settings fixtures. Both
-  crates are still in use.
+  Generated calls compared on projection and settings fixtures. At that point both
+  crates were still in use.
 - **2026-12-29:** Fourth commitment adopted. Service boundaries and
   retirement conditions specified. Implementation status remains with the
   named plans and consumers.
@@ -929,3 +995,7 @@ copy counts as less maintenance, not as eliminating the underlying work.
   conformance fixture and coverage tool consume upstream data and
   production adapters. The RPC comparison is evidence for replacing
   the call and codec paths, not a production transport switch.
+- **2026-12-29:** D17 to D21 retired both crates. Upstream now supplies
+  the qualification bindings for projection and settings. Direct and
+  component builds stay independent. P5 production transport and P6
+  large-value work remain open.

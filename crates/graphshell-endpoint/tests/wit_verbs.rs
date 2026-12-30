@@ -1,4 +1,4 @@
-#![cfg(all(feature = "wit-testkit", any(unix, windows)))]
+#![cfg(all(feature = "wrpc", feature = "wit-testkit", any(unix, windows)))]
 
 use chirograph::{
     CapabilityProfile, Carrier, CarrierRequestBody, CarrierResponseBody, PresentationCapability,
@@ -8,11 +8,14 @@ use chirograph::{
 use graphshell_endpoint::wit::testkit::{CountdownGate, FixtureEndpoint};
 use graphshell_endpoint::wit::{Calls, MAX_FRAME, WitCarrier, WitServer, serve};
 
-fn opened() -> (WitCarrier<Calls<impl script_wire::Transport>>, ProjectionSession) {
-    let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
+fn opened() -> (
+    WitCarrier<Calls<impl graphshell_endpoint::channel::Transport>>,
+    ProjectionSession,
+) {
+    let (client, end) = graphshell_endpoint::channel::pipe::pair(MAX_FRAME).unwrap();
     std::thread::spawn(move || {
-        let mut server = WitServer::new(FixtureEndpoint::default(), CountdownGate::new(100));
-        let _ = serve(&mut server, end);
+        let server = WitServer::new(FixtureEndpoint::default(), CountdownGate::new(100));
+        let _ = serve(server, end);
     });
     let mut carrier = WitCarrier::new(Calls::new(client));
     let opened = carrier
@@ -32,7 +35,10 @@ fn opened() -> (WitCarrier<Calls<impl script_wire::Transport>>, ProjectionSessio
 fn a_query_page_crosses_the_wit_session() {
     let (mut carrier, session) = opened();
     match carrier
-        .request(CarrierRequestBody::Query(QueryRequest::first(session.clone(), "SELECT ?x {}")))
+        .request(CarrierRequestBody::Query(QueryRequest::first(
+            session.clone(),
+            "SELECT ?x {}",
+        )))
         .unwrap()
     {
         CarrierResponseBody::Query(page) => {
@@ -53,7 +59,10 @@ fn an_endpoint_without_page_text_refuses_by_name() {
             limits: RetainedPagesLimits::default(),
         }))
         .unwrap_err();
-    assert!(refused.message().contains("retains no page text"), "{refused:?}");
+    assert!(
+        refused.message().contains("retains no page text"),
+        "{refused:?}"
+    );
     assert!(!refused.is_disconnected());
 }
 
@@ -66,5 +75,8 @@ fn a_query_for_another_session_is_refused_before_it_is_sent() {
             "ASK {}",
         )))
         .unwrap_err();
-    assert!(refused.message().contains("is not this carrier's"), "{refused:?}");
+    assert!(
+        refused.message().contains("is not this carrier's"),
+        "{refused:?}"
+    );
 }

@@ -11,22 +11,24 @@ description = "The revisioned settings contract over mere:script's WIT settings 
 [features]
 default = []
 convert = ["dep:surface-api", "dep:workbench"]
-cross = ["graphshell-endpoint/cross", "dep:script-witgen"]
-rpc = ["convert", "dep:script-wire", "dep:script-witgen"]
+cross = ["graphshell-endpoint/cross", "dep:heck"]
+provider = ["convert"]
+wrpc = ["provider", "cross", "graphshell-endpoint/rpc-channel", "dep:wit-bindgen-wrpc"]
 testkit = ["convert"]
 
 [dependencies]
 graphshell-endpoint = { workspace = true }
 surface-api = { workspace = true, optional = true }
-script-wire = { workspace = true, optional = true }
 workbench = { workspace = true, optional = true }
 
+wit-bindgen-wrpc = { version = "0.13.0-rc.3", optional = true }
+
 [build-dependencies]
+heck = { version = "0.5", optional = true }
 prettyplease = "0.3"
 syn = { version = "3", features = ["full"] }
 wit-bindgen-core = "0.64.1"
 wit-bindgen-rust = "0.64.1"
-script-witgen = { workspace = true, optional = true }
 
 [dev-dependencies]
 settings-wit = { path = ".", features = ["testkit"] }

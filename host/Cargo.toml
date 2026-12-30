@@ -182,7 +182,6 @@ insigne = { version = ">=0.0.2", git = "https://github.com/merely-made/dramatis.
 castellan-client = { version = ">=0.0.2", git = "https://github.com/merely-made/dramatis.git", branch = "main", default-features = false }
 
 script-didge = { version = ">=0.0.1", git = "https://github.com/merely-made/inker.git", branch = "main" }
-script-wire = { version = "0.0.1", path = "../crates/script-wire" }
 block-host = { version = "0.0.1", path = "crates/script/block-host" }
 authority-host = { version = "0.0.1", path = "crates/script/authority-host" }
 guest-build = { version = "0.0.1", path = "crates/script/guest-build" }
@@ -190,7 +189,6 @@ guest-sandbox = { version = "0.0.1", path = "crates/script/guest-sandbox" }
 wasi-artifact = { version = "0.0.1", path = "crates/script/wasi-artifact" }
 wasi-host = { version = "0.0.1", path = "crates/script/wasi-host" }
 vector-sheet = { version = "0.0.1", path = "../crates/vector-sheet" }
-script-witgen = { version = "0.0.1", path = "../crates/script-witgen" }
 settings-wit = { version = "0.0.1", path = "crates/system/settings-wit" }
 
 netrender_vello = { package = "netrender-vello", version = ">=0.11.1", default-features = false }
@@ -229,8 +227,6 @@ chirograph = { path = "../crates/chirograph" }
 graphshell-client = { path = "../crates/graphshell-client" }
 graphshell-endpoint = { path = "../crates/graphshell-endpoint" }
 hest = { path = "../crates/hest" }
-script-wire = { path = "../crates/script-wire" }
-script-witgen = { path = "../crates/script-witgen" }
 tinct = { path = "../crates/tinct" }
 vector-sheet = { path = "../crates/vector-sheet" }
 

@@ -1,90 +1,343 @@
-use std::task::{Context, Poll};
+//! Projection RPC qualification. Upstream owns all method names, invocation,
+//! dispatch and codecs. Only this private binding knows about explicit release.
+use super::{
+    SessionCalls, WitServer,
+    bindings::{Handler as LocalHandler, Session as LocalSession},
+};
+use crate::{
+    Cross,
+    channel::{Serve, Transport, block_on, caller, request},
+    values::projections as w,
+};
+use std::{
+    io,
+    sync::{Arc, Mutex},
+};
+use wit_bindgen_wrpc::wrpc_core::{ResourceBorrow, ResourceOwn};
+mod generated {
+    include!(concat!(env!("OUT_DIR"), "/projection_rpc.rs"));
+}
+use generated::exports::mere::script::projection_session::*;
+use generated::mere::script::projection_session as api;
 
-use std::io;
+cross_scenes!(generated::mere::script::scenes);
+cross_scores!(generated::mere::script::scores);
+cross_projections!(generated::mere::script::projections);
 
-use script_wire::Transport;
+fn cross<V: Cross<T>, T>(v: V) -> T {
+    v.cross()
+}
 
-use super::bindings::{Client, Session};
-use super::{Failure, Notice, SessionCalls};
-use crate::values::projections as w;
+struct Service<E, G> {
+    server: Arc<Mutex<WitServer<E, G>>>,
+    first: u64,
+    scope: [u8; 16],
+}
 
-pub struct Calls<T: Transport>(pub Client<T>);
-
-impl<T: Transport> Calls<T> {
-    pub fn new(transport: T) -> Self {
-        Self(Client(transport))
+impl<E, G> Service<E, G> {
+    fn local(&self, raw: &[u8]) -> LocalSession {
+        LocalSession(raw.strip_prefix(&self.scope).unwrap_or_default().to_vec())
     }
 }
 
-fn gone(e: io::Error) -> Failure {
-    Failure::Disconnected(e.to_string())
+pub(super) fn serve<E, G>(
+    server: Arc<Mutex<WitServer<E, G>>>,
+    channel: impl Serve,
+    first: u64,
+) -> io::Result<()>
+where
+    WitServer<E, G>: LocalHandler + Send + 'static,
+{
+    let mut scope = [0; 16];
+    getrandom::fill(&mut scope).map_err(io::Error::other)?;
+    let svc = Arc::new(Service {
+        server,
+        first,
+        scope,
+    });
+    channel.serve(async |frame| dispatch(&svc, frame).await)
+}
+
+async fn dispatch<E, G>(svc: &Arc<Service<E, G>>, frame: &[u8]) -> io::Result<Vec<u8>>
+where
+    WitServer<E, G>: LocalHandler + Send + 'static,
+{
+    let mut reply = Vec::new();
+    let (header, stream) = request(frame, &mut reply)?;
+    let call = generated::handle(svc, &header.instance, &header.name, stream)
+        .map_err(|_| io::Error::other("unknown projection call"))?;
+    call.await.map_err(io::Error::other)?;
+    Ok(reply)
+}
+
+impl<E, G> Handler for Arc<Service<E, G>>
+where
+    WitServer<E, G>: LocalHandler + Send + 'static,
+{
+    async fn mounts(&self) -> std::io::Result<Result<Vec<String>, Failure>> {
+        Ok(cross(self.server.lock().unwrap().mounts()))
+    }
+    async fn discover(
+        &self,
+        mount: Option<String>,
+    ) -> std::io::Result<Result<EndpointDescriptor, Failure>> {
+        Ok(cross(self.server.lock().unwrap().discover(mount)))
+    }
+    async fn open(
+        &self,
+        mount: Option<String>,
+        req: SessionOpen,
+    ) -> std::io::Result<Result<(ResourceOwn<Session>, SessionOpened), Failure>> {
+        Ok(self
+            .server
+            .lock()
+            .unwrap()
+            .open(mount, cross(req))
+            .map(|(s, v)| {
+                (
+                    ResourceOwn::from([self.scope.as_slice(), &s.0].concat()),
+                    cross(v),
+                )
+            })
+            .map_err(cross))
+    }
+    async fn release(&self, s: ResourceOwn<Session>) -> io::Result<Result<(), Failure>> {
+        let handle = self.local(s.as_ref());
+        Ok(self
+            .server
+            .lock()
+            .unwrap()
+            .release(self.first, handle)
+            .cross())
+    }
+}
+impl<E, G> HandlerSession for Arc<Service<E, G>>
+where
+    WitServer<E, G>: LocalHandler + Send + 'static,
+{
+    async fn snapshot(
+        &self,
+        s: ResourceBorrow<Session>,
+        a: ProjectionAsk,
+    ) -> std::io::Result<Result<Envelope, Failure>> {
+        let s = self.local(s.as_ref());
+        let result = self.server.lock().unwrap().session_snapshot(&s, cross(a));
+        Ok(cross(result))
+    }
+    async fn fetch(
+        &self,
+        s: ResourceBorrow<Session>,
+        a: ContentHash,
+    ) -> std::io::Result<Result<ResourceBytes, Failure>> {
+        let s = self.local(s.as_ref());
+        let result = self.server.lock().unwrap().session_fetch(&s, cross(a));
+        Ok(cross(result))
+    }
+    async fn chunk(
+        &self,
+        s: ResourceBorrow<Session>,
+        a: ContentHash,
+        offset: u64,
+        length: u32,
+    ) -> std::io::Result<Result<ResourceChunk, Failure>> {
+        let s = self.local(s.as_ref());
+        let result = self
+            .server
+            .lock()
+            .unwrap()
+            .session_chunk(&s, cross(a), offset, length);
+        Ok(cross(result))
+    }
+    async fn resume(
+        &self,
+        s: ResourceBorrow<Session>,
+        a: ResumeAsk,
+    ) -> std::io::Result<Result<ResumeReply, Failure>> {
+        let s = self.local(s.as_ref());
+        let result = self.server.lock().unwrap().session_resume(&s, cross(a));
+        Ok(cross(result))
+    }
+    async fn intent(
+        &self,
+        s: ResourceBorrow<Session>,
+        a: IntentCall,
+    ) -> std::io::Result<Result<IntentResult, Failure>> {
+        let s = self.local(s.as_ref());
+        let result = self.server.lock().unwrap().session_intent(&s, cross(a));
+        Ok(cross(result))
+    }
+    async fn query(
+        &self,
+        s: ResourceBorrow<Session>,
+        a: QueryAsk,
+    ) -> std::io::Result<Result<QueryPage, Failure>> {
+        let s = self.local(s.as_ref());
+        let result = self.server.lock().unwrap().session_query(&s, cross(a));
+        Ok(cross(result))
+    }
+    async fn retained_pages(
+        &self,
+        s: ResourceBorrow<Session>,
+        a: RetainedLimits,
+    ) -> std::io::Result<Result<RetainedPages, Failure>> {
+        let s = self.local(s.as_ref());
+        let result = self
+            .server
+            .lock()
+            .unwrap()
+            .session_retained_pages(&s, cross(a));
+        Ok(cross(result))
+    }
+    async fn suspend(&self, s: ResourceBorrow<Session>) -> std::io::Result<Result<(), Failure>> {
+        let s = self.local(s.as_ref());
+        let result = self.server.lock().unwrap().session_suspend(&s);
+        Ok(cross(result))
+    }
+    async fn take_notice(
+        &self,
+        s: ResourceBorrow<Session>,
+    ) -> std::io::Result<Result<Option<Notice>, Failure>> {
+        let s = self.local(s.as_ref());
+        let result = self.server.lock().unwrap().session_take_notice(&s);
+        Ok(cross(result))
+    }
+    async fn wait_notice(
+        &self,
+        s: ResourceBorrow<Session>,
+    ) -> std::io::Result<Result<Notice, Failure>> {
+        let s = self.local(s.as_ref());
+        let result =
+            std::future::poll_fn(|cx| self.server.lock().unwrap().session_wait_notice(cx, &s))
+                .await;
+        Ok(cross(result))
+    }
+}
+
+/// Blocking adapter for native qualification. One invocation at a time per
+/// pipe or IPC endpoint. The provider can still serve concurrent invocations
+/// from separate streams of a binding without locking across a pending wait.
+pub struct Calls<T>(T);
+impl<T: Transport> Calls<T> {
+    pub fn new(transport: T) -> Self {
+        Self(transport)
+    }
+}
+fn lost(e: impl std::fmt::Display) -> w::Failure {
+    w::Failure::Disconnected(e.to_string())
 }
 
 impl<T: Transport> SessionCalls for Calls<T> {
-    type Session = Session;
-    fn mounts(&mut self) -> Result<Vec<String>, Failure> {
-        self.0.mounts().map_err(gone)?
+    type Session = ResourceOwn<api::Session>;
+    fn mounts(&mut self) -> Result<Vec<String>, w::Failure> {
+        let c = caller(&mut self.0);
+        cross(block_on(api::mounts(c)).map_err(lost)?)
     }
-    fn discover(&mut self, mount: Option<&str>) -> Result<w::EndpointDescriptor, Failure> {
-        self.0.discover(mount.map(Into::into)).map_err(gone)?
+    fn discover(&mut self, m: Option<&str>) -> Result<w::EndpointDescriptor, w::Failure> {
+        let c = caller(&mut self.0);
+        cross(block_on(api::discover(c, m)).map_err(lost)?)
     }
     fn open(
         &mut self,
-        mount: Option<&str>,
-        request: w::SessionOpen,
-    ) -> Result<(Session, w::SessionOpened), Failure> {
-        self.0.open(mount.map(Into::into), request).map_err(gone)?
+        m: Option<&str>,
+        req: w::SessionOpen,
+    ) -> Result<(Self::Session, w::SessionOpened), w::Failure> {
+        let c = caller(&mut self.0);
+        match block_on(api::open(c, m, &cross(req))).map_err(lost)? {
+            Ok((s, o)) => Ok((s, cross(o))),
+            Err(f) => Err(cross(f)),
+        }
     }
-    fn snapshot(&mut self, s: &Session, ask: w::ProjectionAsk) -> Result<w::Envelope, Failure> {
-        self.0.session_snapshot(s, ask).map_err(gone)?
+    fn close(&mut self, s: Self::Session) -> Result<(), w::Failure> {
+        let c = caller(&mut self.0);
+        cross(block_on(api::release(c, &s)).map_err(lost)?)
     }
-    fn fetch(&mut self, s: &Session, address: w::ContentHash) -> Result<w::ResourceBytes, Failure> {
-        self.0.session_fetch(s, address).map_err(gone)?
+    fn snapshot(
+        &mut self,
+        s: &Self::Session,
+        a: w::ProjectionAsk,
+    ) -> Result<w::Envelope, w::Failure> {
+        let arg = cross(a);
+        let s = s.as_borrow();
+        let c = caller(&mut self.0);
+        cross(block_on(api::Session::snapshot(c, &s, &arg)).map_err(lost)?)
+    }
+    fn fetch(
+        &mut self,
+        s: &Self::Session,
+        a: w::ContentHash,
+    ) -> Result<w::ResourceBytes, w::Failure> {
+        let arg = cross(a);
+        let s = s.as_borrow();
+        let c = caller(&mut self.0);
+        cross(block_on(api::Session::fetch(c, &s, &arg)).map_err(lost)?)
     }
     fn chunk(
         &mut self,
-        s: &Session,
-        address: w::ContentHash,
+        s: &Self::Session,
+        a: w::ContentHash,
         offset: u64,
         length: u32,
-    ) -> Result<w::ResourceChunk, Failure> {
-        self.0
-            .session_chunk(s, address, offset, length)
-            .map_err(gone)?
+    ) -> Result<w::ResourceChunk, w::Failure> {
+        let arg = cross(a);
+        let s = s.as_borrow();
+        let c = caller(&mut self.0);
+        cross(block_on(api::Session::chunk(c, &s, &arg, offset, length)).map_err(lost)?)
     }
-    fn resume(&mut self, s: &Session, ask: w::ResumeAsk) -> Result<w::ResumeReply, Failure> {
-        self.0.session_resume(s, ask).map_err(gone)?
+    fn resume(&mut self, s: &Self::Session, a: w::ResumeAsk) -> Result<w::ResumeReply, w::Failure> {
+        let arg = cross(a);
+        let s = s.as_borrow();
+        let c = caller(&mut self.0);
+        cross(block_on(api::Session::resume(c, &s, &arg)).map_err(lost)?)
     }
-    fn intent(&mut self, s: &Session, call: w::IntentCall) -> Result<w::IntentResult, Failure> {
-        self.0.session_intent(s, call).map_err(gone)?
+    fn intent(
+        &mut self,
+        s: &Self::Session,
+        a: w::IntentCall,
+    ) -> Result<w::IntentResult, w::Failure> {
+        let arg = cross(a);
+        let s = s.as_borrow();
+        let c = caller(&mut self.0);
+        cross(block_on(api::Session::intent(c, &s, &arg)).map_err(lost)?)
     }
-    fn query(&mut self, s: &Session, ask: w::QueryAsk) -> Result<w::QueryPage, Failure> {
-        self.0.session_query(s, ask).map_err(gone)?
+    fn query(&mut self, s: &Self::Session, a: w::QueryAsk) -> Result<w::QueryPage, w::Failure> {
+        let arg = cross(a);
+        let s = s.as_borrow();
+        let c = caller(&mut self.0);
+        cross(block_on(api::Session::query(c, &s, &arg)).map_err(lost)?)
     }
     fn retained_pages(
         &mut self,
-        s: &Session,
-        limits: w::RetainedLimits,
-    ) -> Result<w::RetainedPages, Failure> {
-        self.0.session_retained_pages(s, limits).map_err(gone)?
+        s: &Self::Session,
+        a: w::RetainedLimits,
+    ) -> Result<w::RetainedPages, w::Failure> {
+        let arg = cross(a);
+        let s = s.as_borrow();
+        let c = caller(&mut self.0);
+        cross(block_on(api::Session::retained_pages(c, &s, &arg)).map_err(lost)?)
     }
-    fn suspend(&mut self, s: &Session) -> Result<(), Failure> {
-        self.0.session_suspend(s).map_err(gone)?
+    fn suspend(&mut self, s: &Self::Session) -> Result<(), w::Failure> {
+        let s = s.as_borrow();
+        let c = caller(&mut self.0);
+        cross(block_on(api::Session::suspend(c, &s)).map_err(lost)?)
     }
-    fn take_notice(&mut self, s: &Session) -> Result<Option<Notice>, Failure> {
-        self.0.session_take_notice(s).map_err(gone)?
+    fn take_notice(&mut self, s: &Self::Session) -> Result<Option<w::Notice>, w::Failure> {
+        let s = s.as_borrow();
+        let c = caller(&mut self.0);
+        cross(block_on(api::Session::take_notice(c, &s)).map_err(lost)?)
     }
-    fn wait_notice(&mut self, s: &Session) -> Result<Notice, Failure> {
-        self.0.session_wait_notice(s).map_err(gone)?
+    fn wait_notice(&mut self, s: &Self::Session) -> Result<w::Notice, w::Failure> {
+        let s = s.as_borrow();
+        let c = caller(&mut self.0);
+        cross(block_on(api::Session::wait_notice(c, &s)).map_err(lost)?)
     }
     fn poll_wait(
         &mut self,
-        s: &Session,
-        _cx: &mut Context<'_>,
-    ) -> Poll<Option<Result<Notice, Failure>>> {
-        Poll::Ready(Some(self.wait_notice(s)))
-    }
-    fn close(&mut self, s: Session) -> Result<(), Failure> {
-        self.0.drop_session(s).map_err(gone)
+        session: &Self::Session,
+        _: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<w::Notice, w::Failure>>> {
+        std::task::Poll::Ready(Some(self.wait_notice(session)))
     }
 }
+
+#[cfg(all(test, feature = "wit-testkit"))]
+mod tests;

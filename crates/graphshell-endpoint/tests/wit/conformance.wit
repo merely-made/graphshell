@@ -69,3 +69,8 @@ interface values {
 world conformance {
     import values;
 }
+
+world conformance-loop {
+    import values;
+    export values;
+}

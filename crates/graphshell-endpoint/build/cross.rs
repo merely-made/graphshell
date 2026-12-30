@@ -1,21 +1,23 @@
-use std::path::Path;
+//! Structural conversions only. Both the native and boundary types come from upstream.
+use heck::ToUpperCamelCase;
+use wit_bindgen_core::wit_parser::{InterfaceId, Resolve, TypeDefKind};
+use wit_bindgen_rust::to_rust_ident as ident;
 
-use anyhow::Result;
-use wit_bindgen_core::wit_parser::TypeDefKind;
+fn type_name(name: &str) -> String {
+    let camel = name.to_upper_camel_case();
+    if camel == "Self" {
+        format!("{camel}_")
+    } else {
+        camel
+    }
+}
 
-use crate::{ident, named, read, type_name};
-
-/// Adapt the native module at `home` to a component binding for this interface.
-///
-/// # Errors
-/// Returns an error when the WIT cannot be resolved or the interface is absent.
-pub fn generate_cross(wit: &Path, interface: &str, home: &str) -> Result<String> {
-    let (resolve, package) = read(wit)?;
-    let id = named(&resolve, package, interface)?;
+pub fn generate(resolve: &Resolve, id: InterfaceId, home: &str) -> String {
+    let interface = resolve.interfaces[id].name.as_deref().unwrap();
     let mut out = format!(
         "#[macro_export]\nmacro_rules! cross_{} {{\n    ($theirs:path) => {{\n        \
          const _: () = {{\n            use $theirs as t;\n            use {home} as w;\n            \
-         use $crate::Cross as _;\n",
+         #[allow(unused_imports)] use $crate::Cross as _;\n",
         ident(interface)
     );
     for (name, &ty) in &resolve.interfaces[id].types {
@@ -24,7 +26,7 @@ pub fn generate_cross(wit: &Path, interface: &str, home: &str) -> Result<String>
         }
     }
     out.push_str("        };\n    };\n}\n");
-    Ok(out)
+    out
 }
 
 fn crossing(kind: &TypeDefKind, rust: &str, a: &str, b: &str) -> String {

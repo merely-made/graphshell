@@ -2,6 +2,8 @@
 mod cross;
 #[cfg(feature = "cross")]
 pub use cross::Cross;
+#[cfg(feature = "rpc-channel")]
+pub mod channel;
 #[cfg(feature = "local")]
 pub mod local;
 #[cfg(all(feature = "network", any(unix, windows), not(target_arch = "wasm32")))]
@@ -11,6 +13,7 @@ pub mod relay;
 #[cfg(feature = "stdio")]
 pub mod stdio;
 #[cfg(feature = "values")]
+#[cfg_attr(feature = "wrpc", macro_use)]
 pub mod values;
 #[cfg(feature = "wit")]
 pub mod wit;

@@ -407,7 +407,7 @@ building it as a titulus-card projection producer.
 | Child | Isocosm `vtt_endpoint` example; `eponym-play` no-argument endpoint | `serve_basic` |
 | Child | the Dramatis producer (in design) | to be `serve_*` |
 
-Murm's `retained_peer` stdio and `script-wire`'s pipe transport (D23) are
+Murm's `retained_peer` stdio and the endpoint's qualification pipe (D23) are
 separate wires and out of scope here; the second needs the same treatment if it
 ever carries custody.
 

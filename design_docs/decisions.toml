@@ -2906,6 +2906,52 @@ draws_on = ["stack-components D7", "stack-components D14"]
 plans = ["stack-components"]
 stack = true
 
+[decisions."stack-components D17"]
+title = "Upstream service bindings (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Target upstream wRPC 0.13 for service calls and codecs. Compare the release candidate against stable, without shipping the candidate."
+amends = ["stack-components D7"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D18"]
+title = "Release acknowledgement (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "A binding acknowledges release after cleanup or a verified repeat. Refusal differs from an unknown outcome after disconnection."
+amends = ["stack-components D13"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D19"]
+title = "Which paths ship (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Direct and component builds remain independent of RPC. Qualify the upstream service path explicitly."
+draws_on = ["stack-components D15", "stack-components D17"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D20"]
+title = "Native byte budgets (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Count supported native values without allocating a wire payload. Check the count against upstream wRPC. Postcard does not encode the RPC."
+draws_on = ["stack-components D14", "stack-components D15"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D21"]
+title = "Independent oracle (Mark, 2026-12-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Keep a frozen, test-only value oracle against both upstream lines. Retire the generator, production codec and dispatch."
+draws_on = ["stack-components D17"]
+amends = ["stack-components D16"]
+plans = ["stack-components"]
+stack = true
+
 [decisions."table-projection D1"]
 title = "Rows are instances, cells are addressed (Mark, 2026-11-14)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-14_table_projection_plan.md"

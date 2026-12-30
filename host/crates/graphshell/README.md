@@ -4,8 +4,8 @@ The Graphshell protocol layer lives in
 [merely-made/graphshell](https://github.com/merely-made/graphshell) (cycle breaks
 plan, D7 to D9, 2026-11-06): `chirograph`, `sceno`, `scenotime`, `hest`,
 `graphshell-endpoint` (the traits an authority implements, the `stdio`, `local`
-and `network` carriers, the one `mere:script` WIT world), `graphshell-client`,
-`script-wire` and `script-witgen`. It is the bottom layer and depends on nothing
+and `network` carriers, the `mere:script` WIT package and optional native
+wRPC bindings) and `graphshell-client`. It is the bottom layer and depends on nothing
 in Mere. This directory holds what stays above it.
 
 | Crate | Contents |

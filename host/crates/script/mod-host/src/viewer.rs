@@ -1,6 +1,6 @@
 use authority_host::GRAPH_SNAPSHOT_AND_FACETS;
 use document_host::mod_loader::InstallRecord;
-use graphshell_endpoint::values::{Convert, Cross, size};
+use graphshell_endpoint::values::{Convert, Cross};
 use guest_sandbox::GuestStore;
 use vector_sheet::VectorSheet;
 use wasmtime::Engine;
@@ -134,7 +134,7 @@ impl ViewerHost {
 }
 
 fn checked(view: wit::ViewResult) -> Result<ViewedScene, ViewFailure> {
-    let bytes = size(&view);
+    let bytes = view.encoded_len();
     if bytes > MAX_PAYLOAD_BYTES {
         return Err(ViewFailure::TooLarge(format!(
             "the view is {bytes} bytes; the cap is {MAX_PAYLOAD_BYTES}"

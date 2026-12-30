@@ -2,7 +2,7 @@ use crate::{
     BlockInput, Change, Claim, Command, CommandKind, Example, Field, GuestView, Row, RunResult,
     ViewAsk, ViewMode, wit,
 };
-use graphshell_endpoint::values::{Convert, size};
+use graphshell_endpoint::values::Convert;
 use std::collections::BTreeMap;
 
 pub const MAX_VIEW_BYTES: usize = 1024 * 1024;
@@ -141,7 +141,7 @@ impl TryFrom<wit::ViewResult> for GuestView {
     type Error = String;
 
     fn try_from(v: wit::ViewResult) -> Result<Self, String> {
-        let bytes = size(&v);
+        let bytes = v.encoded_len();
         if bytes > MAX_VIEW_BYTES {
             return Err(format!(
                 "The view is {bytes} bytes; the cap is {MAX_VIEW_BYTES}"

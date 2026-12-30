@@ -1,3 +1,13 @@
+#[cfg(feature = "value-size")]
+#[path = "build/budget.rs"]
+mod budget;
+#[cfg(feature = "value-cross")]
+#[path = "build/cross.rs"]
+mod cross;
+#[cfg(feature = "wrpc")]
+#[path = "build/rpc.rs"]
+mod rpc;
+
 #[cfg(feature = "values")]
 #[path = "build/native.rs"]
 mod native;
@@ -22,31 +32,39 @@ fn main() {
         ];
         let wit = wit_dir.join("world.wit");
         println!("cargo::rerun-if-changed={}", wit.display());
-        native::write(&wit, &VALUES, true);
-        #[cfg(any(feature = "value-wire", feature = "value-cross"))]
-        let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
-        #[cfg(feature = "value-wire")]
-        for name in VALUES {
-            let codec = script_witgen::generate_wire(&wit, name).expect("value codec");
-            std::fs::write(out.join(format!("{}.rs", name.replace('-', "_"))), codec).unwrap();
-        }
+        let (_resolve, _ids) = native::write(&wit, &VALUES, true);
+        #[cfg(feature = "value-size")]
+        budget::check(&_resolve, &_ids);
         #[cfg(feature = "value-cross")]
         {
-            let cross: String = VALUES
+            let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+            let macros: String = VALUES
                 .iter()
-                .map(|name| {
+                .zip(_ids)
+                .map(|(name, id)| {
                     let home = format!("$crate::values::{}", name.replace('-', "_"));
-                    script_witgen::generate_cross(&wit, name, &home).expect("the values cross")
+                    cross::generate(&_resolve, id, &home)
                 })
                 .collect();
-            std::fs::write(out.join("cross.rs"), cross).unwrap();
+            std::fs::write(out.join("cross.rs"), macros).unwrap();
         }
-
-        #[cfg(feature = "wit")]
+        #[cfg(feature = "wrpc")]
         {
-            let session = script_witgen::generate_rpc(&wit, "projection-session")
-                .expect("projection-session binds");
-            std::fs::write(out.join("projection_session.rs"), session).unwrap();
+            rpc::bindings(&wit, "projection_rpc.rs", "projection-relay", |source| {
+                let package = "package mere:script@0.1.0;";
+                let interface = "interface projection-session {";
+                assert!(source.starts_with(package) && source.contains(interface));
+                source.replacen(package, "package mere:script@0.1.0-lifecycle;", 1)
+                    .replacen(interface, &format!("{interface}\n    release: func(held: own<session>) -> result<_, failure>;"), 1)
+            });
+            rpc::bindings(&wit, "data_rpc.rs", "data-comparison", |mut source| {
+                source.push_str("\nworld data-comparison {");
+                for name in VALUES {
+                    source.push_str(&format!(" import {name};"));
+                }
+                source.push_str(" }");
+                source
+            });
         }
     }
 }

@@ -4,7 +4,7 @@ use ipc_channel::IpcError;
 use ipc_channel::ipc::{IpcBytesReceiver, IpcBytesSender, bytes_channel};
 use serde::{Deserialize, Serialize};
 
-use crate::{Serve, Transport, bad};
+use super::{Serve, Transport, bad};
 
 #[derive(Serialize, Deserialize)]
 pub struct Client {
@@ -20,6 +20,9 @@ pub struct Server {
     max: usize,
 }
 
+/// A paired client and server with a per-message receive limit in bytes.
+/// # Errors
+/// Returns the OS error if either direction cannot be opened.
 pub fn pair(max: usize) -> io::Result<(Client, Server)> {
     let (client_tx, server_rx) = bytes_channel()?;
     let (server_tx, client_rx) = bytes_channel()?;
@@ -58,10 +61,8 @@ impl Transport for Client {
 }
 
 impl Serve for Server {
-    fn serve(self, mut reply: impl FnMut(&[u8]) -> io::Result<Vec<u8>>) -> io::Result<()> {
-        while let Some(frame) = recv(&self.rx, self.max)? {
-            self.tx.send(&reply(&frame)?)?;
-        }
-        Ok(())
+    fn serve(self, reply: impl AsyncFnMut(&[u8]) -> io::Result<Vec<u8>>) -> io::Result<()> {
+        let Self { rx, tx, max } = self;
+        super::messages(move || recv(&rx, max), |frame| tx.send(frame), reply)
     }
 }

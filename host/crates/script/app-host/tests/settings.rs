@@ -61,7 +61,10 @@ fn participant(engine: &Engine, settings: Settings) -> AppScript<Emits> {
         Emits::default(),
         Vec::new(),
         settings,
-        app_host::Budget { log_chars: 64 * 1024, ..app_host::Budget::interactive() },
+        app_host::Budget {
+            log_chars: 64 * 1024,
+            ..app_host::Budget::interactive()
+        },
     )
     .expect("app-settings participant attaches")
 }
@@ -76,11 +79,10 @@ fn transcript(script: &mut AppScript<Emits>) -> Vec<(String, String)> {
 
 #[test]
 fn the_participant_matches_the_native_transcript() {
-    let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
+    let (client, end) = graphshell_endpoint::channel::pipe::pair(MAX_FRAME).unwrap();
     let native = std::thread::spawn(move || {
-        let mut s = SettingsServer::new(FixtureOwner::default(), FixtureGate::default());
-        serve(&mut s, end).unwrap();
-        s
+        let s = SettingsServer::new(FixtureOwner::default(), FixtureGate::default());
+        serve(s, end).unwrap()
     });
     let reference = run(&mut Client(client));
     let native = native.join().unwrap();
@@ -206,10 +208,7 @@ fn values_cross_wasmtime_unchanged() {
             .call_echo_outcome(&mut store, &outcome.clone().cross())
             .unwrap();
         let back: bindings::WriteOutcome = back.cross();
-        assert_eq!(
-            format!("{back:?}"),
-            format!("{outcome:?}")
-        );
+        assert_eq!(format!("{back:?}"), format!("{outcome:?}"));
     }
 
     for failure in testkit::edge_failures() {

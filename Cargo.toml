@@ -5,8 +5,6 @@ members = [
     "crates/graphshell-client",
     "crates/graphshell-endpoint",
     "crates/hest",
-    "crates/script-wire",
-    "crates/script-witgen",
     "crates/tinct",
     "crates/vector-sheet",
 ]
@@ -27,8 +25,6 @@ graphshell-endpoint = { version = "0.0.4", path = "crates/graphshell-endpoint" }
 hest = { version = ">=0.3.0", path = "crates/hest" }
 sceno = { version = ">=0.1.0", git = "https://github.com/merely-made/scenograph.git", branch = "main" }
 scenotime = { version = ">=0.1.0", git = "https://github.com/merely-made/scenograph.git", branch = "main" }
-script-wire = { version = "0.0.1", path = "crates/script-wire" }
-script-witgen = { version = "0.0.1", path = "crates/script-witgen" }
 tinct = { version = ">=0.3.0", path = "crates/tinct" }
 vector-sheet = { version = "0.0.1", path = "crates/vector-sheet" }
 

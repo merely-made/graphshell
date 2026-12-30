@@ -1,4 +1,4 @@
-// Generated from tests/wit/conformance.wit by the golden test. Do not edit.
+// Frozen independent value oracle for tests/wit/conformance.wit. Never regenerated.
 #[allow(dead_code, clippy::all)]
 pub mod test {
     pub mod conformance {
@@ -53,7 +53,7 @@ pub mod test {
                         .finish()
                 }
             }
-            use script_wire::*;
+            use crate::oracle::*;
             impl Wire for Color {
                 fn put(&self, out: &mut Vec<u8>) {
                     put_disc(out, *self as u32)
@@ -228,7 +228,7 @@ pub mod test {
                         .finish()
                 }
             }
-            use script_wire::*;
+            use crate::oracle::*;
             impl Wire for Point {
                 fn put(&self, out: &mut Vec<u8>) {
                     self.x.put(out);
@@ -332,122 +332,6 @@ pub mod test {
                 }
                 fn take(input: &mut &[u8]) -> std::io::Result<Self> {
                     Ok(Self(Wire::take(input)?))
-                }
-            }
-            pub trait Handler {
-                fn handle_new(&mut self, seed: u32) -> Handle;
-                fn handle_make(&mut self, name: String) -> Handle;
-                fn handle_type(&mut self, this: &Handle, match_: u32) -> u32;
-                fn echo(&mut self, value: Bag) -> Bag;
-                fn later(
-                    &mut self,
-                    cx: &mut std::task::Context<'_>,
-                    value: &String,
-                ) -> std::task::Poll<String>;
-                fn type_(&mut self, loop_: u32) -> Result<Handle, Shape>;
-                fn drop_handle(&mut self, this: Handle);
-            }
-            pub fn dispatch<H: Handler>(
-                handler: &mut H,
-                mut frame: &[u8],
-            ) -> std::io::Result<Vec<u8>> {
-                let input = &mut frame;
-                let mut out = Vec::new();
-                match String::take(input)?.as_str() {
-                    "handle" => {
-                        let seed: u32 = Wire::take(input)?;
-                        finish::<()>(input)?;
-                        handler.handle_new(seed).put(&mut out);
-                    }
-                    "handle.make" => {
-                        let name: String = Wire::take(input)?;
-                        finish::<()>(input)?;
-                        handler.handle_make(name).put(&mut out);
-                    }
-                    "handle.type" => {
-                        let this: Handle = Wire::take(input)?;
-                        let match_: u32 = Wire::take(input)?;
-                        finish::<()>(input)?;
-                        handler.handle_type(&this, match_).put(&mut out);
-                    }
-                    "echo" => {
-                        let value: Bag = Wire::take(input)?;
-                        finish::<()>(input)?;
-                        handler.echo(value).put(&mut out);
-                    }
-                    "later" => {
-                        let value: String = Wire::take(input)?;
-                        finish::<()>(input)?;
-                        block_on(|cx| handler.later(cx, &value)).put(&mut out);
-                    }
-                    "type" => {
-                        let loop_: u32 = Wire::take(input)?;
-                        finish::<()>(input)?;
-                        handler.type_(loop_).put(&mut out);
-                    }
-                    "[drop]handle" => handler.drop_handle(finish(input)?),
-                    f => return Err(bad(format!("unknown function `{f}`"))),
-                }
-                Ok(out)
-            }
-            pub struct Client<T: Transport>(pub T);
-            impl<T: Transport> Client<T> {
-                pub fn handle_new(&mut self, seed: u32) -> std::io::Result<Handle> {
-                    let mut out = Vec::new();
-                    String::from("handle").put(&mut out);
-                    seed.put(&mut out);
-                    let reply = self.0.call(out)?;
-                    finish(&reply)
-                }
-                pub fn handle_make(&mut self, name: String) -> std::io::Result<Handle> {
-                    let mut out = Vec::new();
-                    String::from("handle.make").put(&mut out);
-                    name.put(&mut out);
-                    let reply = self.0.call(out)?;
-                    finish(&reply)
-                }
-                pub fn handle_type(
-                    &mut self,
-                    this: &Handle,
-                    match_: u32,
-                ) -> std::io::Result<u32> {
-                    let mut out = Vec::new();
-                    String::from("handle.type").put(&mut out);
-                    this.put(&mut out);
-                    match_.put(&mut out);
-                    let reply = self.0.call(out)?;
-                    finish(&reply)
-                }
-                pub fn echo(&mut self, value: Bag) -> std::io::Result<Bag> {
-                    let mut out = Vec::new();
-                    String::from("echo").put(&mut out);
-                    value.put(&mut out);
-                    let reply = self.0.call(out)?;
-                    finish(&reply)
-                }
-                pub fn later(&mut self, value: String) -> std::io::Result<String> {
-                    let mut out = Vec::new();
-                    String::from("later").put(&mut out);
-                    value.put(&mut out);
-                    let reply = self.0.call(out)?;
-                    finish(&reply)
-                }
-                pub fn type_(
-                    &mut self,
-                    loop_: u32,
-                ) -> std::io::Result<Result<Handle, Shape>> {
-                    let mut out = Vec::new();
-                    String::from("type").put(&mut out);
-                    loop_.put(&mut out);
-                    let reply = self.0.call(out)?;
-                    finish(&reply)
-                }
-                pub fn drop_handle(&mut self, this: Handle) -> std::io::Result<()> {
-                    let mut out = Vec::new();
-                    String::from("[drop]handle").put(&mut out);
-                    this.put(&mut out);
-                    let reply = self.0.call(out)?;
-                    finish(&reply)
                 }
             }
         }

@@ -1,4 +1,5 @@
 use std::process::ExitCode;
+#[cfg(feature = "control")]
 use std::time::Instant;
 use std::{env, fs, thread};
 
@@ -6,38 +7,52 @@ use graphshell_endpoint::wit::testkit::{
     CALLS_BEFORE_REVOCATION, CountdownGate, FixtureEndpoint, assert_outcomes, run,
 };
 use graphshell_endpoint::wit::{Calls, MAX_FRAME, WitCarrier, WitServer, serve};
+#[cfg(feature = "control")]
 use serde_json::{Value, json};
+#[cfg(feature = "control")]
 use wasmtime::component::Component;
+#[cfg(feature = "control")]
 use wasmtime::component::types::ComponentItem;
+#[cfg(feature = "control")]
 use wasmtime::{Config, Engine};
 
+#[cfg(feature = "control")]
 #[path = "../../shared/config.rs"]
 mod config;
+#[cfg(feature = "control")]
 #[path = "../../shared/document_host.rs"]
 mod document_host;
+#[cfg(feature = "control")]
 #[path = "../../shared/driver.rs"]
 mod driver;
+#[cfg(feature = "control")]
 #[path = "../../shared/projection_host.rs"]
 mod projection_host;
+#[cfg(feature = "control")]
 #[path = "../../shared/stubs.rs"]
 mod stubs;
 
+#[cfg(feature = "control")]
 const NATIVE_PULLEY: &str = "pulley64";
+#[cfg(feature = "control")]
 const CONTROL_CALL: usize = 3;
+#[cfg(feature = "control")]
 const ROUNDS: usize = 15;
+#[cfg(feature = "control")]
 const TURNS: usize = 200;
+#[cfg(feature = "control")]
 const BOMB_CAP_BYTES: u64 = 256 * 1024 * 1024;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn reference() -> Result<Vec<(String, String)>> {
-    let (client, end) = script_wire::pipe::pair(MAX_FRAME)?;
+    let (client, end) = graphshell_endpoint::channel::pipe::pair(MAX_FRAME)?;
     let native = thread::spawn(move || {
-        let mut server = WitServer::new(
+        let server = WitServer::new(
             FixtureEndpoint::default(),
             CountdownGate::new(CALLS_BEFORE_REVOCATION),
         );
-        serve(&mut server, end)
+        serve(server, end)
     });
     let transcript = run(&mut WitCarrier::new(Calls::new(client)));
     native
@@ -47,6 +62,7 @@ fn reference() -> Result<Vec<(String, String)>> {
     Ok(transcript)
 }
 
+#[cfg(feature = "control")]
 fn config_for(kind: &str, target: Option<&str>) -> Result<Config> {
     let mut config = Config::new();
     if let Some(target) = target {
@@ -59,6 +75,7 @@ fn config_for(kind: &str, target: Option<&str>) -> Result<Config> {
     Ok(config)
 }
 
+#[cfg(feature = "control")]
 fn precompile(kind: &str, input: &str, output: &str, target: &str) -> Result<()> {
     let engine = Engine::new(&config_for(kind, Some(target))?)?;
     let bytes = engine.precompile_component(&fs::read(input)?)?;
@@ -67,6 +84,7 @@ fn precompile(kind: &str, input: &str, output: &str, target: &str) -> Result<()>
     Ok(())
 }
 
+#[cfg(feature = "control")]
 fn runtime(target: Option<&str>) -> Result<driver::Runtime> {
     Ok(driver::Runtime::new(
         &config_for("projection", target)?,
@@ -74,6 +92,7 @@ fn runtime(target: Option<&str>) -> Result<driver::Runtime> {
     )?)
 }
 
+#[cfg(feature = "control")]
 fn native(args: &[&str]) -> Result<()> {
     let [projection, document, bomb, reference_path, cases_path, out] = args else {
         return Err("native wants six paths".into());
@@ -125,11 +144,13 @@ fn native(args: &[&str]) -> Result<()> {
     Ok(())
 }
 
+#[cfg(feature = "control")]
 fn median_ms(mut samples: Vec<f64>) -> f64 {
     samples.sort_by(f64::total_cmp);
     samples[samples.len() / 2]
 }
 
+#[cfg(feature = "control")]
 fn compile_and_load(
     rt: &mut driver::Runtime,
     slot: u32,
@@ -142,6 +163,7 @@ fn compile_and_load(
     Ok(())
 }
 
+#[cfg(feature = "control")]
 fn time_on(label: &str, target: Option<&str>, paths: &[&str]) -> Result<()> {
     let [projection, document, bomb] = paths else {
         return Err("time wants three guests".into());
@@ -198,6 +220,7 @@ fn time_on(label: &str, target: Option<&str>, paths: &[&str]) -> Result<()> {
     Ok(())
 }
 
+#[cfg(feature = "control")]
 fn imports(path: &str) -> Result<()> {
     let engine = Engine::new(&Config::new())?;
     let component = Component::from_file(&engine, path)?;
@@ -226,11 +249,18 @@ fn main() -> ExitCode {
             println!("{} calls written to {out}", t.len());
             Ok(())
         }),
+        #[cfg(feature = "control")]
         ["precompile", kind, input, output, target] => precompile(kind, input, output, target),
+        #[cfg(feature = "control")]
         ["native", rest @ ..] => native(rest),
+        #[cfg(feature = "control")]
         ["time", rest @ ..] => time_on("compiler", None, rest)
             .and_then(|()| time_on(NATIVE_PULLEY, Some(NATIVE_PULLEY), rest)),
+        #[cfg(feature = "control")]
         ["imports", path] => imports(path),
+        #[cfg(not(feature = "control"))]
+        _ => Err("usage: reference <output.json> (other commands require control)".into()),
+        #[cfg(feature = "control")]
         _ => Err(
             "usage: reference | precompile | native | time | imports (see the source header)"
                 .into(),

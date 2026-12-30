@@ -305,7 +305,8 @@ not a reason to encode a known method signature as a blob.
 
 **Done when** the same approved transcript crosses generated Rust guest and
 host bindings and, where applicable, the native service binding. Compare
-upstream wRPC with `script-witgen` while the local generator remains.
+both upstream wRPC lines against the [frozen test oracle](2026-12-29_stack_components_plan.md#how-the-two-crates-were-retired).
+The local generator and wire crates have been removed.
 Cover async functions, methods, streams and completion futures under
 [stack-components D6 to D8](2026-12-29_stack_components_plan.md#decisions).
 Keep Chirograph CBOR for projection streams. Exercise borrowed

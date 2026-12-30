@@ -7,8 +7,11 @@ publish = false
 
 [workspace]
 
+[features]
+default = ["control"]
+control = ["dep:wasmtime"]
+
 [dependencies]
-wasmtime = { version = "51", default-features = false, features = ["runtime", "pulley", "cranelift", "component-model", "std"] }
-graphshell-endpoint = { path = "../../../../crates/graphshell-endpoint", features = ["wit-testkit"] }
-script-wire = { path = "../../../../crates/script-wire" }
+wasmtime = { optional = true, version = "51", default-features = false, features = ["runtime", "pulley", "cranelift", "component-model", "std"] }
+graphshell-endpoint = { path = "../../../../crates/graphshell-endpoint", features = ["wit-testkit", "wrpc"] }
 serde_json = "1"

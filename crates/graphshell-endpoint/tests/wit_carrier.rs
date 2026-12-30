@@ -1,14 +1,14 @@
-#![cfg(all(feature = "wit-testkit", any(unix, windows)))]
+#![cfg(all(feature = "wrpc", feature = "wit-testkit", any(unix, windows)))]
 
 use chirograph::{
     CapabilityProfile, Carrier, CarrierRequestBody, PresentationCapability, ProtocolVersion,
     SessionOpen,
 };
+use graphshell_endpoint::channel::{Serve, Transport};
 use graphshell_endpoint::wit::testkit::{
     CALLS_BEFORE_REVOCATION, CountdownGate, FixtureEndpoint, Transcript, assert_outcomes, run,
 };
 use graphshell_endpoint::wit::{Calls, MAX_FRAME, WitCarrier, WitServer, serve};
-use script_wire::{Serve, Transport};
 
 type Server = WitServer<FixtureEndpoint, CountdownGate>;
 
@@ -21,9 +21,8 @@ fn server() -> Server {
 
 fn over(client: impl Transport, end: impl Serve + Send + 'static) -> (Transcript, Server) {
     let provider = std::thread::spawn(move || {
-        let mut s = server();
-        serve(&mut s, end).expect("the channel ends cleanly");
-        s
+        let s = server();
+        serve(s, end).expect("the channel ends cleanly")
     });
     let mut carrier = WitCarrier::new(Calls::new(client));
     let transcript = run(&mut carrier);
@@ -32,7 +31,7 @@ fn over(client: impl Transport, end: impl Serve + Send + 'static) -> (Transcript
 }
 
 fn pipes() -> (Transcript, Server) {
-    let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
+    let (client, end) = graphshell_endpoint::channel::pipe::pair(MAX_FRAME).unwrap();
     over(client, end)
 }
 
@@ -47,8 +46,8 @@ fn the_script_runs_over_pipes() {
 #[cfg(feature = "wit-ipc")]
 #[test]
 fn ipc_and_a_passed_end_match_pipes() {
+    use graphshell_endpoint::channel::ipc::{Server as End, pair};
     use ipc_channel::ipc::channel;
-    use script_wire::ipc::{Server as End, pair};
 
     let (reference, _) = pipes();
     let (client, end) = pair(MAX_FRAME).unwrap();
@@ -62,11 +61,10 @@ fn ipc_and_a_passed_end_match_pipes() {
 
 #[test]
 fn a_channel_end_closes_its_sessions() {
-    let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
+    let (client, end) = graphshell_endpoint::channel::pipe::pair(MAX_FRAME).unwrap();
     let provider = std::thread::spawn(move || {
-        let mut s = server();
-        serve(&mut s, end).unwrap();
-        s
+        let s = server();
+        serve(s, end).unwrap()
     });
     let mut carrier = WitCarrier::new(Calls::new(client));
     for _ in 0..2 {
@@ -84,7 +82,7 @@ fn a_channel_end_closes_its_sessions() {
 
 #[test]
 fn a_provider_that_goes_is_a_disconnect() {
-    let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
+    let (client, end) = graphshell_endpoint::channel::pipe::pair(MAX_FRAME).unwrap();
     drop(end);
     let mut carrier = WitCarrier::new(Calls::new(client));
     let reply = carrier.request(CarrierRequestBody::Discover);

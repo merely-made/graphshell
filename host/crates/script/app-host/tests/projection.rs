@@ -119,10 +119,10 @@ fn load(engine: &Engine) -> Guest {
 
 #[test]
 fn the_guest_matches_the_native_transcript() {
-    let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
+    let (client, end) = graphshell_endpoint::channel::pipe::pair(MAX_FRAME).unwrap();
     let native = std::thread::spawn(move || {
-        let mut s = server();
-        serve(&mut s, end).unwrap();
+        let s = server();
+        serve(s, end).unwrap();
     });
     let reference = run(&mut WitCarrier::new(Calls::new(client)));
     native.join().unwrap();
@@ -193,10 +193,10 @@ fn timing_of_compile_instantiate_and_run() {
         samples[samples.len() / 2]
     }
 
-    let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
+    let (client, end) = graphshell_endpoint::channel::pipe::pair(MAX_FRAME).unwrap();
     let native = std::thread::spawn(move || {
-        let mut s = server();
-        serve(&mut s, end).unwrap();
+        let s = server();
+        serve(s, end).unwrap();
     });
     let reference = run(&mut WitCarrier::new(Calls::new(client)));
     native.join().unwrap();

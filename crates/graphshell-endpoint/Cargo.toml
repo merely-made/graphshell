@@ -19,31 +19,50 @@ relay = ["projection"]
 values = ["dep:serde", "dep:wit-bindgen-core", "dep:wit-bindgen-rust", "dep:syn", "dep:prettyplease"]
 value-convert = ["values", "projection", "dep:sceno", "dep:serde_json", "dep:vector-sheet"]
 cross = []
-value-cross = ["values", "cross", "dep:script-witgen"]
-value-wire = ["values", "dep:script-wire", "dep:script-witgen"]
-wit = ["value-convert", "value-wire"]
-wit-ipc = ["wit", "script-wire/ipc"]
+value-cross = ["values", "cross", "dep:heck"]
+value-size = ["values", "dep:postcard"]
+wit = ["value-convert", "value-size"]
+# Opt in only for native service qualification, never implied by wit or wit-testkit.
+rpc-channel = ["cross", "dep:wit-bindgen-wrpc", "dep:pollster", "dep:tokio"]
+wrpc = ["wit", "value-cross", "rpc-channel", "dep:getrandom"]
+wit-ipc = ["wrpc", "dep:ipc-channel"]
 wit-testkit = ["wit"]
 
 [dependencies]
+postcard = { version = "1", default-features = false, optional = true }
+ipc-channel = { workspace = true, optional = true }
+pollster = { version = "1", optional = true }
+getrandom = { version = "0.4", optional = true }
 chirograph = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
-script-wire = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 vector-sheet = { workspace = true, optional = true }
 sceno = { workspace = true, optional = true }
 
+wit-bindgen-wrpc = { version = "0.13.0-rc.3", optional = true }
+
 [build-dependencies]
+heck = { version = "0.5", optional = true }
 prettyplease = { version = "0.3", optional = true }
 syn = { version = "3", features = ["full"], optional = true }
 wit-bindgen-core = { version = "0.64.1", optional = true }
 wit-bindgen-rust = { version = "0.64.1", optional = true }
-script-witgen = { workspace = true, optional = true }
 
 [target.'cfg(all(not(target_arch = "wasm32"), any(unix, windows)))'.dependencies]
 tokio = { version = "1", features = ["io-util", "rt", "rt-multi-thread", "net", "time", "sync", "macros"], optional = true }
 
 [dev-dependencies]
+anyhow = "1"
+arbitrary = "1"
+proptest = "1"
+wrpc-stable = { package = "wit-bindgen-wrpc", version = "0.12" }
+wit-bindgen-wrpc-rust = "0.13.0-rc.3"
+rpc-bindgen-core = { package = "wit-bindgen-core", version = "0.60" }
+wit-bindgen-core = "0.64.1"
+wit-bindgen-rust = "0.64.1"
+prettyplease = "0.3"
+syn = { version = "3", features = ["full"] }
+wit-smith = ">=0.263.0"
 serde.workspace = true
 serde_json.workspace = true
 ipc-channel.workspace = true

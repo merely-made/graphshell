@@ -9,7 +9,7 @@ use wit_bindgen_core::{
 };
 use wit_bindgen_rust::Opts;
 
-pub fn write(wit: &Path, interfaces: &[&str], json: bool) {
+pub fn write(wit: &Path, interfaces: &[&str], json: bool) -> (Resolve, Vec<InterfaceId>) {
     let mut resolve = Resolve::default();
     let package = resolve.push_file(wit).expect("resolve contract package");
     let ids: Vec<_> = interfaces
@@ -23,6 +23,7 @@ pub fn write(wit: &Path, interfaces: &[&str], json: bool) {
         prettyplease::unparse(&file),
     )
     .unwrap();
+    (resolve, ids)
 }
 
 // The conformance and corpus tests run this same filter over a private resolve.

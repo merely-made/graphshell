@@ -1,3 +1,5 @@
+//! Frozen value codec. This module must remain a test-only, independent oracle.
+#![allow(dead_code)]
 use std::io;
 
 pub trait Wire: Sized {

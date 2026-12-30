@@ -1,4 +1,9 @@
-#![cfg(all(feature = "wit-testkit", feature = "relay", any(unix, windows)))]
+#![cfg(all(
+    feature = "wrpc",
+    feature = "wit-testkit",
+    feature = "relay",
+    any(unix, windows)
+))]
 
 use chirograph::{
     CapabilityProfile, Carrier, CarrierError, CarrierRequestBody, CarrierResponseBody, ContentHash,
@@ -6,12 +11,12 @@ use chirograph::{
     ProjectionSnapshot, ProtocolVersion, ResourceRequest, Revision, SceneEpoch, SessionOpen,
     SessionStatus,
 };
+use graphshell_endpoint::channel::Serve;
 use graphshell_endpoint::relay::{GatedRelay, HostSession, Relay, SharedRelay};
 use graphshell_endpoint::values::{Convert, projections};
 use graphshell_endpoint::wit::testkit::{Bell, CARD, CountdownGate, FixtureEndpoint};
 use graphshell_endpoint::wit::{Calls, MAX_FRAME, SessionCalls, WitCarrier, WitServer, serve};
 use sceno::{Arrangement, InstanceId, Score, Spiral};
-use script_wire::Serve;
 
 fn score() -> Score {
     Score::new(Arrangement::Spiral(Spiral::default()))
@@ -31,12 +36,12 @@ fn gated_relay_on(
 ) -> std::thread::JoinHandle<usize> {
     std::thread::spawn(move || {
         let connect = move |_: Option<&str>, _: Option<&HostSession>| {
-            let (client, end) = script_wire::pipe::pair(MAX_FRAME)
+            let (client, end) = graphshell_endpoint::channel::pipe::pair(MAX_FRAME)
                 .map_err(|error| CarrierError::Disconnected(error.to_string()))?;
             std::thread::spawn(move || {
-                let mut guest =
+                let guest =
                     WitServer::new(FixtureEndpoint::default(), CountdownGate::new(guest_calls));
-                let _ = serve(&mut guest, end);
+                let _ = serve(guest, end);
             });
             Ok::<_, CarrierError>(WitCarrier::new(Calls::new(client)))
         };
@@ -45,8 +50,8 @@ fn gated_relay_on(
             relay: shared.clone(),
             door: CountdownGate::new(door_calls),
         };
-        let mut server = WitServer::new(shared.clone(), gate);
-        serve(&mut server, end).expect("the channel ends cleanly");
+        let server = WitServer::new(shared.clone(), gate);
+        serve(server, end).expect("the channel ends cleanly");
         shared.relay().open_sessions()
     })
 }
@@ -77,7 +82,7 @@ fn snapshot(session: &ProjectionSession) -> CarrierRequestBody {
 
 #[test]
 fn a_host_reaches_the_guest_through_the_relay_on_wit_carriers() {
-    let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
+    let (client, end) = graphshell_endpoint::channel::pipe::pair(MAX_FRAME).unwrap();
     let relay = relay_on(end, 100);
     let mut host = WitCarrier::new(Calls::new(client));
 
@@ -135,7 +140,7 @@ fn a_host_reaches_the_guest_through_the_relay_on_wit_carriers() {
 
 #[test]
 fn two_hosts_on_one_relay_channel_keep_their_own_sessions() {
-    let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
+    let (client, end) = graphshell_endpoint::channel::pipe::pair(MAX_FRAME).unwrap();
     let relay = relay_on(end, 100);
     let mut calls = Calls::new(client);
     let open: projections::SessionOpen = SessionOpen {
@@ -165,7 +170,7 @@ fn two_hosts_on_one_relay_channel_keep_their_own_sessions() {
 
 #[test]
 fn a_guest_revocation_reaches_the_host_as_a_lapse() {
-    let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
+    let (client, end) = graphshell_endpoint::channel::pipe::pair(MAX_FRAME).unwrap();
     let relay = relay_on(end, 1);
     let mut host = WitCarrier::new(Calls::new(client));
     let session = session_of(
@@ -183,7 +188,7 @@ fn a_guest_revocation_reaches_the_host_as_a_lapse() {
 
 #[test]
 fn the_relays_own_door_admits_and_revokes() {
-    let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
+    let (client, end) = graphshell_endpoint::channel::pipe::pair(MAX_FRAME).unwrap();
     let relay = gated_relay_on(end, usize::MAX, 1);
     let mut host = WitCarrier::new(Calls::new(client));
     let refused = host.request(open(&[])).unwrap_err();
@@ -217,10 +222,10 @@ fn an_inner_notice_wakes_the_outer_wait_with_no_polling() {
     let bell = Bell::default();
     let rung = bell.clone();
     let (polls_out, polls) = mpsc::channel::<u64>();
-    let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
+    let (client, end) = graphshell_endpoint::channel::pipe::pair(MAX_FRAME).unwrap();
     let relay = std::thread::spawn(move || {
         let connect = move |_: Option<&str>, host: Option<&HostSession>| {
-            let (client, end) = script_wire::pipe::pair(MAX_FRAME)
+            let (client, end) = graphshell_endpoint::channel::pipe::pair(MAX_FRAME)
                 .map_err(|error| CarrierError::Disconnected(error.to_string()))?;
             let endpoint = match host {
                 Some(_) => FixtureEndpoint::belled(rung.clone()),
@@ -228,8 +233,8 @@ fn an_inner_notice_wakes_the_outer_wait_with_no_polling() {
             };
             let polls = polls_out.clone();
             std::thread::spawn(move || {
-                let mut guest = WitServer::new(endpoint, CountdownGate::new(usize::MAX));
-                let _ = serve(&mut guest, end);
+                let guest = WitServer::new(endpoint, CountdownGate::new(usize::MAX));
+                let guest = serve(guest, end).unwrap();
                 let _ = polls.send(guest.notice_polls());
             });
             Ok::<_, CarrierError>(WitCarrier::new(Calls::new(client)))
@@ -239,8 +244,8 @@ fn an_inner_notice_wakes_the_outer_wait_with_no_polling() {
             relay: shared.clone(),
             door: CountdownGate::new(usize::MAX),
         };
-        let mut server = WitServer::new(shared, gate);
-        serve(&mut server, end).expect("the channel ends cleanly");
+        let server = WitServer::new(shared, gate);
+        let server = serve(server, end).expect("the channel ends cleanly");
         server.notice_polls()
     });
     let mut host = WitCarrier::new(Calls::new(client));

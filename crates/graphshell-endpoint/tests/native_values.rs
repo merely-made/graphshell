@@ -43,16 +43,3 @@ fn data_module_has_no_component_or_rpc_entry_points() {
         assert!(!source.contains(item), "unexpected {item}");
     }
 }
-
-#[cfg(feature = "value-wire")]
-#[test]
-fn optional_codec_uses_the_native_type() {
-    use script_wire::{Wire, finish};
-    let value = Failure::TooLarge(1048577);
-    let mut bytes = Vec::new();
-    value.put(&mut bytes);
-    assert_eq!(bytes, [2, 0x81, 0x80, 0x40]);
-    assert_eq!(finish::<Failure>(&bytes).unwrap(), value);
-    bytes.push(0);
-    assert!(finish::<Failure>(&bytes).is_err());
-}
