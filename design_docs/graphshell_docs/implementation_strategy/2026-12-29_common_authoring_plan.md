@@ -1,7 +1,7 @@
 # Common authoring components
 
-**Status: in progress, 2026-12-30.** Native bindings exist. The command
-handoff and browser qualification below remain open.
+**Status: in progress, 2026-12-30.** Native bindings and a single-call
+command adapter exist. Product and browser qualification are distinct.
 The native decisions are in
 `eidetic/design_docs/eidetic_docs/implementation_strategy/2026-12-29_authoring_plan.md`.
 
@@ -90,6 +90,15 @@ Preserve the completed prefix and unattempted targets. If a write
 may have happened but confirmation was lost, reconcile with the owner
 before offering a retry ([C2](2026-12-14_command_surfaces_plan.md#c2-presets-composition-and-completion)).
 
+**Host adapter.** Bind a Hest command to one Incipit call in
+`host/crates/script/authoring-host`. Keep the argument an opaque offer
+token. Reject substitution of the operation, schema, effect, binding
+generation or pending ticket. The native subject stays at the owner.
+The command surface and the stack's general program runner remain separate
+from this adapter. Product checks live in
+`knot-editor/design_docs/2026-12-29_common_authoring_plan.md` and
+`turnstone/design_docs/2026-12-30_authoring_commands_plan.md`.
+
 ## Standards and conversions
 
 [WIT](https://component-model.bytecodealliance.org/design/wit.html) describes
@@ -141,3 +150,8 @@ starts after the editor resolves composition and selection.
   protocol boundary. Product-specific grant selection, activation and
   publication in Genet, Mere and Woodshed are separate from having those
   bindings. Browser execution and a component installer are not implied.
+- 2026-12-30. Added the host adapter for named operations in
+  [authoring-host](../../../host/crates/script/authoring-host/src/command.rs).
+  Hest carries an opaque offer. Incipit checks the bound provider, program
+  revision and call ticket. An incomplete write returns the domain result
+  without a Hest success.
