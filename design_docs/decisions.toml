@@ -589,6 +589,15 @@ draws_on = ["command-packs D10", "command-surfaces D18", "command-surfaces D27"]
 amends = ["command-surfaces D2", "command-surfaces D12", "command-surfaces D29"]
 plans = ["command-surfaces"]
 
+[decisions."command-surfaces D34"]
+title = "Compose panes from indexed blocks and saved queries (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Compose searchable panes from reusable blocks and live queries over the same catalog."
+draws_on = ["command-surfaces D10", "command-surfaces D18", "pane-workspace D3", "pane-workspace D5"]
+amends = ["command-surfaces D3", "command-surfaces D12", "command-surfaces D29"]
+plans = ["command-surfaces"]
+
 [decisions."common-authoring D1"]
 title = "Separate package (Mark, 2026-12-29)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"

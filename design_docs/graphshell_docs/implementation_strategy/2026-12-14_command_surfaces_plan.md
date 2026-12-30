@@ -1,7 +1,9 @@
 # Commands, readings and customizable surfaces across the stack
 
-**Status: in progress, 2026-12-30.** D1 to D33 record the rulings.
-[Authoring buttons and groups](#c6c-author-buttons-and-groups) is planned.
+**Status: in progress, 2026-12-30.** D1 to D34 record the rulings.
+[Button authoring](#c6c-author-buttons-and-groups) and
+[block-based panes and saved queries](#c6d-block-based-panes-and-saved-queries)
+are planned.
 Incipit runs linear entries. C2, C7 and C8 describe the remaining
 application workflow and export work. The contracts
 and tests below describe work to build. A button, menu, shortcut, omnibar
@@ -265,7 +267,40 @@ the four-study composition and the [product checks](#adoption-and-acceptance-by-
 
   Links: area The stack · draws on command-surfaces D18, command-surfaces D27, command-packs D10 · amends command-surfaces D2, command-surfaces D12, command-surfaces D29 · plans command-surfaces C6c, command-surfaces C7 · summary Author a script in Customize and reference its named command from buttons, menus and shortcuts.
 
+- **D34. Compose panes from indexed blocks and saved queries (Mark, 2026-12-30).**
+  Refines D3, D12 and D29. Mark: “settings should be searchable” and
+  “Let's fold the block-based panes and saved queries into the command
+  surfaces plan too.” Settings is the default arrangement of live blocks.
+  A saved query can fill a whole pane or sit among hand-placed blocks.
+
+  Links: area The stack · draws on command-surfaces D10, command-surfaces D18, pane-workspace D3, pane-workspace D5 · amends command-surfaces D3, command-surfaces D12, command-surfaces D29 · plans command-surfaces C3, command-surfaces C6d · summary Compose searchable panes from reusable blocks and live queries over the same catalog.
+
 ## Findings
+
+**2026-12-30.** In `turnstone/src/settings_pane/`, `arrangement.rs`
+already moves, groups, hides and duplicates managed rows. The validator
+in `arrangement/validation.rs` accepts only `turnstone.setting` for new
+components. `view.rs` places eight other sections ahead of the managed
+rows, from pack controls through site controls. `composition.rs` appends
+scope, movement and mutability to each row label. Those are structured
+fields in `cambium/crates/system/surface-api/settings.rs`, not search
+terms to recover by parsing the rendered label. Its `SettingSpec` carries
+a value but lacks a default for comparison. A “changed” filter needs
+information from the owner, not a guess based on an empty field.
+
+`knot-editor/crates/knot-document/src/readout.rs` uses Illume for outlines
+and folds and Nematic for Djot rendering into Inker blocks. Turnstone
+already depends on those tools. Cambium's `BlockEditor` accepts text
+commands; its `composition::Composition` separates keyed components from
+placement. A live settings block needs the latter even when its help
+text uses the former.
+
+[LiveViewRecord](../../../host/crates/graphshell/graphshell-host/src/live_view.rs)
+binds a provider, scope and cursor to a
+[ViewIntent](../../../host/crates/incipit/src/view.rs). Neither defines
+the block catalog query in C6d. Keep the named query in the C3 library
+and reference it from the pane rather than copying resolved rows into
+view state.
 
 **2026-12-30.** Turnstone builds its toolbar separately from its catalog.
 `turnstone/src/app/command_pack_arms.rs` lists pack commands by ID and
@@ -808,7 +843,8 @@ policy admits. Importing an arrangement on another device cannot install a
 provider, acquire a grant or revive an armed recorder.
 
 Give each operation, published reading, provider, preset, sequence, widget,
-placement, surface, slot, reusable binding, link and collection a stable key.
+placement, surface, slot, reusable binding, link, collection,
+[block and saved query](#c6d-block-based-panes-and-saved-queries) a stable key.
 Inline rules belong to their parent. Type the edges: implements, invokes,
 reads, displays, contains (ordered), bound to, selected for and member of.
 A placement is a particular occurrence; moving or deleting it must not edit
@@ -1300,6 +1336,87 @@ revision. Fork for one button and verify the other two stay together.
 Reject a revision and revoke a grant. Check the displayed reason and
 that neither preview nor the refused code produces an effect.
 
+### C6d. Block-based panes and saved queries
+
+**D34.** Treat Settings as the application's authored arrangement of
+blocks. In Customize, place the same blocks in a personal pane, move a
+section as a unit, fold it, link to it or restore the application layout.
+Keep layout undo separate from changing a setting. Editing a pane's
+contents does not rearrange its tiles or change the base activity.
+
+For example, group Turnstone's four controls from
+`turnstone/src/settings_provider/omnibar.rs` under **Omnibar**. Explain
+what Enter does once, then label the two choices **While reading** and
+**On the map**. Keep the search provider and custom address together.
+Move routine scope and movement details to filters and Inspect. Leave
+the effective target, consequential warnings and pending edits visible.
+
+| Part | What it owns |
+| --- | --- |
+| Block definition | Qualified key, kind, semantic heading, description, aliases, tags, subject, provider, relationships and supported presentations. Refer to child blocks, commands, readings and setting bindings by key. |
+| Placement | Its own key, parent, manual order, presentation overrides and C1a context rules. Two placements can address the same setting without sharing focus or drafts. |
+| Saved query | Stable key, source and scope, search terms, typed filters, grouping, sort keys and presentation. Save the rule, not today's results. |
+| Current view | Resolve admitted matches, availability, effective state and actions against the current owner. Keep focus, scroll, folds and unfinished edits with the view. |
+
+**Composition.** Use Knot's text tools for explanatory prose, headings
+and annotations. Derive the pane outline from keyed sections, including
+sections without prose. Text offsets are local to a text block.
+Use Cambium's keyed controls for settings, forms, buttons and groups
+(C6c), readings, instruments, tables, lists, trees and embedded previews.
+Reordering a form must keep its fields, validation and actions together.
+Resolve each setting through its provider reference and setting ID.
+Keep specialized actions such as Network changes on their typed routes
+(`turnstone/src/settings_provider/owner/typed.rs`). Preserve existing
+component keys, hidden rows, group order and bindings on first open.
+Only the owner can validate and apply a change. Text, sorting, unfolding
+and query refresh cannot write settings or invoke commands.
+
+**Index and views.** Derive a searchable index from C3 declarations and
+permitted metadata, independent of which rows are mounted. Include aliases
+such as “address bar” for Omnibar. Distinguish a control's definition from
+the places it appears. Offer grouping and sorting by section, name, subject,
+provider or scope, with stable keys to break ties. Clearing a filter or
+sort restores manual order. Provide links to the block and its occurrences.
+
+Save a search as a named pane or embed it between manual sections. A
+personal reading pane could put a fixed zoom dial above **Commands for
+Read** and **Changed from defaults**. Compare effective values with
+defaults supplied by the owner; an explicit override equal to the default
+is a different question. Distinguish an unknown default from a match.
+Allow the same results as an outline, table or control panel. Follow
+[pane workspace W2–W4](2026-12-19_pane_workspace_plan.md#w2-sources-arrangements-and-independent-views)
+for source, view and projection. Use D18 for definitions and C7 for
+sharing. Keep a query's generated rows out of its own input catalog.
+Key a result by query placement and matched identity, never its rank.
+Explain which filters matched. A provider with no matches, an unavailable
+source and a loading query are different states.
+
+Apply C1a disclosure before matching, counting or suggesting. Exclude
+private values from the text index. Refresh on relevant catalog, binding,
+permission and owner revisions. Withdraw inaccessible results and stale
+offers even during an edit. A saved query cannot restore a grant, switch
+to a different source on failure or export its live results.
+
+**Open design choices, not rulings.** Which catalog does Settings search
+by default? How much of a matching block appears and can it be edited
+there? When may a live update move the active row? Which manual changes
+can a person make to query results?
+
+**Done when:** find the same Omnibar controls by heading, alias and
+setting ID. Move the block, rename its heading and follow the old link.
+Duplicate it, apply a change in one copy while the other has a draft,
+and check the owner value and the second draft separately. Restore
+the layout without undoing the setting. Include Network and Site Data
+from outside the current managed rows.
+
+Save, embed and reopen a query. Add a matching extension command,
+rename it, remove its provider and restore it. Check membership and
+order without recreating unrelated controls. Switch subject and revoke
+access; check search results, counts, suggestions and keyboard focus.
+Show the same composition and search behavior on Inspect, Arrange,
+Memory, Places, command configuration and extension management. Verify
+keyboard, assistive and non-drag editing routes and narrow layouts.
+
 ### C7. Package admission and lifecycle
 
 **D18, D19, D23 and D24.** Extend the existing mod manifest with typed
@@ -1598,7 +1715,7 @@ the source as commands are added.
 | Owner and seam | Done when |
 | --- | --- |
 | Graphshell contracts, Incipit, mounted views and the graph owner | Two nested guests can offer the same verb without a route collision. Closing or replacing one invalidates only its live offers. The owner's graph row stays scoped to that graph. Exercise local and carried sessions. |
-| Turnstone desktop, web and retained viewer | Run the [zoom dial](#c6b-zoom-dial-acceptance) and [authored control](#c6c-author-buttons-and-groups) checks. The toolbar, overflow, pointer menu, omnibar, shortcut, scenario runner and applicable pack reach the same command and target. A link under the pointer can differ from the focused page. Test Reload/Stop during a load, Keep/Drop, both histories, a locked graph selection and missing web runtime capabilities. Compare `turnstone/ports/graphshell/src/viewer_commands.rs`. |
+| Turnstone desktop, web and retained viewer | Run the [zoom dial](#c6b-zoom-dial-acceptance), [authored control](#c6c-author-buttons-and-groups) and [block pane](#c6d-block-based-panes-and-saved-queries) checks. The toolbar, overflow, pointer menu, omnibar, shortcut, scenario runner and applicable pack reach the same command and target. A link under the pointer can differ from the focused page. Test Reload/Stop during a load, Keep/Drop, both histories, a locked graph selection and missing web runtime capabilities. Compare `turnstone/ports/graphshell/src/viewer_commands.rs`. |
 | Knot | In `knot-editor/apps/desktop/src/workspace_commands.rs`, keep nested File, Edit, View, Document, Site and Packs groups. Menu, flattened search, toolbar and shortcuts agree about document, editability, disabled reason and actual binding. Reordering cannot turn a saved tree index into another operation. |
 | Woodshed, Hocket, Redshank and Ringdown | Exercise panels and transport in `woodshed/crates/woodshed-views/src/stage.rs` and each port's independent host. Ringdown's `woodshed/crates/ringdown-model/src/{input,command}.rs` has Note and CC, Trigger and Release. Preserve arming, source, learn mode and momentary release through focus loss, disconnect and rebinding. Keep UI work out of audio callbacks. |
 | Cleromancy and Retinue's Signalman | The existing `appearance_view.rs` icon actions share actual state with settings and keyboard activation. Verify per-window targeting and that an unavailable service cannot become enabled by placing its action. |
@@ -1621,7 +1738,8 @@ authoring a preset and typed sequence, shaping a group, binding a button
 to a script, creating a widget, changing an icon, docking, assigning a menu
 provider, tracing a failed activation and restoring defaults. Show how to
 inspect a reading, customize and undo in one scope, connect instruments,
-resolve a conflict and share an arrangement. Publish the extension contracts
+resolve a conflict and share an arrangement. Show how to make a personal
+pane from fixed blocks and a saved search. Publish the extension contracts
 with compatibility and refusal examples. Update each adopting app's own
 settings and help at adoption.
 
@@ -1685,3 +1803,6 @@ settings and help at adoption.
   secondary gestures on the primary row and writing scripts in place.
   C6c checks the seam, focus on each member, original menus through the
   palette and shared versus forked commands.
+- 2026-12-30: D34 adds C6d for searchable block-based panes, including
+  Settings as a default layout and saved queries as sections or panes.
+  These are design and acceptance requirements, not shipped controls.
