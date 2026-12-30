@@ -145,3 +145,13 @@ These documents describe parts of the contract. Each defers to this note:
 
 The work for R1 to R7 is planned in
 [the hosting relay plan](../implementation_strategy/2026-12-06_hosting_relay_plan.md).
+
+### Query continuations (Mere standards-scale D32, 2026-12-30)
+
+A host sends each request after a grant. Offering QueryV3 on QueryV2 permits
+an oversized row to cross the peer link in continuations, never a larger
+page or another query. The reader counts UTF-8 bytes of the canonical JSON
+row, including unbound positions. Every subsequent request carries its
+byte index, the original query and the result address. A partial row is
+private to the pending operation. Discard it on interruption. The result
+address still covers the V2 variables and rows, rather than the fragments.

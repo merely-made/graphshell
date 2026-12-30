@@ -447,6 +447,7 @@ where
                 query: ask.query,
                 offset: ask.offset,
                 result: convert(ask.continues)?,
+                accept: None,
                 max_bytes: ask.max_bytes,
             })
             .map_err(|e| crossed(<E as PresentationSource>::failure(&e)))?

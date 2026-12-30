@@ -451,8 +451,8 @@ pub use retained::{
 mod query;
 
 pub use query::{
-    MAX_QUERY_PAGE_BYTES, MAX_QUERY_TEXT_BYTES, PreparedQueryResult, QueryPageError, QueryRequest,
-    QueryResponse, QueryRow,
+    MAX_QUERY_PAGE_BYTES, MAX_QUERY_TEXT_BYTES, PreparedQueryResult, QueryAssembly, QueryDelivery,
+    QueryFragment, QueryPageError, QueryRequest, QueryResponse, QueryRow, QueryStep, QueryTransfer,
 };
 
 #[path = "carrier.rs"]

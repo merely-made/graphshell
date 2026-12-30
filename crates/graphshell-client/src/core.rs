@@ -72,6 +72,7 @@ enum Pending {
     PartChunk(chirograph::ResourceChunkRequest),
     Intent,
     Query {
+        assembly: Box<chirograph::QueryAssembly>,
         request: QueryRequest,
     },
     Resume {
@@ -244,7 +245,9 @@ impl SessionCore {
         &mut self,
         request: chirograph::ResourceChunkRequest,
     ) -> Result<Progress<Outcome>, String> {
-        if !self.client.mounted(&request.session)
+        if !self
+            .client
+            .mounted(&request.session)
             .is_some_and(|s| s.status == chirograph::SessionStatus::Live)
         {
             return Err("owner projection is not live".into());
@@ -297,8 +300,14 @@ impl SessionCore {
 
     pub fn query(&mut self, request: QueryRequest) -> Progress<Outcome> {
         let body = CarrierRequestBody::Query(request.clone());
-        self.begin(Pending::Query { request }, body)
-            .unwrap_or_else(Progress::Refused)
+        self.begin(
+            Pending::Query {
+                request,
+                assembly: Box::default(),
+            },
+            body,
+        )
+        .unwrap_or_else(Progress::Refused)
     }
 
     pub fn invoke<T: Serialize>(
@@ -591,12 +600,26 @@ impl SessionCore {
                 },
                 other => Err(unexpected("intent result", &other)),
             },
-            Pending::Query { request } => match body {
-                CarrierResponseBody::Query(page) => {
-                    request.validate_page(&page)?;
-                    Ok(Progress::Done(Outcome::QueryPage(page)))
-                },
-                other => Err(unexpected("query page", &other)),
+            Pending::Query {
+                request,
+                mut assembly,
+            } => {
+                let delivery = match body {
+                    CarrierResponseBody::Query(page) => chirograph::QueryDelivery::Page(*page),
+                    CarrierResponseBody::QueryV3(fragment) => {
+                        chirograph::QueryDelivery::Fragment(*fragment)
+                    },
+                    other => return Err(unexpected("query page", &other)),
+                };
+                match assembly.receive(&request, delivery)? {
+                    chirograph::QueryStep::Page(page) => {
+                        Ok(Progress::Done(Outcome::QueryPage(Box::new(page))))
+                    },
+                    chirograph::QueryStep::More(request) => {
+                        let body = CarrierRequestBody::Query(request.clone());
+                        self.begin(Pending::Query { request, assembly }, body)
+                    },
+                }
             },
             Pending::Resume { notice, attempts } => match body {
                 CarrierResponseBody::Resume(reply) => {
@@ -921,7 +944,10 @@ mod tests {
             cache_policy: original.cache_policy.clone(),
         };
         let _ = core.mount(1).unwrap();
-        assert!(core.on_response(CarrierResponseBody::Snapshot(Box::new(wrong))).is_err());
+        assert!(
+            core.on_response(CarrierResponseBody::Snapshot(Box::new(wrong)))
+                .is_err()
+        );
         assert_eq!(core.client.mounted(&mounted), Some(&original));
         assert!(core.client.mounted(&selected).is_none());
         assert_eq!(core.requests[&mounted], request_for(&mounted));

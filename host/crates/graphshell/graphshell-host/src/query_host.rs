@@ -118,11 +118,17 @@ impl ResidentEndpoint for QueryEndpoint {
         }
     }
 
-    fn snapshot(&mut self, _: ProjectionRequest) -> Result<ProjectionSnapshot, chirograph::CarrierFailure> {
+    fn snapshot(
+        &mut self,
+        _: ProjectionRequest,
+    ) -> Result<ProjectionSnapshot, chirograph::CarrierFailure> {
         Err(ONLY_QUERIES.into())
     }
 
-    fn resource(&mut self, _: ResourceRequest) -> Result<ResourceResponse, chirograph::CarrierFailure> {
+    fn resource(
+        &mut self,
+        _: ResourceRequest,
+    ) -> Result<ResourceResponse, chirograph::CarrierFailure> {
         Err(ONLY_QUERIES.into())
     }
 
@@ -130,7 +136,22 @@ impl ResidentEndpoint for QueryEndpoint {
         Err(ONLY_QUERIES.into())
     }
 
-    fn query(&mut self, request: QueryRequest) -> Result<QueryResponse, chirograph::CarrierFailure> {
+    fn query(
+        &mut self,
+        request: QueryRequest,
+    ) -> Result<QueryResponse, chirograph::CarrierFailure> {
+        match self.query_delivery(QueryRequest {
+            accept: None,
+            ..request
+        })? {
+            chirograph::QueryDelivery::Page(page) => Ok(page),
+            chirograph::QueryDelivery::Fragment(_) => Err("whole rows required".into()),
+        }
+    }
+    fn query_delivery(
+        &mut self,
+        request: QueryRequest,
+    ) -> Result<chirograph::QueryDelivery, chirograph::CarrierFailure> {
         if !request.text_within_bound() {
             return Err(format!("query text exceeds {MAX_QUERY_TEXT_BYTES} bytes").into());
         }
@@ -138,16 +159,20 @@ impl ResidentEndpoint for QueryEndpoint {
             return Err("query is not enabled by this invitation".into());
         }
         if self.result.is_none() {
-            let answered =
-                mere::query::sparql_on(&self.dataset, &request.query, View::Live, Default::default())
-                    .map_err(String::from)?;
+            let answered = mere::query::sparql_on(
+                &self.dataset,
+                &request.query,
+                View::Live,
+                Default::default(),
+            )
+            .map_err(String::from)?;
             let (columns, rows) = answered.table(ToString::to_string);
             self.result = Some(PreparedQueryResult::new(columns, rows));
         }
         self.result
-            .as_ref()
+            .as_mut()
             .expect("computed above")
-            .page(&request)
+            .delivery(&request)
             .map_err(|error| error.to_string().into())
     }
 }

@@ -267,6 +267,11 @@ impl<C: SessionCalls> Carrier for WitCarrier<C> {
                 }))
             },
             Q::Query(request) => {
+                if request.fragment_byte().unwrap_or(0) != 0 {
+                    return Err(CarrierError::Refused(
+                        "the WIT v2 port cannot continue a query fragment".into(),
+                    ));
+                }
                 self.same(&request.session)?;
                 let ask = capped(w::QueryAsk {
                     terms_version: 2,

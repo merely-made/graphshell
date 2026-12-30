@@ -288,6 +288,7 @@ fn answer_name(answer: &CarrierResponseBody) -> &'static str {
         CarrierResponseBody::Suspended => "a suspend",
         CarrierResponseBody::RetainedPages(_) => "retained pages",
         CarrierResponseBody::Query(_) => "a query page",
+        CarrierResponseBody::QueryV3(_) => "a query fragment",
     }
 }
 

@@ -44,7 +44,16 @@ fn profile() -> ProfileRef {
 fn invitation() -> Invitation {
     let contact = Contact::create(&guest(), &TERMS).unwrap();
     let digest = ContentHash::of(ALLOWED.as_bytes());
-    Invitation::issue_query(&owner_identity(), &TERMS, SESSION, contact, digest, NOW, EXPIRES).unwrap()
+    Invitation::issue_query(
+        &owner_identity(),
+        &TERMS,
+        SESSION,
+        contact,
+        digest,
+        NOW,
+        EXPIRES,
+    )
+    .unwrap()
 }
 
 fn dataset() -> Arc<IndexedDataset> {
@@ -95,7 +104,13 @@ fn fixture() -> (Owner, Dialer) {
     let issued = invitation.clone();
     let admit_clock = Arc::clone(&clock);
     let host = query_host(policy, TERMS, dataset(), move |principal, chain| {
-        issued.admits(&TERMS, principal, chain, false, admit_clock.load(Ordering::SeqCst))
+        issued.admits(
+            &TERMS,
+            principal,
+            chain,
+            false,
+            admit_clock.load(Ordering::SeqCst),
+        )
     })
     .unwrap();
     let server_peer = PeerID::from_bytes(&invitation.owner.peer()).unwrap();
@@ -182,7 +197,10 @@ fn a_query_grant_names_its_digest_and_round_trips() {
     assert_eq!(saved, invitation);
     let mut widened = invitation.clone();
     widened.query = None;
-    assert!(widened.check(&TERMS).is_err(), "a query grant is not a session grant");
+    assert!(
+        widened.check(&TERMS).is_err(),
+        "a query grant is not a session grant"
+    );
     let mut connect = action.clone();
     connect.action = "connect".into();
     assert_eq!(TERMS.granted_query(&connect), None);
@@ -204,7 +222,11 @@ async fn the_granted_query_answers_and_another_is_refused() {
     let (granted, other, again) = visitor.await.unwrap();
     assert_eq!(granted.unwrap(), expected());
     assert!(other.unwrap_err().contains("not enabled"));
-    assert_eq!(again.unwrap(), expected(), "a refusal does not end the session");
+    assert_eq!(
+        again.unwrap(),
+        expected(),
+        "a refusal does not end the session"
+    );
     served.finished().await.unwrap().unwrap();
 }
 
@@ -231,7 +253,10 @@ async fn withdrawn(withdraw: impl FnOnce(&mut Owner)) {
     let readmitted = owner.accept().await;
     let (open, redial) = visitor.await.unwrap();
     assert!(open.is_err(), "the open session stops answering: {open:?}");
-    assert!(redial.is_err() && readmitted.is_err(), "and a new dial is refused");
+    assert!(
+        redial.is_err() && readmitted.is_err(),
+        "and a new dial is refused"
+    );
     let _ = served.finished().await;
 }
 
@@ -267,47 +292,113 @@ async fn a_grant_revoked_while_the_host_waits_is_refused_at_admission() {
         .await
         .unwrap();
     let admitted = waiting.await.unwrap();
-    assert!(dialled.unwrap_err().contains("refused"), "the dial is refused at admission");
+    assert!(
+        dialled.unwrap_err().contains("refused"),
+        "the dial is refused at admission"
+    );
     assert!(admitted.is_err(), "the host admitted nobody");
 }
 
 #[test]
 fn peer_pages_keep_bound_terms_unbound_positions_and_one_blank_scope() {
-    let query=r#"SELECT ?iri ?text ?num ?digits ?lang ?b ?missing ?t ?direction WHERE {
+    let query = r#"SELECT ?iri ?text ?num ?digits ?lang ?b ?missing ?t ?direction WHERE {
         VALUES (?iri ?text ?num ?digits ?lang ?t ?direction) {
             (<urn:book> "urn:book" 42 "42" "hi"@en <<( <urn:s> <urn:p> "o" )>> "hi"@en--ltr)
         }
         { <urn:root> <urn:node> ?b } UNION { <urn:root> <urn:node> ?b }
     }"#;
-    let mut endpoint=QueryEndpoint{
-        granted:ContentHash::of(query.as_bytes()),
-        dataset: Arc::new(mere::parse_turtle("<urn:root> <urn:node> _:same .",None).unwrap()),
-        result:None
+    let mut endpoint = QueryEndpoint {
+        granted: ContentHash::of(query.as_bytes()),
+        dataset: Arc::new(mere::parse_turtle("<urn:root> <urn:node> _:same .", None).unwrap()),
+        result: None,
     };
-    let mut request=QueryRequest::first(ProjectionSession("test".into()),query);
-    let whole=endpoint.query(request.clone()).unwrap();
-    assert_eq!(whole.rows.len(),2);
-    request.max_bytes=serde_json::to_vec(&whole.rows[0]).unwrap().len() as u32+1;
-    let mut rows=vec![];
-    let mut vars=vec![];
-    let mut total=None;
-    loop{
-        let page=endpoint.query(request.clone()).unwrap();
-        assert_eq!(page.rows.len(),1);
+    let mut request = QueryRequest::first(ProjectionSession("test".into()), query);
+    let whole = endpoint.query(request.clone()).unwrap();
+    assert_eq!(whole.rows.len(), 2);
+    request.max_bytes = serde_json::to_vec(&whole.rows[0]).unwrap().len() as u32 + 1;
+    let mut rows = vec![];
+    let mut vars = vec![];
+    let mut total = None;
+    loop {
+        let page = endpoint.query(request.clone()).unwrap();
+        assert_eq!(page.rows.len(), 1);
         request.validate_page(&page).unwrap();
-        let next=request.next(&page);
-        page.append_to(&mut vars,&mut rows,&mut total).unwrap();
-        let Some(q)=next else{break};
-        request=q;
+        let next = request.next(&page);
+        page.append_to(&mut vars, &mut rows, &mut total).unwrap();
+        let Some(q) = next else { break };
+        request = q;
     }
-    assert_eq!(rows,whole.rows);
-    assert_eq!(rows[0],rows[1]);
-    let cells:Vec<_>=rows[0].iter().map(|x|x.as_deref()).collect();
-    assert_eq!(cells[..5],[Some("<urn:book>"),Some("\"urn:book\""),Some("\"42\"^^<http://www.w3.org/2001/XMLSchema#integer>"),Some("\"42\""),Some("\"hi\"@en")]);
+    assert_eq!(rows, whole.rows);
+    assert_eq!(rows[0], rows[1]);
+    let cells: Vec<_> = rows[0].iter().map(|x| x.as_deref()).collect();
+    assert_eq!(
+        cells[..5],
+        [
+            Some("<urn:book>"),
+            Some("\"urn:book\""),
+            Some("\"42\"^^<http://www.w3.org/2001/XMLSchema#integer>"),
+            Some("\"42\""),
+            Some("\"hi\"@en")
+        ]
+    );
     assert!(cells[5].unwrap().starts_with("_:"));
     assert!(cells[6].is_none());
-    for value in cells.into_iter().flatten(){
-        let decoded=value.parse::<oxrdf::Term>().unwrap();
-        assert_eq!(decoded.to_string(),value);
+    for value in cells.into_iter().flatten() {
+        let decoded = value.parse::<oxrdf::Term>().unwrap();
+        assert_eq!(decoded.to_string(), value);
+    }
+}
+
+#[test]
+fn oversized_result_needs_opt_in_and_the_same_grant_on_every_fragment() {
+    use chirograph::{QueryAssembly, QueryDelivery, QueryStep};
+    let title = "é\\\"🎵".repeat(100_000);
+    let ttl = format!(r#"<urn:s> <urn:title> "{title}" ."#);
+    let data = mere::formats::parse::parse(
+        mere::formats::RdfFormat::Turtle,
+        ttl.as_bytes(),
+        None,
+        mere::ContextCache::new(),
+    )
+    .unwrap();
+    let query = "SELECT ?title ?empty WHERE { <urn:s> <urn:title> ?title }";
+    let mut ask = QueryRequest::first(ProjectionSession("guest".into()), query);
+    let mut endpoint = QueryEndpoint {
+        granted: ask.digest(),
+        dataset: Arc::new(data),
+        result: None,
+    };
+    let error = endpoint.query(ask.clone()).unwrap_err();
+    assert!(error.message.contains("over the"));
+    assert!(matches!(
+        endpoint.query_delivery(ask.clone().accepting_fragments()),
+        Ok(QueryDelivery::Fragment(_))
+    ));
+    ask = ask.accepting_fragments();
+    let mut state = QueryAssembly::default();
+    let mut parts = 0;
+    loop {
+        let delivery = endpoint.query_delivery(ask.clone()).unwrap();
+        assert!(matches!(delivery, QueryDelivery::Fragment(_)));
+        parts += 1;
+        match state.receive(&ask, delivery).unwrap() {
+            QueryStep::More(next) => {
+                let mut wrong = next.clone();
+                wrong.query = OTHER.into();
+                assert!(endpoint.query_delivery(wrong).is_err());
+                let mut stale = next.clone();
+                stale.result = Some(ContentHash::of(b"elsewhere"));
+                assert!(endpoint.query_delivery(stale).is_err());
+                ask = next;
+            },
+            QueryStep::Page(page) => {
+                let mut rows = Vec::new();
+                page.append_to(&mut Vec::new(), &mut rows, &mut None)
+                    .unwrap();
+                assert_eq!(rows, vec![vec![Some(format!("\"{title}\"")), None]]);
+                assert!(parts > 1);
+                break;
+            },
+        }
     }
 }

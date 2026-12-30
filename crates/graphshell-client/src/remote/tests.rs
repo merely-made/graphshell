@@ -1050,3 +1050,6 @@ fn a_reconnected_query_starts_with_an_empty_prefix() {
         remote.joined();
     }
 }
+
+#[path = "fragment_tests.rs"]
+mod fragment_tests;

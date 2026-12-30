@@ -101,6 +101,26 @@ impl<K: Connect> PresentationSource for Relay<K> {
         }
     }
 
+    fn query_delivery(
+        &mut self,
+        request: QueryRequest,
+    ) -> Result<Option<chirograph::QueryDelivery>, RelayError> {
+        use chirograph::QueryDelivery;
+        let outer = request.session.clone();
+        match self.call(&outer, |session| {
+            CarrierRequestBody::Query(QueryRequest { session, ..request })
+        })? {
+            CarrierResponseBody::Query(mut page) => {
+                page.session = outer;
+                Ok(Some(QueryDelivery::Page(*page)))
+            },
+            CarrierResponseBody::QueryV3(mut fragment) => {
+                fragment.session = outer;
+                Ok(Some(QueryDelivery::Fragment(*fragment)))
+            },
+            other => Err(self.fault(&outer, "query", &other)),
+        }
+    }
     fn query(&mut self, request: QueryRequest) -> Result<Option<QueryResponse>, RelayError> {
         let outer = request.session.clone();
         match self.call(&outer, |session| {
