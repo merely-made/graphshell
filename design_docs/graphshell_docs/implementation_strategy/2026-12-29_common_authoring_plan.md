@@ -1,7 +1,7 @@
 # Common authoring components
 
-**Status: in progress, 2026-12-30.** Native bindings and a single-call
-command adapter exist. Product and browser qualification are distinct.
+**Status: in progress, 2026-12-30.** Native owners and the offline
+browser runtime have exercised the five roles. See the qualification boundaries below.
 The native decisions are in
 `eidetic/design_docs/eidetic_docs/implementation_strategy/2026-12-29_authoring_plan.md`.
 
@@ -195,3 +195,24 @@ starts after the editor resolves composition and selection.
   Hest carries an opaque offer. Incipit checks the bound provider, program
   revision and call ticket. An incomplete write returns the domain result
   without a Hest success.
+- 2026-12-30. Chirograph offers an opt-in V3 append carrying the caller's
+  nonce and the V2 payload. A target snapshot may expose a typed receipt
+  for exactly its current content, reporting citation and passage history
+  separately. A matching revision alone is not proof of which call saved
+  it. The older actions and snapshots without a receipt remain valid.
+- 2026-12-30. The [byte and statement adapters](../../../host/crates/script/authoring-owners/README.md)
+  reuse Genet's checked source splice and Pandect's checked change batch.
+  Keeping the WIT adapter on the consuming side avoids a reverse dependency.
+  Compiled guests edited disjoint non-UTF-8 windows and withdrew a selected
+  statement through a journal and reopen. A mixed-author withdrawal was
+  refused before mutation. The [document owner](../../../host/crates/script/document-host/src/authoring.rs)
+  exercised a compiled subtree tool, revocation and stale replay through
+  the live document guest. Woodshed binds the span profile to its grouped
+  draft. The [compiled tools](../../../host/crates/script/authoring-host/tools/README.md)
+  share the same package as the text tool.
+- 2026-12-30. The [browser runtime](../../../host/crates/script/authoring-host/web/README.md)
+  qualified raw and prebuilt inputs for all five profiles in Chromium 159,
+  including offline reload, 28 negative controls and zero requests after
+  disconnect. Translation and execution have separate disposable workers
+  and budgets. Linear memory and wall time do not bound a browser process's
+  whole heap. This checks proposals, not product storage or other browsers.

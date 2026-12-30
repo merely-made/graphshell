@@ -22,6 +22,7 @@ members = [
     "crates/script/app-host",
     "crates/script/authority-host",
     "crates/script/authoring-host",
+    "crates/script/authoring-owners",
     "crates/script/command-packs",
     "crates/script/block-adapter",
     "crates/script/block-host",
