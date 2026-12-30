@@ -1,6 +1,7 @@
 # Commands, readings and customizable surfaces across the stack
 
-**Status: in progress, 2026-12-25.** D1 to D28 record the rulings.
+**Status: in progress, 2026-12-30.** D1 to D29 record the rulings.
+[Authoring buttons and groups](#c6c-author-buttons-and-groups) is planned.
 Incipit runs linear entries. C2, C7 and C8 describe the remaining
 application workflow and export work. The contracts
 and tests below describe work to build. A button, menu, shortcut, omnibar
@@ -228,7 +229,24 @@ the four-study composition and the [product checks](#adoption-and-acceptance-by-
 
   Links: area The stack · draws on command-packs D1, command-surfaces D1, command-surfaces D18, command-surfaces D26, pane-workspace D5 · plans command-surfaces C7 · summary Install a declarative mod or own a local copy while preserving provider requirements.
 
+- **D29. Author a button or group in place (Mark, 2026-12-30).**
+  Refines D2, D12 and D13. Mark asked about “their contour, their shape,
+  scripting them, and even making new buttons by pairing them with scripts
+  and commands and things.” On separating the command from the button,
+  duplicating and editing it in Customize and shaping a group as a unit:
+  “Yeah, I like that. Let's fold that into the command surfaces plan.”
+
+  Links: area The stack · amends command-surfaces D2, command-surfaces D12, command-surfaces D13 · plans command-surfaces C6c · summary Author reusable buttons and groups independently of the commands they present.
+
 ## Findings
+
+**2026-12-30.** Turnstone builds its toolbar separately from its catalog.
+`turnstone/src/app/command_pack_arms.rs` lists pack commands by ID and
+runs them through the [pack host](../../../host/crates/script/command-packs/src/host.rs).
+`turnstone/src/chrome_view/toolbar.rs` constructs items in Rust.
+In `turnstone/src/chrome_view/history_button.rs`, `history_at` tests the
+placed rectangle of each direction. Painting a curved seam alone would
+leave the old rectangles deciding which history opens.
 
 **2026-12-21.** The loader's [implementation types](../../../host/crates/script/document-host/src/mod_loader/loader/types.rs)
 are Native, Wasm and Lua. Its [contribution list](../../../host/crates/script/document-host/src/mod_loader/loader/contributes.rs)
@@ -1126,6 +1144,57 @@ Click cannot stand in for either route. Report Mandrake input separately
 from platform assistive technology and browser checks below. On web,
 exercise the equivalent adjustable control through the accessibility mirror.
 
+### C6c. Author buttons and groups
+
+**D29.** In Customize, put a command on a surface, create a button and
+assign its action, or duplicate a control where it sits. Offer the same
+choices from the library and in place. A draft can be incomplete. Show
+what is missing before Apply. Save the result as a reusable widget or
+keep the edit on this placement (C6a). A group is a widget with keyed
+members. Moving it as a unit preserves each member's identity and target.
+
+| Edit | What changes |
+| --- | --- |
+| Footprint | Size, padding, spacing and compact layout within the available slot. |
+| Contour | The outline of the button or group, distinct from the mark drawn inside it (C5). |
+| Face | Icon, label, palette roles and variants selected by live readings. Preview disabled, pressed, focused and unavailable states. |
+| Behavior | Bind click, secondary click, hold or wheel steps to compatible commands or menus. Show conflicts and keyboard and assistive alternatives (C3–C4). |
+| Action | Refer to a built-in, preset, sequence or script-backed command by stable key. Keep inputs and provider requirements visible. |
+| Context | Choose what the control follows or pins (C1a). Show the resolved target and why an action is unavailable. |
+
+Duplicating the button creates a new placement. Editing its outline
+must not fork the action. Show “used by” before editing a shared definition
+and offer to detach it. A command remains available to a menu, shortcut
+or another workflow when its last button is removed. A script runs as its
+actual provider with the current grants (C7), never as the toolbar.
+Inspection, editing, preview and changes to readings must not invoke it.
+
+**Open design choices, not rulings.** How are custom paths edited?
+Can a group divide a shaped area into clickable regions or just join
+rectangular targets visually? How much of D20's primary row can be
+restyled or rebound? Can the button editor author a named script in place
+or only select it? D19's host protections and C7 admission apply either way.
+
+**Done when:** make a “Clip to notebook” button beside Read (C6a). Click
+to clip to a pinned note. Hold to choose a different destination for
+one clip. Release and dismissal must not also clip to the pinned note.
+Change focus to Map and verify the named source and destination, then
+revoke the destination during the prompt and check that neither note
+changes. Exercise the same command from a shortcut and a menu.
+
+Place the button twice. Reshape one copy, cancel and check both. Apply
+a local change, edit the shared command, detach one copy and reopen the
+workspace. Verify exactly which edits followed which definition. Remove
+both buttons and invoke the command from the shortcut. Remove its provider:
+the shortcut must report the missing dependency rather than run a namesake.
+
+Join Back and Forward as two halves of a lozenge. Check each side of
+the seam with pointer, touch, keyboard and assistive actions. Each half
+retains its own name, focus, availability, menu and live single or double
+arrow (Turnstone synthesis D127–D129). Opening a menu must not navigate
+on release. Cross an arrangement and return; the arrows must follow
+the new destinations, even after the group is resized and restored.
+
 ### C7. Package admission and lifecycle
 
 **D18, D19, D23 and D24.** Extend the existing mod manifest with typed
@@ -1424,7 +1493,7 @@ the source as commands are added.
 | Owner and seam | Done when |
 | --- | --- |
 | Graphshell contracts, Incipit, mounted views and the graph owner | Two nested guests can offer the same verb without a route collision. Closing or replacing one invalidates only its live offers. The owner's graph row stays scoped to that graph. Exercise local and carried sessions. |
-| Turnstone desktop, web and retained viewer | Run the [zoom dial checks](#c6b-zoom-dial-acceptance). The toolbar, overflow, pointer menu, omnibar, shortcut, scenario runner and applicable pack reach the same command and target. A link under the pointer can differ from the focused page. Test Reload/Stop during a load, Keep/Drop, both histories, a locked graph selection and missing web runtime capabilities. Compare `turnstone/ports/graphshell/src/viewer_commands.rs`. |
+| Turnstone desktop, web and retained viewer | Run the [zoom dial](#c6b-zoom-dial-acceptance) and [authored control](#c6c-author-buttons-and-groups) checks. The toolbar, overflow, pointer menu, omnibar, shortcut, scenario runner and applicable pack reach the same command and target. A link under the pointer can differ from the focused page. Test Reload/Stop during a load, Keep/Drop, both histories, a locked graph selection and missing web runtime capabilities. Compare `turnstone/ports/graphshell/src/viewer_commands.rs`. |
 | Knot | In `knot-editor/apps/desktop/src/workspace_commands.rs`, keep nested File, Edit, View, Document, Site and Packs groups. Menu, flattened search, toolbar and shortcuts agree about document, editability, disabled reason and actual binding. Reordering cannot turn a saved tree index into another operation. |
 | Woodshed, Hocket, Redshank and Ringdown | Exercise panels and transport in `woodshed/crates/woodshed-views/src/stage.rs` and each port's independent host. Ringdown's `woodshed/crates/ringdown-model/src/{input,command}.rs` has Note and CC, Trigger and Release. Preserve arming, source, learn mode and momentary release through focus loss, disconnect and rebinding. Keep UI work out of audio callbacks. |
 | Cleromancy and Retinue's Signalman | The existing `appearance_view.rs` icon actions share actual state with settings and keyboard activation. Verify per-window targeting and that an unavailable service cannot become enabled by placing its action. |
@@ -1443,12 +1512,13 @@ separately. Include screenshots of the user-visible layouts and a failing
 control per route. Keep captures and diagnostic output outside source.
 
 Publish a user guide covering search, “used by”, editing a shortcut,
-authoring a preset and typed sequence, creating a widget, changing an icon,
-docking, assigning a menu provider, tracing a failed activation and restoring
-defaults. Show how to inspect a reading, customize and undo in one scope,
-connect instruments, resolve a conflict and share an arrangement. Publish
-the extension contracts with compatibility and refusal examples. Update
-each adopting app's own settings and help at adoption.
+authoring a preset and typed sequence, shaping a group, binding a button
+to a script, creating a widget, changing an icon, docking, assigning a menu
+provider, tracing a failed activation and restoring defaults. Show how to
+inspect a reading, customize and undo in one scope, connect instruments,
+resolve a conflict and share an arrangement. Publish the extension contracts
+with compatibility and refusal examples. Update each adopting app's own
+settings and help at adoption.
 
 ## Progress
 
@@ -1504,3 +1574,5 @@ each adopting app's own settings and help at adoption.
   camera in view during the drag; and the web mirror. The dial follows the
   page in use and cannot be pinned to one. Contributed panes do not yet pass
   modifier keys to a leaf with pointer and wheel input.
+- 2026-12-30: D29 adds button and group authoring to C6c. The checks
+  describe work to build, not a shipped button editor.

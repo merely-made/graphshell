@@ -545,6 +545,14 @@ summary = "Install a declarative mod or own a local copy while preserving provid
 draws_on = ["command-packs D1", "command-surfaces D1", "command-surfaces D18", "command-surfaces D26", "pane-workspace D5"]
 plans = ["command-surfaces"]
 
+[decisions."command-surfaces D29"]
+title = "Author a button or group in place (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Author reusable buttons and groups independently of the commands they present."
+amends = ["command-surfaces D2", "command-surfaces D12", "command-surfaces D13"]
+plans = ["command-surfaces"]
+
 [decisions."common-authoring D1"]
 title = "Separate package (Mark, 2026-12-29)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
