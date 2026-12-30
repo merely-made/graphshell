@@ -17,6 +17,26 @@ The native decisions are in
 
   Links: area The stack · draws on eidetic:authoring D4, eidetic:authoring D7 · plans common-authoring · summary Expose only the capabilities granted for one request.
 
+- **D3. Clip receipt (Mark, 2026-12-30).** Refines the command handoff. “Add an opt-in versioned operation with a typed receipt correlated to the call. Preserve old callers and keep read-back for lost confirmation. (Recommended)”
+
+  Links: area The stack · draws on eidetic:authoring D1 · plans common-authoring · summary Correlate the note revision and evidence status without parsing diagnostics.
+
+- **D4. Compound tools (Mark, 2026-12-30).** Applies eidetic:authoring D5. “1, but scope 2”. Compose separately scoped proposals into one reviewed command now. Scope the multi-domain guest option below.
+
+  Links: area The stack · draws on eidetic:authoring D5 · plans common-authoring · summary Separate offers share a review, not authority.
+
+- **D5. Statement refusal (Mark, 2026-12-30).** Applies D4. “Refuse that owner’s entire batch before writing and show the reasons. The user can submit a smaller proposal. (Recommended)”
+
+  Links: area The stack · draws on common-authoring D4 · plans common-authoring · summary A statement batch with leftovers cannot be committed.
+
+- **D6. Non-text grants (Mark, 2026-12-30).** Refines D2. “Limit writes to the granted windows, subtree, statements and arrangement spans. Require a separate explicit graph-level grant for graph creation or deletion. (Recommended)”
+
+  Links: area The stack · draws on common-authoring D2 · plans common-authoring · summary A term handle is not graph authority.
+
+- **D7. Browser import (Mark, 2026-12-30).** Applies guest-runtime D12. “Also let users import raw Wasm components in the browser. Bundle a local translator and handle its memory, time and offline costs.”
+
+  Links: area The stack · draws on guest-runtime D12 · plans common-authoring · summary Translate raw components locally and supervise the workers offline.
+
 ## Phases and done-conditions
 
 **Contract.** `graphshell-endpoint` distributes `mere:authoring@0.1.0`
@@ -51,6 +71,26 @@ Cambium owns ordinary selection, input methods and caret affinity. A kept
 part and an unchanged historical citation follow the
 [document parts plan](2026-12-24_document_parts_plan.md) and
 eidetic:authoring D3/D6. A transfer across documents derives.
+
+### Qualification and boundaries, 2026-12-30
+
+Require all five roles to exercise compiled guests, verify grants against
+the captured target and reject stale publication. Qualify local import and
+prebuilt bundles in Chromium, including malformed or excessive work and
+offline operation. Test native ordered dispatch with real owners, stopping
+without replay after uncertainty. Verify v3 receipt correlation after save
+and partial failure while keeping the older clip operation.
+
+**Scope only, one guest across domains (D4 option 2).** A future separately
+versioned world could take a list of tagged grants (text, bytes, subtree,
+statements, arrangement) and return a list of tagged proposals keyed by
+invocation-local grant index. It needs explicit joint disclosure approval:
+separate grants do not authorize correlating data or copying between owners.
+Bound total bytes and operations across the invocation. Reject a wrong
+tag, expired handle, duplicate target, missing cross-domain data-flow grant
+or result outside the windows before presenting any edit. Preserve per-owner
+checks and ordered outcomes. Keep this world unregistered until authorized;
+neither a bundle of calls nor review alone grants the guest joint access.
 
 ## From a command to an owner result
 

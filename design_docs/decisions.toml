@@ -650,6 +650,46 @@ summary = "Expose only the capabilities granted for one request."
 draws_on = ["eidetic:authoring D4", "eidetic:authoring D7"]
 plans = ["common-authoring"]
 
+[decisions."common-authoring D3"]
+title = "Clip receipt (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
+area = "The stack"
+summary = "Correlate the note revision and evidence status without parsing diagnostics."
+draws_on = ["eidetic:authoring D1"]
+plans = ["common-authoring"]
+
+[decisions."common-authoring D4"]
+title = "Compound tools (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
+area = "The stack"
+summary = "Separate offers share a review, not authority."
+draws_on = ["eidetic:authoring D5"]
+plans = ["common-authoring"]
+
+[decisions."common-authoring D5"]
+title = "Statement refusal (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
+area = "The stack"
+summary = "A statement batch with leftovers cannot be committed."
+draws_on = ["common-authoring D4"]
+plans = ["common-authoring"]
+
+[decisions."common-authoring D6"]
+title = "Non-text grants (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
+area = "The stack"
+summary = "A term handle is not graph authority."
+draws_on = ["common-authoring D2"]
+plans = ["common-authoring"]
+
+[decisions."common-authoring D7"]
+title = "Browser import (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
+area = "The stack"
+summary = "Translate raw components locally and supervise the workers offline."
+draws_on = ["guest-runtime D12"]
+plans = ["common-authoring"]
+
 [decisions."compositor-placement D1"]
 title = "Both motions (Mark, 2026-11-20)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-20_compositor_placement_plan.md"
