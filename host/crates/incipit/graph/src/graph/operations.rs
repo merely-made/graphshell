@@ -361,6 +361,10 @@ impl Graph {
             .unwrap_or_default()
     }
 
+    pub fn navigation(&self) -> &SharedNavigationMemory {
+        &self.nav
+    }
+
     pub(super) fn epoch_ms() -> u64 {
         crate::time::unix_epoch_millis()
     }
