@@ -651,19 +651,75 @@ To put some of those logs on the web, add:
 }
 ```
 
-`relay_only` is required, and needs a relay in `coop_relay_urls`: the holder
-then opens no direct connection, so it never learns a publisher's address and
-the publisher never learns the holder's. A hint or ticket that gives a direct address
-is refused. The publisher must be relay-only as well, or its device can still
-tell the holder its address through the relay. The relay sees both. See
-[`release-gateway`](../../crates/system/release-gateway/README.md) for what is
-served and who sees what.
+`relay_only` is required when `iroh` is enabled (the default), and needs a relay
+in `coop_relay_urls`: web pages are allowed only when every enabled way in hides
+IP addresses, so the holder never learns a publisher's address and the publisher
+never learns the holder's. Relay-only iroh, I2P and Tor hide addresses; a direct
+iroh peer ticket or a `noise+tcp://` hint does not and is refused with a message
+naming the offending entry. When using iroh, the publisher must be relay-only as
+well, or its device can still tell the holder its address through the relay. The
+relay sees both. See [`release-gateway`](../../crates/system/release-gateway/README.md)
+for what is served and who sees what.
 
 In a build with the `tor` feature, `"onion": true` beside `logs` also serves
 them as a Tor onion service, and `listener` can then be left out. The address is
 written to the log when the holder opens and stays the same across restarts; its
 key is in `release-holder/<persona>/tor/`, readable by whoever can read that
-folder. The first start takes a minute or so before Tor can reach it.
+folder.
+
+In a build with the `i2p` feature (`--features i2p`, or `--features i2p,tor` for
+both), Djinn can receive releases, refresh from `i2p:` hints, serve Murm readers
+and serve web pages over I2P without any relay or iroh endpoint:
+
+```json
+{
+  "i2p": {
+    "external_sam": null,
+    "tunnel_length": 3,
+    "tunnel_count": 2,
+    "carry_traffic": false,
+    "publish_address": false
+  },
+  "holder": {
+    "iroh": false,
+    "i2p": true,
+    "logs": [{
+      "log": "<64 hex digits>",
+      "hints": []
+    }],
+    "web": {
+      "i2p": true,
+      "logs": ["<64 hex digits>"]
+    }
+  }
+}
+```
+
+The `i2p` block at the top level is optional and configures the single I2P
+router shared across Djinn. By default it runs an embedded Emissary router with
+transit traffic (`carry_traffic`) and router-address publishing
+(`publish_address`) both off, and restarts it with increasing backoff if it
+stops. Setting `external_sam` to a loopback SAMv3 bridge such as
+`"127.0.0.1:7656"` uses an external router such as `i2pd` instead. When I2P is
+slow or down, the lane waits and reports its router and destination reachability
+in `--resident-status` (`i2p`); it never falls back to a direct route or to iroh.
+
+The vault creates and signs with unassociated keys, yet never hands out their
+secret bytes, and I2P needs secret material to build a destination. The holder
+therefore keeps two separate sealed unassociated keys in
+`release-holder/<persona>/i2p/` with owner-only permissions: one for receiving
+and serving release logs (`mi2p1.` ticket) and a second for web pages (`.b32.i2p`
+address). Neither key is derived from or shared with any persona, device, Tor or
+iroh key, and both destinations stay the same across restarts.
+
+What I2P does not hide:
+
+- Your local network and ISP can see that this computer uses I2P and how much
+  traffic it sends.
+- On its first start with an empty router store, the embedded router fetches a
+  signed list of routers over HTTPS from public reseed servers.
+- When held pages go online and offline can hint at whose computer is serving
+  them.
 
 ## Releasing the published site
 
@@ -672,21 +728,30 @@ release, sent to the holders you name:
 
 ```json
 {
-  "releases": { "holders": ["<a holder's ticket>"], "relay_only": true }
+  "releases": { "holders": ["<an iroh or mi2p1. holder ticket>"], "relay_only": true }
 }
 ```
+
+`holders` accepts `mi2p1.` I2P tickets beside iroh tickets. When every listed
+holder is an `mi2p1.` ticket (in a build with the `i2p` feature), the release
+lane opens zero iroh endpoints and needs zero entries in `coop_relay_urls`; it
+pushes and requests receipts over Djinn's shared I2P router under a fresh
+unassociated identity, and waits if tunnels are still building. For each I2P
+holder, the hint written into the signed edition is `i2p:<ticket>`. That hint is
+part of the signed edition history, so it is public and permanent.
 
 The log's key is made and kept by the vault and links to no persona. The first
 release makes it; the site's status card then shows the log, which each holder
 has to list before it will take anything. The card says `replication pending`
 until every holder has confirmed it keeps both the release and its pages. The
-resident keeps trying, from every 15 seconds up to every hour, and asks again
+resident keeps trying with increasing retry delays, and asks again
 after a restart. With the vault locked the site still opens, and its release
 waits.
 
-`relay_only` is on by default and needs a relay in `coop_relay_urls`; holders
-then never learn this device's address. Stopping or removing the site does not
-withdraw a release that holders already have.
+`relay_only` is on by default; iroh holders then require a relay in
+`coop_relay_urls` so holders never learn this device's address, while `mi2p1.`
+holders already hide addresses over I2P without a relay. Stopping or removing
+the site does not withdraw a release that holders already have.
 
 ## Reading Micron pages in the browser
 

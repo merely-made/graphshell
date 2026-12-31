@@ -973,6 +973,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         profile_mismatch: None,
         ssh_certificate: None,
         sync_stopped: None,
+        i2p: None,
     })
     .with_events(events.clone());
     let stop = StopSignal::default();
@@ -1108,7 +1109,15 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         .await
     {
         HolderLane::Open(holder) => {
-            tracing::info!(ticket = holder.ticket(), web = ?holder.web_address(), onion = ?holder.onion_address(), "release holder open");
+            if let Some(handle) = holder.i2p_status_handle() {
+                status.set_i2p(Arc::new(move || handle.current()));
+            }
+            tracing::info!(
+                ticket = holder.ticket(),
+                web = ?holder.web_address(),
+                onion = ?holder.onion_address(),
+                "release holder open"
+            );
         },
         HolderLane::Unavailable(reason) => {
             tracing::warn!(%reason, "release holder unavailable");
@@ -1127,7 +1136,16 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         )
         .await
     {
-        ReleaseLane::Open(_) => tracing::info!("release publisher open"),
+        ReleaseLane::Open(_) => {
+            if let Some(router) = resident.i2p_router().cloned() {
+                status.set_i2p(Arc::new(move || mere_resident::resident_holder::HolderI2pStatusV1 {
+                    router: router.state(),
+                    receiving: None,
+                    web: None,
+                }));
+            }
+            tracing::info!("release publisher open");
+        },
         ReleaseLane::Unavailable(reason) => {
             tracing::warn!(%reason, "release publisher unavailable");
         },

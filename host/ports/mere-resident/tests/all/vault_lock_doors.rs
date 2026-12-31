@@ -68,6 +68,7 @@ pub(crate) fn status_fixture() -> ResidentStatusV1 {
         profile_mismatch: None,
         ssh_certificate: None,
         sync_stopped: None,
+        i2p: None,
     }
 }
 

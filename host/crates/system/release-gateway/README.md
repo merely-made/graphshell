@@ -22,12 +22,12 @@ served.
 
 ## Who sees what
 
-| | Onion | Clearnet |
-| --- | --- | --- |
-| This gateway | which pages are read and when, not by which address | the reader's address, which pages and when |
-| The reader's network | that they use Tor, and how much | this gateway's address, and the pages too without HTTPS |
-| Tor's entry relay | the reader's address, not the site | |
-| The publisher | nothing about the reader | nothing about the reader |
+| | Onion | I2P | Clearnet |
+| --- | --- | --- | --- |
+| This gateway | which pages are read and when, not by which address | which pages are read and when, and the reader's I2P destination, not their IP address | the reader's address, which pages and when |
+| The reader's network | that they use Tor, and how much | that they use I2P, how much, and HTTPS reseeds on first start | this gateway's address, and the pages too without HTTPS |
+| First relay or tunnel hop | the reader's address, not the site | the reader's IP address, not the destination or page | |
+| The publisher | nothing about the reader | nothing about the reader | nothing about the reader |
 
 The gateway speaks plain HTTP. Put an HTTPS server in front of it for the
 clearnet. It listens on this machine only, unless its settings say `public`.

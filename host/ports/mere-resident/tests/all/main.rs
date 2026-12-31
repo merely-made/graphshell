@@ -30,6 +30,10 @@ mod profile_mismatch_view;
 mod published_site;
 mod resident_tasks;
 mod release_holder;
+#[cfg(feature = "i2p")]
+mod release_i2p;
+#[cfg(feature = "i2p")]
+mod release_i2p_publish;
 #[cfg(feature = "tor")]
 mod release_onion;
 mod release_publish;

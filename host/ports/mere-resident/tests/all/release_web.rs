@@ -161,6 +161,7 @@ pub(super) fn settings(publishers: &[&Publisher]) -> HolderLaneSettings {
         web: Some(WebSettings {
             listener: Some(HttpListenerPolicyV1::loopback(0)),
             onion: false,
+            i2p: false,
             logs: publishers.iter().map(|p| hex32(&p.log)).collect(),
             front: None,
         }),
@@ -249,7 +250,17 @@ async fn a_held_release_opens_on_the_web_after_its_publisher_leaves() {
             #[cfg(not(feature = "tor"))]
             {
                 nowhere.web.as_mut().unwrap().onion = true;
-                assert!(open(nowhere).await.err().unwrap().contains("no Tor"));
+                assert!(open(nowhere.clone()).await.err().unwrap().contains("no Tor"));
+            }
+            #[cfg(not(feature = "i2p"))]
+            {
+                let mut no_i2p = both.clone();
+                no_i2p.i2p = true;
+                assert!(open(no_i2p).await.err().unwrap().contains("no I2P"));
+                let mut no_i2p_web = both.clone();
+                no_i2p_web.web.as_mut().unwrap().listener = None;
+                no_i2p_web.web.as_mut().unwrap().i2p = true;
+                assert!(open(no_i2p_web).await.err().unwrap().contains("no I2P"));
             }
             let mut exposed = both.clone();
             exposed.relay_only = false;

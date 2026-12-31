@@ -171,7 +171,7 @@ pub(super) async fn announce(
 
 pub(super) async fn take_in(
     node: Rc<HolderNode<RedbBackend>>,
-    overlay: Rc<P2pandaAdapter>,
+    overlay: Option<Rc<P2pandaAdapter>>,
     listed: Vec<Agreement>,
     mut arrivals: mpsc::Receiver<Arrival>,
 ) {
@@ -205,7 +205,9 @@ pub(super) async fn take_in(
                 if holds != known {
                     known = holds;
                     tracing::info!(logs = holds, "holding logs left by paired devices");
-                    if let Err(error) = announce(&overlay, &listed, &node).await {
+                    if let Some(overlay) = &overlay
+                        && let Err(error) = announce(overlay, &listed, &node).await
+                    {
                         tracing::warn!(%error, "logs left here are not announced");
                     }
                 }

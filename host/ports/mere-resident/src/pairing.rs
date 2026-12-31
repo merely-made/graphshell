@@ -181,6 +181,7 @@ mod tests {
             holder: None,
             friend_reading: Default::default(),
             releases: None,
+            i2p: None,
         }
         .save(&path)
         .unwrap();
@@ -263,6 +264,7 @@ mod tests {
             holder: None,
             friend_reading: Default::default(),
             releases: None,
+            i2p: None,
         }
         .save(&path)
         .unwrap();

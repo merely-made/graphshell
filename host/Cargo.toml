@@ -61,6 +61,7 @@ murm-holder = { version = ">=0.0.1", git = "https://github.com/merely-made/murm.
 murm-resolve = { version = ">=0.0.1", git = "https://github.com/merely-made/murm.git", branch = "main", features = ["p2panda"] }
 murm-sync = { version = ">=0.0.1", git = "https://github.com/merely-made/murm.git", branch = "main" }
 murm-tor = { version = ">=0.0.1", git = "https://github.com/merely-made/murm.git", branch = "main" }
+murm-i2p = { version = ">=0.0.1", git = "https://github.com/merely-made/murm.git", branch = "main" }
 ostiary = { version = ">=0.0.1", git = "https://github.com/merely-made/armillary.git", branch = "main", default-features = false }
 djinn = { version = ">=0.0.3", git = "https://github.com/merely-made/armillary.git", branch = "main", default-features = false }
 peer-facts = { version = ">=0.0.1", git = "https://github.com/merely-made/armillary.git", branch = "main" }
@@ -288,3 +289,7 @@ opt-level = 3
 
 [profile.dev.package.glamx]
 opt-level = 3
+
+# emissary-core 0928cf3 still carries `debug_assert!(false)` on stale peer RouterInfos in `transport::ssu2::peer_test`.
+[profile.dev.package.emissary-core]
+debug-assertions = false

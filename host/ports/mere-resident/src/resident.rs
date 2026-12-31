@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use armillary::lifecycle::{CloseAction, CloseFuture, close_all};
@@ -7,14 +7,13 @@ use dramatis_resident::custody_host::LockHolder as VaultLockHolder;
 use ostiary::route::ResidentEndpointRoute;
 use graphshell_host::endpoint_catalog::{ResidentEndpointCatalog, ResidentEndpointCatalogError};
 use personae::{IdentityProvider, ProfileId};
-use transport::BlobScope;
 
 use crate::mesh_author_release::HeldRelease;
 use crate::resident_blobs::ResidentBlobCustody;
 use crate::resident_distillery::{LaneKeys, ResidentDistillery};
 use crate::resident_inference::{self, ResidentInference};
 use crate::supervisor::AppSupervisor;
-use crate::resident_holder::{HolderLane, HolderLaneSettings};
+use crate::resident_holder::{HolderLane, HolderLaneSettings, I2pRouter, I2pSettings};
 use crate::resident_releases::{ReleaseLane, ReleaseLaneSettings};
 use crate::resident_reservoir::ReservoirLane;
 use crate::resident_site::{PublishedSiteEndpoint, PublishedSiteService};
@@ -36,6 +35,8 @@ pub struct DjinnResident {
     data_root: PathBuf,
     reservoir_settings: ReservoirLaneSettings,
     reservoir: ReservoirLane,
+    i2p_settings: Option<I2pSettings>,
+    i2p: Option<I2pRouter>,
     holder_settings: Option<HolderLaneSettings>,
     holder: HolderLane,
     release_settings: Option<ReleaseLaneSettings>,
@@ -206,6 +207,8 @@ impl DjinnResident {
             data_root: data_root.to_path_buf(),
             reservoir_settings: owner.reservoir,
             reservoir: ReservoirLane::Off,
+            i2p_settings: owner.i2p,
+            i2p: None,
             holder_settings: owner.holder,
             holder: HolderLane::Off,
             release_settings: owner.releases,
@@ -462,6 +465,8 @@ impl DjinnResident {
                 data_root: _,
             reservoir_settings: _,
             reservoir,
+            i2p_settings: _,
+            i2p,
             holder_settings: _,
             holder,
             release_settings: _,
@@ -517,6 +522,17 @@ impl DjinnResident {
                 }) as CloseAction<'static>,
             ),
             (
+                "I2P router",
+                Box::new(move || {
+                    Box::pin(async move {
+                        match i2p {
+                            Some(router) => router.shutdown().await,
+                            None => Ok(()),
+                        }
+                    }) as CloseFuture<'static>
+                }) as CloseAction<'static>,
+            ),
+            (
                 "reservoir",
                 Box::new(move || {
                     Box::pin(async move { reservoir.close().await }) as CloseFuture<'static>
@@ -563,36 +579,5 @@ impl DjinnResident {
     }
 }
 
-fn published_site_profile_root(data_root: &Path, profile: &ProfileId) -> PathBuf {
-    data_root
-        .join("published-sites")
-        .join(blake3::hash(profile.0.as_bytes()).to_hex().as_str())
-}
-
-fn published_site_profile_scope(profile: &ProfileId) -> BlobScope {
-    BlobScope::new(*blake3::hash(profile.0.as_bytes()).as_bytes())
-}
-
-#[cfg(test)]
-mod tests {
-    use personae::ProfileId;
-
-    use super::{published_site_profile_root, published_site_profile_scope};
-
-    #[test]
-    fn published_sites_keep_profile_paths_and_custody_scopes_distinct() {
-        let root = std::path::Path::new("resident-data");
-        let work = ProfileId("work/../burner".into());
-        let personal = ProfileId("personal".into());
-        assert_ne!(
-            published_site_profile_root(root, &work),
-            published_site_profile_root(root, &personal)
-        );
-        assert_ne!(
-            published_site_profile_scope(&work),
-            published_site_profile_scope(&personal)
-        );
-        assert!(published_site_profile_root(root, &work).starts_with(root));
-    }
-}
+use self::lanes::{published_site_profile_root, published_site_profile_scope};
 

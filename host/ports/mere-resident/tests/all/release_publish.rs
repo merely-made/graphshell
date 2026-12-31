@@ -53,6 +53,7 @@ fn holding(log: Option<[u8; 32]>) -> HolderLaneSettings {
         web: (!logs.is_empty()).then(|| WebSettings {
             listener: Some(HttpListenerPolicyV1::loopback(0)),
             onion: false,
+            i2p: false,
             logs,
             front: None,
         }),
@@ -184,5 +185,23 @@ async fn publishing_in_the_resident_signs_one_log_that_survives_a_restart() {
         logs.push(status.log.unwrap());
         resident.shutdown().await.unwrap();
     }
-    assert_eq!(logs[0], logs[1]);
+        assert_eq!(logs[0], logs[1]);
+
+    #[cfg(not(feature = "i2p"))]
+    {
+        let settings = ReleaseLaneSettings {
+            holders: vec![format!("mi2p1.{}.{}.b32.i2p", "a".repeat(64), "a".repeat(52))],
+            relay_only: true,
+        };
+        let refused = ReleasePublisher::open(
+            temp.path().join("no-i2p"),
+            &settings,
+            policy(&relay),
+            keys,
+        )
+        .await
+        .err()
+        .unwrap();
+        assert!(refused.contains("no I2P"), "{refused}");
+    }
 }

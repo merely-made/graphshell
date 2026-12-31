@@ -105,6 +105,8 @@ pub struct OwnerSettings {
     #[serde(skip_serializing_if = "crate::friend_reading::FriendReadingSettings::is_default")]
     pub friend_reading: crate::friend_reading::FriendReadingSettings,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub i2p: Option<crate::resident_holder::I2pSettings>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub holder: Option<crate::resident_holder::HolderLaneSettings>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub releases: Option<crate::resident_releases::ReleaseLaneSettings>,
@@ -956,6 +958,7 @@ mod tests {
             content: ResidentContentSettings::default(),
             holder: Some(crate::resident_holder::HolderLaneSettings::default()),
             releases: Some(crate::resident_releases::ReleaseLaneSettings::default()),
+            i2p: None,
         };
         settings.save(&path).unwrap();
         assert_eq!(OwnerSettings::load(&path).unwrap(), settings);

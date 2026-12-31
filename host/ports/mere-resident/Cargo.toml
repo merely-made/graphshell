@@ -13,6 +13,7 @@ categories = ["command-line-utilities", "authentication"]
 [features]
 default = ["personal-sync"]
 tor = ["dep:murm-tor"]
+i2p = ["dep:murm-i2p", "murm-holder/i2p", "murm-resolve/i2p", "transport/i2p-transport"]
 saved-views = ["mere-overmap/saved-views", "dep:mere-ontology"]
 in-process-custody = ["dramatis-resident/in-process-custody", "dep:castellan", "dep:djinn-custodian", "djinn-custodian/fixture"]
 personal-sync = []
@@ -60,6 +61,7 @@ release-gateway = { path = "../../crates/system/release-gateway" }
 murm-resolve.workspace = true
 murm-sync = { workspace = true, features = ["sync-lane"] }
 murm-tor = { workspace = true, optional = true }
+murm-i2p = { workspace = true, optional = true }
 dramatis-resident.workspace = true
 site-model = { workspace = true, features = ["named"] }
 gemot = { workspace = true, optional = true }
@@ -227,6 +229,7 @@ safetensors = "0.8"
 scenotime.workspace = true
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
+transport = { workspace = true, features = ["test-identity"] }
 
 [[bin]]
 name = "dr-c-receipt-host"

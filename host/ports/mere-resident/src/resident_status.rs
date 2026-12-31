@@ -131,21 +131,32 @@ pub struct ResidentStatusV1 {
     pub ssh_certificate: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sync_stopped: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub i2p: Option<crate::resident_holder::HolderI2pStatusV1>,
 }
 
 mod connections;
 pub use connections::{AppConnectionV1, ConnectionLedger, LedgerEntry};
+
+pub type I2pStatusReader =
+    Arc<dyn Fn() -> crate::resident_holder::HolderI2pStatusV1 + Send + Sync>;
 
 #[derive(Clone)]
 pub struct ResidentStatusSource(
     Arc<RwLock<ResidentStatusV1>>,
     crate::resident_events::EventLog,
     Arc<std::sync::OnceLock<crate::resident_services::ServiceReport>>,
+    Arc<std::sync::OnceLock<I2pStatusReader>>,
 );
 
 impl ResidentStatusSource {
     pub fn new(status: ResidentStatusV1) -> Self {
-        Self(Arc::new(RwLock::new(status)), Default::default(), Arc::default())
+        Self(
+            Arc::new(RwLock::new(status)),
+            Default::default(),
+            Arc::default(),
+            Arc::default(),
+        )
     }
 
     pub fn with_events(mut self, events: crate::resident_events::EventLog) -> Self {
@@ -157,10 +168,17 @@ impl ResidentStatusSource {
         let _ = self.2.set(report);
     }
 
+    pub fn set_i2p(&self, reader: I2pStatusReader) {
+        let _ = self.3.set(reader);
+    }
+
     pub fn read(&self) -> ResidentStatusV1 {
         let mut status = self.0.read().expect("status is never poisoned").clone();
         if let Some(report) = self.2.get() {
             status.services = Some(report.current());
+        }
+        if let Some(i2p) = self.3.get() {
+            status.i2p = Some(i2p());
         }
         status
     }

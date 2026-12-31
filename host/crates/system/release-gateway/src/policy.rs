@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "lowercase")]
 pub enum Route {
     Onion,
+    I2p,
     Clearnet,
 }
 
@@ -66,6 +67,8 @@ pub enum Observer {
     ReadersNetwork,
     TorEntryRelay,
     TorRelays,
+    I2pFirstHop,
+    I2pRouters,
     Publisher,
 }
 
@@ -113,11 +116,35 @@ const CLEARNET: &[Sight] = &[
     },
 ];
 
+const I2P: &[Sight] = &[
+    Sight {
+        who: Observer::ThisGateway,
+        sees: "which pages are read and when, and the reader's I2P destination, but not their IP address",
+    },
+    Sight {
+        who: Observer::ReadersNetwork,
+        sees: "that the reader uses I2P, how much traffic flows, and HTTPS reseeds on first start",
+    },
+    Sight {
+        who: Observer::I2pFirstHop,
+        sees: "the reader's IP address, not which destination or page is read",
+    },
+    Sight {
+        who: Observer::I2pRouters,
+        sees: "layered tunnel traffic, and that this I2P destination publishes a lease set when online",
+    },
+    Sight {
+        who: Observer::Publisher,
+        sees: "nothing about the reader",
+    },
+];
+
 impl Route {
     #[must_use]
     pub const fn observers(self) -> &'static [Sight] {
         match self {
             Self::Onion => ONION,
+            Self::I2p => I2P,
             Self::Clearnet => CLEARNET,
         }
     }
