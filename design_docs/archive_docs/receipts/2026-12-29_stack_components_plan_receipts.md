@@ -164,3 +164,52 @@ admission run. Neither is a hard bound or total process-tree memory.
   cases (`linux-fixed-sizes.txt`), with another temporary E3 corpus
   from the Windows producer. The WSL checks exercise Unix sockets;
   the browser and component controls ran on Windows.
+
+## 2026-12-30: direct Chirograph reads
+
+D26 and D27. Graphshell `af1fa233e` plus this change, Windows x86-64.
+Chirograph, the P7 tool and the browser host resolved the
+[classified reader](https://github.com/mark-ik/cbor-core/commit/b45abfee70dd91af7fb0181ef7748fbe2b66dfa0).
+The host workspace's unrelated direct CBOR dependencies did not move.
+Local evidence: `Code/testing/graphshell/2026-12-30-chirograph-cbor/`.
+
+- `cargo test -p chirograph` passed 131 tests, up from 127. The four
+  additions cover mixed errors, simple values, recovery at the next
+  item and a rejected inner seal in a valid carrier. `cargo test -p
+  graphshell-client -p graphshell-endpoint` passed 102. The separate
+  `cargo test -p graphshell-endpoint --all-features --all-targets`
+  passed 111.
+- `classification.txt`: 917,760 typed record comparisons against the
+  published 0.10.1 tree reader agreed on the structural error variant,
+  type rejection or successful value. Of 248 CBOR simple encodings,
+  245 stopped converting to JSON numbers; false, true and null stayed
+  the same. The fork passed 784 release tests on Linux under WSL,
+  15 direct reader tests and 182 doctests on Windows.
+- `measure.py`, `measure.txt`: same 100k E3 input and equal snapshots.
+  Peak additional live bytes requested from the native allocator,
+  excluding the resident input, were 1,524,934,176 for the released
+  tree plus conversion, 154,296,884 for `Envelope::payload`, 154,296,784
+  for `wire::decode` on the payload and 154,297,312 on a carrier holding
+  the sealed snapshot. A wrong-shaped array containing that payload
+  followed by a noncanonical integer gave `Malformed` at a 36-byte
+  peak. These figures are neither RSS nor an allocation limit.
+- The [release comparison](../../../host/testing/service-carrier/qualify.py)
+  (`integrated.txt`) passed 45 admitted native and relay cases and
+  54 component calls. The 100k sealed BLAKE3 was
+  `c7c7c6e3790da4900e380d12befbe2ee18d229eac23508e9b91bb69059d71869`.
+  Same receiver and Chromium as above. Guest peak stayed at 1,114,112
+  bytes. Browser host linear capacity and call timings:
+
+| Nodes | Sealed bytes | Before first open | After first open | Full stage, refusal | First publication | Repeat |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 1,172,121 | 9,043,968 | 9,043,968 | 37.5 ms | 69.5 ms | 32.7 ms |
+| 10,000 | 11,756,201 | 30,277,632 | 36,896,768 | 42.6 ms | 279.8 ms | 193.8 ms |
+| 100,000 | 118,141,749 | 243,007,488 | 373,096,448 | 207.7 ms | 7,184.8 ms | 2,221.9 ms |
+
+At 100k the host grew by 130,088,960 bytes across the first open,
+down from 1,168,113,664 in the earlier integrated run. The repeat did
+not grow capacity. Another fresh 100k run (`repeat100k.txt`)
+passed all paths with the same capacities and took 7.11 s and 2.51 s
+for the two publications. The earlier tree reader took 98.32 s and
+1.96 s. These are individual calls on a shared host, including transfer
+and checks. There is no measured speedup for repeat publication.

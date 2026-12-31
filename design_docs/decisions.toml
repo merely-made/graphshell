@@ -3126,6 +3126,24 @@ amends = ["stack-components D7"]
 plans = ["stack-components"]
 stack = true
 
+[decisions."stack-components D26"]
+title = "Open Chirograph items directly (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Decode typed Chirograph items directly while preserving structural error precedence and the sealed format."
+draws_on = ["stack-components D8", "stack-components D23"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D27"]
+title = "Simple values are not integers (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Do not turn arbitrary CBOR simple values into numbers through Serde."
+draws_on = ["stack-components D26"]
+plans = ["stack-components"]
+stack = true
+
 [decisions."table-projection D1"]
 title = "Rows are instances, cells are addressed (Mark, 2026-11-14)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-14_table_projection_plan.md"

@@ -221,6 +221,22 @@ and the [retirement ledger](#retirement-ledger).
 
   Links: area The stack · amends stack-components D7 · draws on stack-components D17, stack-components D23 · plans stack-components P6 · stack · summary Guard the bounded transfer before generated value decoding. Keep arbitrary WIT layout and decoder allocation controls upstream.
 
+- **D26. Open Chirograph items directly (Mark, 2026-12-30).** Applies
+  D8 and D23. “let's go ahead and adopt the fork in chirograph.”
+  “Extend our fork with a classified single-pass API. Validate unread
+  bytes even on a schema error, keep byte errors first, and use it at
+  both sites.” The sites are a typed envelope payload and an ordinary
+  wire item. Check the outer digest over the unsigned fields, including
+  the exact payload bytes, before decoding the typed payload.
+
+  Links: area The stack · draws on stack-components D8, stack-components D23 · plans stack-components P6 · stack · summary Decode typed Chirograph items directly while preserving structural error precedence and the sealed format.
+
+- **D27. Simple values are not integers (Mark, 2026-12-30).** Applies
+  D26. “Accept main’s correction at both sites. Keep actual integers,
+  booleans and null unchanged, and test the distinction.”
+
+  Links: area The stack · draws on stack-components D26 · plans stack-components P6 · stack · summary Do not turn arbitrary CBOR simple values into numbers through Serde.
+
 ## Scope and related plans
 
 This plan owns the cross-repository decisions, consumer cuts and deletion
@@ -712,6 +728,22 @@ and generated bindings: propagate limits to nested decoders, check before
 reserving, and account for aggregate allocation as well as individual
 lengths. Keep the allocation control until those guarantees are testable.
 
+**Opening a staged item (D26 and D27).** Use the
+[cbor-core fork](https://github.com/mark-ik/cbor-core) for the
+[classified reader](../../../crates/chirograph/src/wire.rs) and the
+[typed payload](../../../crates/chirograph/src/envelope.rs). Require
+one complete strict item, including skipped values. A malformed item
+wins over a type error even after an early visitor return. Keep the
+outer header map for its exact field, identity and digest checks. A
+visitor may see unverified fields; only return a successfully checked
+result. Keep framing and publication decisions outside the decoder.
+
+This removes an intermediate tree, not the input or the typed result.
+Do not infer a bound on user-defined allocations from a size hint.
+Return to upstream when a release provides equivalent strictness,
+borrowing and error classification and passes the same wire, envelope
+and large-graph checks.
+
 **Done when** transfers below, at and above the inline and total limits
 behave as specified. Replay the large graph workload on the actual
 native, guest, browser and relay paths, including a stalled reader,
@@ -838,6 +870,21 @@ copy counts as less maintenance, not as eliminating the underlying work.
 
 ## Findings
 
+- **2026-12-30, D26 and D27.** A type can reject a prefix before
+  a later byte violates canonical encoding. The [fork's classified
+  reader](https://github.com/mark-ik/cbor-core/blob/main/src/ext/serde/slice.rs)
+  finishes validating without building a tree or invoking the visitor
+  again. [Envelope tests](../../../crates/chirograph/src/envelope_tests.rs)
+  distinguish noncanonical, malformed and wrong-type payloads under an
+  honest digest. [Wire tests](../../../crates/chirograph/src/wire_tests.rs)
+  keep a rejected sealed payload a value error in a well-formed carrier
+  and recover the next item in a sequence. Dynamic values now reject
+  arbitrary CBOR simple values rather than returning their numbers.
+  The [large graph comparison](../../archive_docs/receipts/2026-12-29_stack_components_plan_receipts.md#2026-12-30-direct-chirograph-reads)
+  showed much less host memory growth on first publication. The source,
+  private staging and the typed snapshot still coexist. The guest used
+  the same memory as before.
+
 - **2026-12-30, D23 and D24.** The [E3 producer](../../../host/testing/service-carrier/examples/e3-keyframe.rs)
   and [two admitted relay legs](../../../host/testing/service-carrier/tests/bridge.rs)
   preserve sealed bytes through the live session mapping. A valid graph
@@ -847,10 +894,10 @@ copy counts as less maintenance, not as eliminating the underlying work.
   completed on the stalled instance. [Host staging](../../../host/testing/guest-runtime-p7/shared/transfer.rs)
   and especially first verification scaled with graph size. The browser's
   linear memory grew mainly *after* staging. A repeated publication
-  reused that capacity. [Opening a snapshot](../../../crates/chirograph/src/envelope.rs)
-  decodes the inner CBOR value and deserializes the typed graph. A wire
-  ceiling is not a bound on that working set. Qualifying the transfer
-  does not clear the production host-memory gate.
+  reused that capacity. Before D26 the reader built a generic CBOR
+  tree alongside the typed graph. A wire ceiling is not a bound on
+  that working set. Qualifying the transfer does not clear the
+  production host-memory gate.
 - **2026-12-30, D25.** The [prefix-only control](../../../crates/graphshell-endpoint/tests/streaming/allocation.rs)
   made the RC reserve space before any payload arrived. The lower
   byte-vector decoder can reject the same claim without growing its
@@ -1146,3 +1193,7 @@ copy counts as less maintenance, not as eliminating the underlying work.
   remains open for bounded host materialization, production negotiation,
   deployment limits and the shipping world. The RC and Yamux remain
   opt-in tests.
+- **2026-12-30:** D26 and D27 moved typed envelope and wire decoding
+  to the strict slice reader. Neither the deterministic encoder nor
+  item framing changed. P6 still needs production budgets for input,
+  staging and the typed result, plus negotiation and a shipping world.
