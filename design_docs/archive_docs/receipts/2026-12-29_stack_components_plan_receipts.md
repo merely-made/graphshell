@@ -213,3 +213,31 @@ passed all paths with the same capacities and took 7.11 s and 2.51 s
 for the two publications. The earlier tree reader took 98.32 s and
 1.96 s. These are individual calls on a shared host, including transfer
 and checks. There is no measured speedup for repeat publication.
+
+## 2026-12-31: classified errors by default
+
+D26. Graphshell `7a17d0ad4`, [cbor-core PR #18](https://github.com/mrothNET/cbor-core/pull/18)
+at `086d12a6`. Local checks in `Code/testing/cbor-core/2026-12-31-review/`.
+
+- The intermediate fork commit `1d81afc2` supported both Chirograph
+  versions. With the final fork, a separate consumer needed a catch-all
+  arm (E0004) and could no longer call the retired method (E0599).
+  In an external build only, a third error variant reached both readers:
+  both rejected the item as malformed and preserved its diagnostic.
+  Adjacent valid inputs passed (`future.txt`).
+- The two entry points agreed on 917,760 record inputs (`probe.txt`).
+  The 100,000-point example retained a single 800,000-byte allocation.
+  On Linux x86-64 under WSL, 769 unit and 16 integration tests passed
+  with Serde in debug and release. The same ten Windows timestamp
+  failures reproduced on unchanged upstream.
+- With the published git dependency, `cargo test -p chirograph` passed
+  131 tests. Client and endpoint passed 102 together; endpoint with
+  `--all-features --all-targets` passed 111 separately. The contract,
+  host and query Clippy checks passed.
+- Compatibility check (`compatibility.py`, `compatibility.txt`): the
+  previous E3 producer sealed fresh 1k, 10k and 100k graphs. The updated
+  native, Pulley64 and Chromium hosts agreed on 54 component outcomes.
+  At 100k the envelope, wire and nested carrier returned the same graph
+  as the tree reader. Browser host capacity remained 373,096,448 bytes
+  after opening; guest peak remained 1,114,112 bytes. This checks old
+  producer to new readers, separate from the earlier carrier run.
