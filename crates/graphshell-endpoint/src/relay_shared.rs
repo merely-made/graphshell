@@ -73,6 +73,12 @@ impl<K: Connect> PresentationSource for SharedRelay<K> {
     ) -> Result<Option<RetainedPagesResponse>, RelayError> {
         self.relay().retained_pages(request)
     }
+    fn query_delivery(
+        &mut self,
+        request: QueryRequest,
+    ) -> Result<Option<chirograph::QueryDelivery>, RelayError> {
+        self.relay().query_delivery(request)
+    }
     fn query(&mut self, request: QueryRequest) -> Result<Option<QueryResponse>, RelayError> {
         self.relay().query(request)
     }

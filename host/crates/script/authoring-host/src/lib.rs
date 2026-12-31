@@ -9,6 +9,7 @@ use mere_source_edit::{
     grant::{Grant, Operation, Span},
 };
 use wasmtime::{Engine, component::Linker};
+pub mod command;
 mod domains;
 #[cfg(test)]
 mod tests;

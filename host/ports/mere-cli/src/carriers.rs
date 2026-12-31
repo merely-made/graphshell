@@ -68,7 +68,11 @@ pub async fn serve(
         },
         #[cfg(feature = "i2p")]
         Via::I2p => {
-            let t = transport::i2p_transport::I2pTransport::new(i2p_session(listen.sam, true).await?, &key, vec![alpn]);
+            let t = transport::i2p_transport::I2pTransport::new(
+                i2p_session(listen.sam, true).await?,
+                &key,
+                vec![alpn],
+            );
             ready(t.ticket()?, None)?;
             accept_forever(host, &t).await
         },
@@ -81,7 +85,11 @@ pub async fn serve(
                 !address.ip().is_unspecified() && address.port() > 0,
                 "--listen needs a reachable IP and a nonzero port"
             );
-            let t = reticulum(&key, transport::ReticulumInterface::TcpServer { bind: address }).await?;
+            let t = reticulum(
+                &key,
+                transport::ReticulumInterface::TcpServer { bind: address },
+            )
+            .await?;
             ready(address.to_string(), Some(t.route().to_string()))?;
             accept_forever(host, &t).await
         },
@@ -112,7 +120,12 @@ pub struct Reach {
     pub connect: Option<SocketAddr>,
 }
 
-pub async fn ask(identity: &Identity, invite: &InviteFile, query: String, reach: Reach) -> Result<Vec<QueryRow>> {
+pub async fn ask(
+    identity: &Identity,
+    invite: &InviteFile,
+    query: String,
+    reach: Reach,
+) -> Result<Vec<QueryRow>> {
     invite.check()?;
     ensure!(
         reach.connect.is_none() || invite.via == Via::Reticulum,
@@ -142,7 +155,11 @@ pub async fn ask(identity: &Identity, invite: &InviteFile, query: String, reach:
         },
         #[cfg(feature = "i2p")]
         Via::I2p => {
-            let t = transport::i2p_transport::I2pTransport::new(i2p_session(sam, false).await?, &key, vec![]);
+            let t = transport::i2p_transport::I2pTransport::new(
+                i2p_session(sam, false).await?,
+                &key,
+                vec![],
+            );
             let peer = t.add_peer_ticket(&invite.card.ticket)?;
             ensure!(peer == owner, "the card's ticket names another peer");
             dial_and_read(&t, owner, identity, invite, query).await
@@ -151,11 +168,18 @@ pub async fn ask(identity: &Identity, invite: &InviteFile, query: String, reach:
         Via::Reticulum => {
             let addr: SocketAddr = match reach.connect {
                 Some(addr) => addr,
-                None => invite.card.ticket.parse().context("the card's Reticulum address")?,
+                None => invite
+                    .card
+                    .ticket
+                    .parse()
+                    .context("the card's Reticulum address")?,
             };
             let t = reticulum(&key, transport::ReticulumInterface::TcpClient { addr }).await?;
             if let Some(route) = invite.rns_route()? {
-                ensure!(t.add_route(&route)? == owner, "the route names another peer");
+                ensure!(
+                    t.add_route(&route)? == owner,
+                    "the route names another peer"
+                );
             }
             dial_and_read(&t, owner, identity, invite, query).await
         },
@@ -193,23 +217,38 @@ where
         version: ProtocolVersion { major: 1, minor: 0 },
         capabilities: CapabilityProfile::default(),
     }));
-    match carrier.request(open).map_err(|error| anyhow::anyhow!("{error:?}"))? {
+    match carrier
+        .request(open)
+        .map_err(|error| anyhow::anyhow!("{error:?}"))?
+    {
         CarrierResponseBody::Opened(_) => {},
         other => bail!("the owner answered the opening with {other:?}"),
     }
-    let mut request = QueryRequest::first(ProjectionSession("reader".into()), query);
+    let mut request =
+        QueryRequest::first(ProjectionSession("reader".into()), query).accepting_fragments();
+    let mut assembly = chirograph::QueryAssembly::default();
     let mut rows = Vec::new();
     let mut variables = Vec::new();
     let mut total = None;
     loop {
         let body = CarrierRequestBody::Query(request.clone());
         let page = match carrier.request(body) {
-            Ok(CarrierResponseBody::Query(page)) => page,
+            Ok(CarrierResponseBody::Query(page)) => chirograph::QueryDelivery::Page(*page),
+            Ok(CarrierResponseBody::QueryV3(f)) => chirograph::QueryDelivery::Fragment(*f),
             Ok(other) => bail!("the owner answered the query with {other:?}"),
             Err(chirograph::CarrierError::Refused(message)) => bail!("peer: {message}"),
             Err(error) => bail!("peer: {error:?}"),
         };
-        request.validate_page(&page).map_err(anyhow::Error::msg)?;
+        let page = match assembly
+            .receive(&request, page)
+            .map_err(anyhow::Error::msg)?
+        {
+            chirograph::QueryStep::Page(page) => page,
+            chirograph::QueryStep::More(next) => {
+                request = next;
+                continue;
+            },
+        };
         let next = request.next(&page);
         page.append_to(&mut variables, &mut rows, &mut total)
             .map_err(anyhow::Error::msg)?;

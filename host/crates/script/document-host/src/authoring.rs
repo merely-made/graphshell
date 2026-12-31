@@ -27,6 +27,33 @@ pub struct TreeOwner<'a> {
 }
 
 impl TreeOwner<'_> {
+    /// Execute the selected component against just the admitted subtree.
+    /// The resulting request still needs review and a fresh owner check.
+    ///
+    /// # Errors
+    /// Reject a missing subtree, an unadmitted artifact, malformed proposal
+    /// or changed grant. No DOM mutation happens while running the tool.
+    pub fn propose(
+        &self,
+        host: &authoring_host::Host,
+        id: String,
+        component: &[u8],
+        budget: authoring_host::Budget,
+        root: u64,
+    ) -> Result<Option<TreeProposal>, String> {
+        let author = proofs::Hash::sha256(component).to_oci();
+        let offer = self.offer(id, author, root)?;
+        let request = host
+            .propose_tree(component, budget, offer)
+            .map_err(|e| e.to_string())?;
+        if request.operations.is_empty() {
+            return Ok(None);
+        }
+        self.check(&request)
+            .map_err(|reason| format!("Invalid subtree proposal: {reason:?}"))?;
+        Ok(Some(request))
+    }
+
     /// # Errors
     /// Refuse invalid identity, denied access or a missing subtree.
     pub fn offer(
@@ -194,6 +221,67 @@ impl TreeTarget {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "requires DOC_HOST_GUEST_WASM and AUTHORING_TREE_COMPONENT"]
+    fn compiled_tree_tool_is_private_until_reviewed_and_revocable() {
+        use crate::{Grant, Quota};
+        use std::{cell::Cell, path::PathBuf};
+        let path = PathBuf::from(std::env::var_os("DOC_HOST_GUEST_WASM").unwrap());
+        let bytes = std::fs::read(std::env::var_os("AUTHORING_TREE_COMPONENT").unwrap()).unwrap();
+        let mut doc = DocumentScript::attach(
+            &path,
+            crate::seed_dom(),
+            &Grant::allow_all(),
+            Quota::default(),
+            None,
+            vec![],
+        )
+        .unwrap();
+        let view = dom_view::snapshot(doc.dom(), doc.revision());
+        let root = view.nodes[2].id;
+        let first = view.nodes[3].id;
+        let write = ApplyBatch {
+            expected_revision: doc.revision(),
+            changes: vec![Mutation::SetText(SetTextArgs {
+                node: first,
+                text: "  Read me  ".into(),
+            })],
+        };
+        assert!(matches!(doc.commit_batch(write), TurnOutcome::Applied(_)));
+        let admitted = Cell::new(true);
+        let digest = proofs::Hash::sha256(&bytes).to_oci();
+        let mut owner = TreeOwner {
+            document: &mut doc,
+            instance: 5,
+            admitted: &|d, r| d == digest && r == root && admitted.get(),
+        };
+        let host = authoring_host::Host::new().unwrap();
+        let offer = || {
+            owner.propose(
+                &host,
+                "trim".into(),
+                &bytes,
+                authoring_host::Budget::pure(),
+                root,
+            )
+        };
+        let request = offer().unwrap().unwrap();
+        assert_eq!(request.target.table.len(), 2);
+        assert_eq!(request.operations.len(), 1);
+        assert_eq!(request.operations[0].target, 1);
+        let rev = owner.document.revision();
+        admitted.set(false);
+        assert!(offer().is_err());
+        assert!(matches!(owner.submit(&request), Outcome::Refused(_)));
+        assert_eq!(owner.document.revision(), rev);
+        admitted.set(true);
+        assert!(matches!(owner.submit(&request), Outcome::Applied(_)));
+        assert!(matches!(owner.submit(&request), Outcome::Stale));
+        let after = dom_view::snapshot(owner.document.dom(), owner.document.revision());
+        assert_eq!(after.nodes[3].text, "Read me");
+        assert_eq!(after.nodes[5].text, "Second paragraph.");
+    }
+
     #[test]
     fn subtree_changes_stay_inside_the_grant_and_commit_via_the_dom_owner() {
         let mut dom = crate::seed_dom();

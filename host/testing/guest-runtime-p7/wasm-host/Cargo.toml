@@ -11,6 +11,10 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-wasmtime = { version = "51", default-features = false, features = ["runtime", "pulley", "component-model-async", "custom-fiber"] }
+bytes = "1"
+chirograph = { path = "../../../../crates/chirograph" }
+futures-channel = "0.3"
+futures-util = "0.3"
+wasmtime = { version = "51", default-features = false, features = ["runtime", "pulley", "component-model-async", "component-model-bytes", "custom-fiber"] }
 graphshell-endpoint = { path = "../../../../crates/graphshell-endpoint", features = ["wit-testkit", "value-cross"] }
 serde_json = "1"

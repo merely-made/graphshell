@@ -150,6 +150,7 @@ fn the_query_wire_form_is_pinned() {
             offset: 2,
             result: Some(ContentHash([7; 32])),
             max_bytes: 4096,
+            accept: None,
         }),
     };
     let hash = format!("[{}]", vec!["7"; 32].join(","));

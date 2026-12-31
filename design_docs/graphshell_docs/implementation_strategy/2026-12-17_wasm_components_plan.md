@@ -119,12 +119,20 @@ host services it requires. A host profile says what this build can supply.
 It cannot confer access. A live grant says what this invocation may use.
 
 Incipit still reads the application before a provider runs. A declarative
-mod, a copied workflow and a linked Rust provider need not be compiled into
-components. Changing a provider must not rewrite the workflow. A codicil can
+mod and a copied workflow remain data. Self-contained portable first-party
+features build and execute as `.wasm` components by default (backed by
+host-verified `.cwasm` AOT caches on desktop and `jco` on web) on minimal
+floor worlds so every product's portable features cross-mount across the
+family; direct native WIT `Handler` linking is reserved for services attached
+to live in-process truth and for JIT-less native builds where Pulley misses a
+budget ([stack-components D28 and D29](2026-12-29_stack_components_plan.md#decisions),
+[portable application components](../technical_architecture/2026-12-31_portable_application_components.md)).
+Changing a provider must not rewrite the workflow. A codicil can
 bring a separate verified provider package; opening it cannot run a build
 script, start a daemon or install native code. A local process such as
-`rnsd` remains outside the guest sandbox. A Rust provider can offer a
-specific operation, with its own authorization, deadline and cancellation.
+`rnsd` remains outside the guest sandbox. A native Rust provider beside its
+own truth can offer a specific operation, with its own authorization, deadline
+and cancellation.
 
 Keep ordinary calls inside one trusted Rust implementation. At a component
 boundary use generated bindings and the Canonical ABI. For fixed component

@@ -214,6 +214,28 @@ impl<K: Connect> Relay<K> {
         }
     }
 
+    /// A qualification-only operation on a live leg. The sealed payload
+    /// cannot pass through snapshot(), which deliberately rewrites the
+    /// session on an already decoded value. Never expose the private handle
+    /// or transport to the outer caller.
+    ///
+    /// # Errors
+    /// Returns the leg's status error, an unheld session, or the
+    /// carrier error from starting the transfer.
+    #[cfg(feature = "wit-testkit")]
+    pub fn begin_transfer<R>(
+        &mut self,
+        outer: &ProjectionSession,
+        start: impl FnOnce(&mut K::Carrier, &ProjectionSession) -> Result<R, CarrierError>,
+    ) -> Result<R, RelayError> {
+        self.status(outer)?;
+        let leg = self
+            .legs
+            .get_mut(outer)
+            .ok_or_else(|| RelayError::unheld(outer))?;
+        start(&mut leg.carrier, &leg.inner).map_err(Into::into)
+    }
+
     pub fn open_sessions(&self) -> usize {
         self.legs.len()
     }
@@ -288,6 +310,7 @@ fn answer_name(answer: &CarrierResponseBody) -> &'static str {
         CarrierResponseBody::Suspended => "a suspend",
         CarrierResponseBody::RetainedPages(_) => "retained pages",
         CarrierResponseBody::Query(_) => "a query page",
+        CarrierResponseBody::QueryV3(_) => "a query fragment",
     }
 }
 

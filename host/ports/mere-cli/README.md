@@ -7,7 +7,10 @@ machine and gets the rows back. The graph stays with its owner.
 It is built on Graphshell's host toolkit (`graphshell-host`): readers are
 invited through its insigne invitations, sessions are admitted and served by
 its resident projection host, and queries travel as chirograph `Query`
-requests in 512 KiB pages. The design and its rulings are in
+requests in 512 KiB pages. A reader that offers QueryV3 can receive a
+larger row in pieces. The host checks the grant for each piece. The reader
+reassembles the row and verifies the result address. Older readers still
+receive whole rows or a refusal if a row cannot fit. The design and its rulings are in
 `design_docs/graphshell_docs/implementation_strategy/2026-11-21_mere_cli_plan.md`.
 
 ## Build

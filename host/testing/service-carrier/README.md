@@ -22,7 +22,9 @@ After `ChannelOpened`, compare the **same generated calls** in two modes:
   wait. There are eight call slots and eight initial windows of receive
   credit in this fixture. wRPC paths *within* a call carry the body's
   stream and completion. A reset ends its own invocation. A disconnect
-  ends the binding, including idle sessions.
+  ends the binding, including idle sessions. On orderly shutdown, keep
+  reading after flushing Yamux's closing frame until the peer closes.
+  Otherwise a final control write can fail even after a verified result.
 
 `tests/admission.rs` checks both transcripts and provider state, waits,
 release, retry after an unread acknowledgement, grant lapse and stale
@@ -42,3 +44,50 @@ The routes, grant expiry, operators, multiplexing and large-result contract
 are test fixtures. The public WIT, Chirograph wire and production resident
 are unchanged. Transport credit and measured producer progress are not
 limits on decoder allocations or total retained memory.
+
+## Large-graph comparison
+
+From the repository root on Windows or Linux, use the [P7 prerequisites](../guest-runtime-p7/README.md#run),
+Python 3 with `psutil` and a local output directory. For example:
+
+```powershell
+$env:CARGO_TARGET_DIR = 'C:\t\cargo-targets\graphshell'
+$out = "$HOME\Code\testing\graphshell\large-graph"
+npm install --prefix $out --no-save --no-package-lock --ignore-scripts playwright-core
+python -B -u host/testing/service-carrier/qualify.py --output $out --browser 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+```
+
+Use `--playwright-root` to reuse a directory containing `node_modules/playwright-core`.
+The default is `--nodes 1000 10000 100000` with a 300-second deadline per
+admitted case, native component run and page (`--deadline`). Build once in release mode.
+The runner keeps the graph and precompiled component in a temporary
+directory. Do not substitute a downloaded precompiled component.
+
+- `examples/e3-keyframe.rs` rebuilds the E3 ring using MereHost and seals
+  a Chirograph keyframe with a public session name. Each size must exceed
+  the inline ceiling. Fresh runs can have different identities. Compare
+  **one file per size** across every binding by digest and exact bytes.
+- `tests/large.rs` requires both admitted bindings. The relay case opens
+  two independently admitted Yamux connections and a live `Relay` leg.
+  It copies the framed response without decoding the projection. Change
+  the public binding and require the valid envelope to fail. A stalled
+  producer must allow a settings call on Yamux. The plain control is
+  serial. See the endpoint's `streaming` tests for inline and total
+  boundaries, hostile length announcements and the eager-source control.
+- The [same test WIT](../../../crates/graphshell-endpoint/tests/streaming/wit/transfer.wit)
+  also drives one receiver component, compiled natively and interpreted
+  by Pulley64 and P7 Chromium/Pulley32. On each fresh store, query progress
+  while the first append is suspended. Require a late refusal, two verified
+  publications, a rejected last-byte change, a revoked result and a
+  cancelled append. Compare outcomes, bytes, digest, progress and guest memory. Check fuel
+  on each backend and require identical metering between Pulley widths.
+  HTTP on loopback only supplies the fixture. The page uses component
+  streams and futures, not wRPC.
+- The producer bytes stay resident. The host privately reserves the exact
+  length under a 256 MiB fixture ceiling. A 16 KiB read window and an
+  8 MiB guest store limit do **not** bound the memory used to decode a
+  snapshot. `beforeVerify` and `hostMemory` are browser host linear
+  capacities before and after verification, not live heap. The two
+  publications share a host but use fresh stores. `max_sampled_process_rss`
+  is the largest individual process observed at 50 ms intervals, not a
+  peak guarantee or a sum. Keep large runs serial.

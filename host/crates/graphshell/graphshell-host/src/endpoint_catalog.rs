@@ -28,7 +28,10 @@ pub trait ResidentEndpoint: Send {
         true
     }
     fn describe(&self) -> EndpointDescriptor;
-    fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, CarrierFailure>;
+    fn snapshot(
+        &mut self,
+        request: ProjectionRequest,
+    ) -> Result<ProjectionSnapshot, CarrierFailure>;
     fn resource(&mut self, request: ResourceRequest) -> Result<ResourceResponse, CarrierFailure>;
 
     fn resource_chunk(
@@ -52,9 +55,20 @@ pub trait ResidentEndpoint: Send {
         &mut self,
         _request: RetainedPagesRequest,
     ) -> Result<RetainedPagesResponse, CarrierFailure> {
-        Err(CarrierFailure::refused("this endpoint retains no page text"))
+        Err(CarrierFailure::refused(
+            "this endpoint retains no page text",
+        ))
     }
 
+    fn query_delivery(
+        &mut self,
+        request: QueryRequest,
+    ) -> Result<chirograph::QueryDelivery, CarrierFailure> {
+        if request.fragment_byte().unwrap_or(0) != 0 {
+            return Err("this endpoint cannot continue fragments".into());
+        }
+        self.query(request).map(chirograph::QueryDelivery::Page)
+    }
     fn query(&mut self, _request: QueryRequest) -> Result<QueryResponse, CarrierFailure> {
         Err(CarrierFailure::refused("this endpoint holds no dataset"))
     }
@@ -341,6 +355,12 @@ impl PresentationSource for ResidentEndpointSession {
     fn query(&mut self, request: QueryRequest) -> Result<Option<QueryResponse>, Self::Error> {
         self.endpoint.query(request).map(Some)
     }
+    fn query_delivery(
+        &mut self,
+        request: QueryRequest,
+    ) -> Result<Option<chirograph::QueryDelivery>, Self::Error> {
+        self.endpoint.query_delivery(request).map(Some)
+    }
 }
 
 impl IntentSink for ResidentEndpointSession {
@@ -454,7 +474,10 @@ where
         self.endpoint.describe()
     }
 
-    fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, CarrierFailure> {
+    fn snapshot(
+        &mut self,
+        request: ProjectionRequest,
+    ) -> Result<ProjectionSnapshot, CarrierFailure> {
         self.endpoint
             .snapshot(request)
             .map_err(|error| <E as ProjectionSource>::failure(&error))
@@ -491,6 +514,15 @@ where
             .ok_or_else(|| CarrierFailure::refused("this endpoint retains no page text"))
     }
 
+    fn query_delivery(
+        &mut self,
+        request: QueryRequest,
+    ) -> Result<chirograph::QueryDelivery, CarrierFailure> {
+        self.endpoint
+            .query_delivery(request)
+            .map_err(|e| <E as PresentationSource>::failure(&e))?
+            .ok_or_else(|| CarrierFailure::refused("this endpoint holds no dataset"))
+    }
     fn query(&mut self, request: QueryRequest) -> Result<QueryResponse, CarrierFailure> {
         self.endpoint
             .query(request)

@@ -18,24 +18,12 @@ use wit_bindgen_wrpc::{
     wrpc_core::{InvokeError, Listener, ServeError},
 };
 
-mod generated {
-    wit_bindgen_wrpc::generate!({
-        inline: "
-            package test:bounded;
-            interface keyframes {
-                read: func() -> tuple<stream<u8>, future<result<_, string>>>;
-            }
-            world transfer {
-                import keyframes;
-                export keyframes;
-            }
-        ",
-        world: "transfer",
-        generate_all,
-    });
-}
+use crate::generated;
+#[path = "guard.rs"]
+mod guard;
 use generated::exports::test::bounded::keyframes::Handler;
 pub(crate) use generated::test::bounded::keyframes as api;
+pub(crate) use guard::bounded;
 
 pub(crate) const CHUNK: usize = 16 * 1024;
 type Body = Pin<Box<dyn Stream<Item = Bytes> + Send>>;
@@ -78,6 +66,10 @@ impl Handler for Source {
 // dependency on a graph renderer. The enclosing keyframe and its digest
 // are minted and verified by Chirograph, not re-created by the RPC adapter.
 pub(crate) fn sealed() -> Bytes {
+    labelled(MAX_VALUE)
+}
+
+pub(crate) fn labelled(label_bytes: usize) -> Bytes {
     let mut endpoint = FixtureEndpoint::default();
     let request = endpoint.describe().projections.remove(0).request;
     let mut snapshot = endpoint.snapshot(request).unwrap();
@@ -89,7 +81,7 @@ pub(crate) fn sealed() -> Bytes {
             byte_size: 4,
             requires: PresentationCapability::PortableCard,
             semantics: PresentationSemantics {
-                label: "a".repeat(MAX_VALUE),
+                label: "a".repeat(label_bytes),
                 role: SemanticRole::Article,
                 bounds: BoundsRelationship::FitWithinFootprint,
                 actions: vec![],
@@ -128,12 +120,20 @@ pub(crate) async fn stage(
     io: impl Future<Output = Result<(), InvokeError>>,
     expected: usize,
     limit: usize,
+    public: Option<chirograph::ProjectionSession>,
 ) -> Result<Vec<u8>, &'static str> {
     let drain = async {
+        if expected > limit {
+            return Err("budget");
+        }
         let mut staged = Vec::new();
+        staged.try_reserve_exact(expected).map_err(|_| "budget")?;
         while let Some(chunk) = body.next().await {
             if chunk.len() > CHUNK || chunk.len() > limit - staged.len() {
                 return Err("budget");
+            }
+            if chunk.len() > expected - staged.len() {
+                return Err("length");
             }
             staged.extend_from_slice(&chunk);
         }
@@ -147,6 +147,9 @@ pub(crate) async fn stage(
     if staged.len() != expected {
         return Err("length");
     }
-    envelope::open::<ProjectionSnapshot>(&staged).map_err(|_| "envelope")?;
+    let snapshot = envelope::open::<ProjectionSnapshot>(&staged).map_err(|_| "envelope")?;
+    if public.is_some_and(|session| session != snapshot.session) {
+        return Err("session");
+    }
     Ok(staged)
 }

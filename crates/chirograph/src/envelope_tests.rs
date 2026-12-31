@@ -129,6 +129,88 @@ fn a_non_canonical_payload_is_refused_under_an_honest_digest() {
 }
 
 #[test]
+fn payload_bytes_take_precedence_over_a_wrong_shape() {
+    let open_payload = |bytes: &[u8]| {
+        let sealed = forge(|outer| {
+            outer.insert(PAYLOAD, Value::from(bytes.to_vec()));
+        });
+        open::<ProjectionSnapshot>(&sealed)
+    };
+    // The snapshot visitor rejects an array immediately. Its contents
+    // still determine whether the envelope is malformed or noncanonical.
+    assert!(matches!(
+        open_payload(&[0x81, 1]),
+        Err(EnvelopeError::Payload(_))
+    ));
+    for bytes in [
+        &[0x81, 0x18, 1][..],
+        &[0x83, 0x18, 1],
+        &[0xa2, 1, 0, 1, 1],
+        &[0xa2, 1, 0, 0, 1],
+    ] {
+        assert!(
+            matches!(open_payload(bytes), Err(EnvelopeError::NonCanonical(_))),
+            "{bytes:02x?}"
+        );
+    }
+    for bytes in [
+        &[1, 1][..],
+        &[0x81, 0x61],
+        &[0x81, 0x61, 0xff],
+        &[0xa2, 1, 0, 1, 0xff],
+    ] {
+        assert!(
+            matches!(open_payload(bytes), Err(EnvelopeError::Malformed(_))),
+            "{bytes:02x?}"
+        );
+    }
+}
+
+#[test]
+fn simple_values_are_not_numbers_on_either_typed_path() {
+    // A dynamic field dispatches through deserialize_any, unlike a typed
+    // integer. Reuse the identity fields of the keyframe fixture.
+    #[derive(Debug, PartialEq, Serialize, serde::Deserialize)]
+    struct Dynamic(serde_json::Value);
+
+    impl Enveloped for Dynamic {
+        const KIND: EnvelopeKind = EnvelopeKind::Keyframe;
+
+        fn identity(&self) -> Result<EnvelopeIdentity, EnvelopeError> {
+            keyframe().identity()
+        }
+    }
+
+    let payload = |bytes: &[u8]| {
+        let sealed = forge(|outer| {
+            outer.insert(PAYLOAD, Value::from(bytes.to_vec()));
+        });
+        open::<Dynamic>(&sealed)
+    };
+    for (bytes, expected) in [
+        (&[0x01][..], serde_json::json!(1)),
+        (&[0x18, 42], serde_json::json!(42)),
+        (&[0xf4], serde_json::json!(false)),
+        (&[0xf5], serde_json::json!(true)),
+        (&[0xf6], serde_json::Value::Null),
+    ] {
+        assert_eq!(
+            crate::wire::decode::<serde_json::Value>(bytes).unwrap(),
+            expected
+        );
+        assert_eq!(payload(bytes).unwrap(), Dynamic(expected));
+    }
+    for bytes in [&[0xe1][..], &[0xf7], &[0xf8, 42]] {
+        assert!(Value::decode(bytes).is_ok(), "valid CBOR simple value");
+        assert!(matches!(
+            crate::wire::decode::<serde_json::Value>(bytes),
+            Err(crate::wire::WireError::Value(_))
+        ));
+        assert!(matches!(payload(bytes), Err(EnvelopeError::Payload(_))));
+    }
+}
+
+#[test]
 fn an_unknown_version_is_refused() {
     assert!(
         open::<ProjectionSnapshot>(&forge(|e| {

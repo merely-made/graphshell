@@ -545,6 +545,103 @@ summary = "Install a declarative mod or own a local copy while preserving provid
 draws_on = ["command-packs D1", "command-surfaces D1", "command-surfaces D18", "command-surfaces D26", "pane-workspace D5"]
 plans = ["command-surfaces"]
 
+[decisions."command-surfaces D29"]
+title = "Author a button or group in place (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Author reusable buttons and groups independently of the commands they present."
+amends = ["command-surfaces D2", "command-surfaces D12", "command-surfaces D13"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D30"]
+title = "Adjustable shapes for ordinary buttons (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Adjust a standard button shape with parameters and reserve freeform outlines for custom controls."
+draws_on = ["command-surfaces D13", "command-surfaces D21"]
+amends = ["command-surfaces D29"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D31"]
+title = "One group with independently operable regions (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Divide one outline into regions with independent pointer, keyboard and assistive actions."
+draws_on = ["command-surfaces D13", "command-surfaces D30"]
+amends = ["command-surfaces D29"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D32"]
+title = "Rebind secondary gestures on the primary row (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Keep primary navigation and state cues while allowing secondary gestures to change and retaining the original menus as palette commands."
+draws_on = ["command-surfaces D4", "command-surfaces D19"]
+amends = ["command-surfaces D20", "command-surfaces D29"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D33"]
+title = "Write a named command in the button editor (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Author a script in Customize and reference its named command from buttons, menus and shortcuts."
+draws_on = ["command-packs D10", "command-surfaces D18", "command-surfaces D27"]
+amends = ["command-surfaces D2", "command-surfaces D12", "command-surfaces D29"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D34"]
+title = "Compose panes from indexed blocks and saved queries (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Compose searchable panes from reusable blocks and live queries over the same catalog."
+draws_on = ["command-surfaces D10", "command-surfaces D18", "pane-workspace D3", "pane-workspace D5"]
+amends = ["command-surfaces D3", "command-surfaces D12", "command-surfaces D29"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D35"]
+title = "Settings search scope (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Search all available settings by default with narrower pane and wider library scopes."
+draws_on = ["command-surfaces D3", "pane-workspace D3"]
+amends = ["command-surfaces D34"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D36"]
+title = "Use controls in search results (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Group usable matches under headings with expansion and navigation back to the source block."
+draws_on = ["command-surfaces D35"]
+amends = ["command-surfaces D34"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D37"]
+title = "Hold the active result steady (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Defer moving or removing the active result until both focus has left and its edit has settled."
+draws_on = ["command-surfaces D10"]
+amends = ["command-surfaces D36"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D38"]
+title = "Personalize a saved query (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Keep pins and exclusions local to the query and give a dragged-out result a separate placement."
+draws_on = ["command-surfaces D18", "command-surfaces D29"]
+amends = ["command-surfaces D34"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D39"]
+title = "Composable interfaces (Mark, 2026-12-28)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Customize published parts with named properties and scoped CSS and edit layout and behavior through structured operations"
+draws_on = ["command-surfaces D12", "command-surfaces D18", "command-surfaces D19", "command-surfaces D25", "pane-workspace D5"]
+plans = ["command-surfaces"]
+
 [decisions."common-authoring D1"]
 title = "Separate package (Mark, 2026-12-29)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
@@ -559,6 +656,62 @@ source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_
 area = "The stack"
 summary = "Expose only the capabilities granted for one request."
 draws_on = ["eidetic:authoring D4", "eidetic:authoring D7"]
+plans = ["common-authoring"]
+
+[decisions."common-authoring D3"]
+title = "Clip receipt (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
+area = "The stack"
+summary = "Correlate the note revision and evidence status without parsing diagnostics."
+draws_on = ["eidetic:authoring D1"]
+plans = ["common-authoring"]
+
+[decisions."common-authoring D4"]
+title = "Compound tools (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
+area = "The stack"
+summary = "Separate offers share a review, not authority."
+draws_on = ["eidetic:authoring D5"]
+plans = ["common-authoring"]
+
+[decisions."common-authoring D5"]
+title = "Statement refusal (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
+area = "The stack"
+summary = "A statement batch with leftovers cannot be committed."
+draws_on = ["common-authoring D4"]
+plans = ["common-authoring"]
+
+[decisions."common-authoring D6"]
+title = "Non-text grants (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
+area = "The stack"
+summary = "A term handle is not graph authority."
+draws_on = ["common-authoring D2"]
+plans = ["common-authoring"]
+
+[decisions."common-authoring D7"]
+title = "Browser import (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
+area = "The stack"
+summary = "Translate raw components locally and supervise the workers offline."
+draws_on = ["guest-runtime D12"]
+plans = ["common-authoring"]
+
+[decisions."common-authoring D8"]
+title = "Joint disclosure (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
+area = "The stack"
+summary = "Ask before one invocation sees material from several owners, even in one store."
+draws_on = ["common-authoring D2", "common-authoring D4"]
+plans = ["common-authoring"]
+
+[decisions."common-authoring D9"]
+title = "Joint review (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
+area = "The stack"
+summary = "Review by dependency and report each accepted owner's outcome separately."
+draws_on = ["common-authoring D4", "common-authoring D5", "eidetic:authoring D5"]
 plans = ["common-authoring"]
 
 [decisions."compositor-placement D1"]
@@ -848,6 +1001,70 @@ area = "The stack"
 summary = "Store a private default and permit local overrides per Map."
 amends = ["document-parts D30"]
 plans = ["document-parts"]
+
+[decisions."dynamics-grammar D1"]
+title = "Compose spatial operations (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Compose spatial readings through typed field inputs and outputs."
+draws_on = ["command-surfaces D15", "command-surfaces D16"]
+plans = ["dynamics-grammar"]
+
+[decisions."dynamics-grammar D2"]
+title = "Represent entities on the canvas (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Include entities and potentially scripted behavior in field composition."
+draws_on = ["command-surfaces D15", "primitive-representations D48"]
+plans = ["dynamics-grammar"]
+
+[decisions."dynamics-grammar D3"]
+title = "Tags on links (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Select relationships by tags independently of their endpoints."
+draws_on = ["primitive-representations D48"]
+plans = ["dynamics-grammar"]
+
+[decisions."dynamics-grammar D4"]
+title = "Calculate the overlap where a body is (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Compute overlapping effects at each appearance without requiring a wire."
+draws_on = ["command-surfaces D16", "dynamics-grammar D1"]
+plans = ["dynamics-grammar"]
+
+[decisions."dynamics-grammar D5"]
+title = "Reconcile placement through strength, axes and layers (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Reconcile placement by strength or compatible axes and support distinct layer projections."
+draws_on = ["dynamics-grammar D4", "primitive-representations D49"]
+plans = ["dynamics-grammar"]
+
+[decisions."dynamics-grammar D6"]
+title = "Default to one citation (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Apply link tags to one assertion by default and offer the whole relationship explicitly."
+draws_on = ["dynamics-grammar D3"]
+plans = ["dynamics-grammar"]
+
+[decisions."dynamics-grammar D7"]
+title = "Scripted entities and pure transformations (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Allow stateful moving entities with separate grants and explore a pure transform profile."
+draws_on = ["command-surfaces D15", "dynamics-grammar D2"]
+plans = ["dynamics-grammar"]
+
+[decisions."dynamics-grammar D8"]
+title = "Generate temporary layers for incompatible layouts (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Generate temporary layers for incompatible exact arrangements and offer to keep them."
+draws_on = ["dynamics-grammar D5"]
+plans = ["dynamics-grammar"]
 
 [decisions."engine-binding D1"]
 title = "The host reports the Resource digest through an accessor, not in the snapshot (Mark, 2026-11-23)"
@@ -2404,6 +2621,62 @@ summary = "Permit companion packages while keeping provider verification and nat
 draws_on = ["long-runs D90", "pane-workspace D6", "pane-workspace D11", "turnstone:release-hardening D3"]
 plans = ["pane-workspace"]
 
+[decisions."pane-workspace D13"]
+title = "Live readings between applications (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "The stack"
+summary = "Connect live readings across apps explicitly and authorize actions separately."
+draws_on = ["command-surfaces D11", "command-surfaces D15", "command-surfaces D16", "command-surfaces D39", "pane-workspace D3"]
+plans = ["pane-workspace"]
+
+[decisions."pane-workspace D14"]
+title = "Navigate by influence (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "The stack"
+summary = "Follow a contribution from a result to its inputs or onward to its uses."
+draws_on = ["command-surfaces D5", "command-surfaces D12", "pane-workspace D13"]
+plans = ["pane-workspace"]
+
+[decisions."pane-workspace D15"]
+title = "The application is an inspectable graph (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "The stack"
+summary = "Let a person follow working parts to their definitions and use the same parts to author an application on the canvas."
+draws_on = ["command-surfaces D26", "command-surfaces D39", "pane-workspace D5", "pane-workspace D7", "pane-workspace D14"]
+plans = ["pane-workspace"]
+
+[decisions."pane-workspace D16"]
+title = "Let user data shape the application (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "The stack"
+summary = "Let graph relationships determine which working parts exist and how they connect under an authored rule."
+draws_on = ["command-surfaces D37", "command-surfaces D38", "pane-workspace D3", "pane-workspace D14", "pane-workspace D15"]
+plans = ["pane-workspace"]
+
+[decisions."pane-workspace D17"]
+title = "Automatic growth stays in a chosen region (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "The stack"
+summary = "Let enabled rules realize tools, panes and navigation inside the chosen region and preview changes beyond it."
+draws_on = ["pane-workspace D5", "pane-workspace D16"]
+plans = ["pane-workspace"]
+
+[decisions."pane-workspace D18"]
+title = "Make a rule from one example or review a pattern from history (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "The stack"
+summary = "Turn a chosen example into a rule or review a pattern suggested by permitted workspace history."
+draws_on = ["command-surfaces D5", "pane-workspace D16", "pane-workspace D17"]
+plans = ["pane-workspace"]
+
+[decisions."pane-workspace D19"]
+title = "Keep personal changes with the subject (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "The stack"
+summary = "Restore compatible changes when the subject returns and offer pinning or an independent placement."
+draws_on = ["command-surfaces D37", "command-surfaces D38", "pane-workspace D16"]
+plans = ["pane-workspace"]
+
 [decisions."platform-qualification D1"]
 title = "Contextual navigation keeps every visit and branch (Mark, 2026-12-03)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_platform_qualification_plan.md"
@@ -2644,6 +2917,22 @@ title = "The served-snapshot ladder test is D30's fifth pin move (Mark, 2026-11-
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-14_primitive_representations_plan.md"
 summary = "The served-snapshot ladder test pins a non-document node as a glyph and checks recency on document-tagged nodes."
 draws_on = ["primitive-representations D30", "primitive-representations D41"]
+
+[decisions."primitive-representations D48"]
+title = "Choose and hold a representation per occurrence (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-14_primitive_representations_plan.md"
+area = "Surfaces"
+summary = "Choose forms by context and let a person hold a form for one occurrence."
+draws_on = ["pane-workspace D2", "primitive-representations D30", "primitive-representations D46"]
+plans = ["primitive-representations"]
+
+[decisions."primitive-representations D49"]
+title = "Separate temporary detail from physical edits (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-14_primitive_representations_plan.md"
+area = "Surfaces"
+summary = "Keep preview geometry out of the solver and control collision shape, mass and forces separately."
+draws_on = ["primitive-representations D33", "primitive-representations D44", "primitive-representations D48"]
+plans = ["primitive-representations"]
 
 [decisions."resident-split D1"]
 title = "Device conditions go to mesh-host (Mark, 2026-11-05)"
@@ -2974,6 +3263,80 @@ source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_c
 area = "The stack"
 summary = "Compare plain service delivery and one invocation per Yamux stream after Djinn admission. Yamux is a test dependency, not a production selection."
 draws_on = ["stack-components D6", "stack-components D17", "stack-components D19"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D23"]
+title = "Large-graph qualification (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Qualify a versioned large transfer with one component on native and P7 Chromium. Hosts stage and verify the bytes. Keep the shipping world unchanged."
+draws_on = ["guest-runtime D15", "stack-components D8", "stack-components D19", "stack-components D22"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D24"]
+title = "Session identity on a relay (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Seal the public session at the producer. Keep handles hop-local and reject a different sealed name even with a valid digest."
+draws_on = ["stack-components D6", "stack-components D8"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D25"]
+title = "How far to adapt the decoder (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Guard the bounded transfer before generated value decoding. Keep arbitrary WIT layout and decoder allocation controls upstream."
+draws_on = ["stack-components D17", "stack-components D23"]
+amends = ["stack-components D7"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D26"]
+title = "Open Chirograph items directly (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Decode typed Chirograph items directly while preserving structural error precedence and the sealed format."
+draws_on = ["stack-components D8", "stack-components D23"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D27"]
+title = "Simple values are not integers (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Do not turn arbitrary CBOR simple values into numbers through Serde."
+draws_on = ["stack-components D26"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D28"]
+title = "First-party portable features run as components (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Execute self-contained portable first-party features as .wasm / .cwasm components by default; keep native WIT providers beside live truth and as a JIT-less native build fallback."
+draws_on = ["guest-runtime D8", "guest-runtime D12"]
+amends = ["stack-components D2", "stack-components D9", "wasm-components D4"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D29"]
+title = "Minimal portable worlds across heterogeneous hosts (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Keep portable component worlds minimal so one .wasm mounts in every app, and bind medium-specific host engines through separate typed roles."
+draws_on = ["command-surfaces D1", "mod-projects D2", "stack-components D10", "stack-components D28", "wasm-components D4"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D30"]
+title = "Component runtime scope (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Scope stack component execution to Wasmtime (Cranelift / .cwasm and Pulley) and browser jco, citing Genet separately for page WebAssembly."
+draws_on = ["guest-runtime D12", "guest-runtime D13", "stack-components D1"]
 plans = ["stack-components"]
 stack = true
 

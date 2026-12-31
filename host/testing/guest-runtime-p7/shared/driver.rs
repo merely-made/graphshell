@@ -9,6 +9,7 @@ use crate::stubs::StubOutput;
 pub const PROJECTION: u32 = 0;
 pub const DOCUMENT: u32 = 1;
 pub const BOMB: u32 = 2;
+pub const TRANSFER: u32 = 3;
 
 pub struct Runtime {
     plain: Engine,
@@ -16,6 +17,7 @@ pub struct Runtime {
     projection: Option<Component>,
     document: Option<Component>,
     bomb: Option<Component>,
+    transfer: Option<Component>,
     linker: Linker<ScriptHost>,
     output: StubOutput,
     started: Option<projection_host::Started>,
@@ -32,6 +34,7 @@ impl Runtime {
             projection: None,
             document: None,
             bomb: None,
+            transfer: None,
             linker,
             output,
             started: None,
@@ -54,9 +57,24 @@ impl Runtime {
             PROJECTION => self.projection = Some(component),
             DOCUMENT => self.document = Some(component),
             BOMB => self.bomb = Some(component),
+            TRANSFER => self.transfer = Some(component),
             _ => wasmtime::bail!("no guest slot {slot}"),
         }
         Ok(())
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn transfer(
+        &self,
+        source: bytes::Bytes,
+        nodes: usize,
+        scenario: u32,
+    ) -> wasmtime::Result<String> {
+        let guest = self
+            .transfer
+            .as_ref()
+            .ok_or_else(|| wasmtime::Error::msg("transfer component not loaded"))?;
+        crate::transfer::run(&self.guarded, guest, source, nodes, scenario)
     }
 
     pub fn projection_start(&mut self) -> wasmtime::Result<()> {

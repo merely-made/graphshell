@@ -1,6 +1,6 @@
 # Mere CLI plan: the query tool, rebuilt on the host toolkit
 
-**Status:** 2026-12-29: standards extensions landed. 2026-11-21: landed (Q1 to Q5). D1 to D22 ruled. 2026-12-07: Reticulum invitations carry the owner's `rns:` route (D23, D24).
+**Status:** 2026-12-30: negotiated query continuations landed (Mere standards-scale D32). 2026-12-29: standards extensions landed. 2026-11-21: landed (Q1 to Q5). D1 to D22 ruled. 2026-12-07: Reticulum invitations carry the owner's `rns:` route (D23, D24).
 
 **For:** the `mere` command-line tool. It queries a linked-data graph locally, or
 serves one allowed SPARQL query to an invited peer over iroh, Reticulum, I2P or a
@@ -224,6 +224,22 @@ entry quotes his answer.
 
 ## Phases
 
+### Peer continuations, 2026-12-30
+
+Apply Mere standards-scale D31 and D32 ("11A" and "12A"). The query endpoint
+only delivers confirmed rows. A QueryV2 request may offer QueryV3 at byte zero.
+An older server can still answer V2. An oversized row remains a refusal for
+a V2-only reader. The host checks the granted digest on every continuation.
+Keep the complete result address and the requested page bound. Send UTF-8
+pieces of one encoded row. The receiver checks the address, session, row,
+variables, length and byte position before joining them. The completed row
+enters the ordinary result verification once, never as isolated cells.
+
+Done when the host, CLI and remote client cover a row over 512 KiB, unbound
+neighbors, interruptions, replay, changed grants or addresses and V2 wire
+compatibility. The Turnstone reader consumes the same completed rows. WIT
+ports with only version 2 continue to return whole rows.
+
 ### Standards extensions, 2026-12-29
 
 Apply Mere standards-scale D2 to D4, D7 and D10. Done when the CLI can query a
@@ -289,6 +305,12 @@ the event-driven reader.
 
 ## Findings
 
+- 2026-12-30. In `crates/chirograph/src/query/fragments.rs` the wire cost
+  of a fragment includes JSON escaping. A cut based on raw text alone
+  can exceed the requested budget. `QueryAssembly` checks the encoded
+  size and position before joining the next piece. The host rechecks
+  the query on every request in `graphshell-host/src/query_host.rs`.
+
 - 2026-12-29. In `crates/chirograph/src/query.rs`, a page counts the encoded
   bytes, including the escaped quotes on an N-Triples literal. The WebRTC
   test in `host/ports/mere-cli/tests/webrtc.rs` now requires one typed row per
@@ -300,6 +322,11 @@ the event-driven reader.
   same permissions and the engine's remaining response budget.
 
 ## Progress
+
+- 2026-12-30. Mere standards-scale D32: the host, CLI, relays and remote
+  client support negotiated continuations. The Turnstone web reader
+  consumes the verified result through the unchanged client read API.
+  The WebRTC test exercises both the old and negotiated paths.
 
 - 2026-12-29. Verified the versioned query, host permissions, saved-view
   projection, CLI disk queries, SHACL and ShEx validation against published

@@ -2,6 +2,15 @@
 //! is not a service offer or a change to the portable projection contract.
 #![cfg(all(feature = "wrpc", feature = "wit-testkit", any(unix, windows)))]
 
+#[path = "streaming/allocation.rs"]
+mod allocation;
+mod generated {
+    wit_bindgen_wrpc::generate!({
+        path: "tests/streaming/wit",
+        world: "transfer",
+        generate_all,
+    });
+}
 #[path = "streaming/fixture.rs"]
 mod fixture;
 use fixture::{CHUNK, Source, api, sealed, source};
@@ -34,10 +43,8 @@ async fn transfer(
     });
     let receive = async {
         let (rx, tx) = split(client);
-        let ((mut body, completion), io) =
-            api::read(Framed::new(tx, rx)).await.map_err(|_| "open")?;
-        let mut io = std::pin::pin!(io);
         if !paced {
+            let ((mut body, _), _io) = api::read(Framed::new(tx, rx)).await.map_err(|_| "open")?;
             // RC.3 probes a ready stream synchronously. This is a negative
             // control: a bounded socket alone does not bound codec buffering.
             let first = body.next().await.expect("one eager value");
@@ -47,13 +54,24 @@ async fn transfer(
             assert!(first.len() > MAX_BACKLOG);
             return Err("over-buffered");
         }
+        let ((body, completion), io) = api::read(fixture::bounded(
+            tx,
+            rx,
+            match reader {
+                Reader::Bounded(n) => n,
+                Reader::CancelWhileStalled => expected,
+            },
+        ))
+        .await
+        .map_err(|_| "open")?;
+        let mut io = std::pin::pin!(io);
         // Deliberately stall the consumer while still driving the I/O.
         for _ in 0..16 {
             let step =
                 std::future::poll_fn(|cx| std::task::Poll::Ready(io.as_mut().poll(cx))).await;
             assert!(
                 step.is_pending(),
-                "completed before draining a pending stream"
+                "completed before draining a pending stream: {step:?}"
             );
             tokio::task::yield_now().await;
         }
@@ -63,7 +81,7 @@ async fn transfer(
         let Reader::Bounded(limit) = reader else {
             return Err("cancelled");
         };
-        fixture::stage(body, completion, io, expected, limit).await
+        fixture::stage(body, completion, io, expected, limit, None).await
     };
     let outcome = receive.await;
     let sent = server.await.unwrap();
@@ -122,4 +140,41 @@ async fn an_always_ready_producer_collapses_into_one_oversize_value_on_rc3() {
     .await
     .unwrap();
     assert_eq!(result.unwrap_err(), "over-buffered");
+}
+
+#[tokio::test]
+async fn sealed_values_cross_the_inline_and_staging_boundaries() {
+    use wit_bindgen_wrpc::{
+        bytes::{Bytes, BytesMut},
+        wrpc_core::{pack, unpack},
+    };
+    // Fixed-width CBOR lengths in this range. Include the outer list
+    // length in the inline allowance, not in the staged payload.
+    let overhead = sealed().len() - MAX_VALUE;
+    for encoded in MAX_VALUE - 1..=MAX_VALUE + 1 {
+        let data = fixture::labelled(encoded - overhead - 3);
+        let mut wire = BytesMut::new();
+        pack(data.clone(), &mut wire).unwrap();
+        assert_eq!(wire.len(), encoded);
+        if wire.len() <= MAX_VALUE {
+            let inline = unpack::<Bytes>(wire).unwrap();
+            assert_eq!(data, inline);
+            chirograph::envelope::open::<chirograph::ProjectionSnapshot>(&inline).unwrap();
+            continue;
+        }
+        let n = data.len();
+        for limit in n - 1..=n + 1 {
+            let result = tokio::time::timeout(
+                Duration::from_secs(10),
+                transfer(source(data.clone()), n, Reader::Bounded(limit)),
+            )
+            .await
+            .unwrap();
+            if n > limit {
+                assert_eq!(result.unwrap_err(), "budget");
+            } else {
+                assert_eq!(result.unwrap(), data.as_ref());
+            }
+        }
+    }
 }

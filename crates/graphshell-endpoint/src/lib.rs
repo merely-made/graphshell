@@ -103,6 +103,16 @@ mod projection_contract {
             Ok(None)
         }
 
+        fn query_delivery(
+            &mut self,
+            request: QueryRequest,
+        ) -> Result<Option<chirograph::QueryDelivery>, Self::Error> {
+            if request.fragment_byte().unwrap_or(0) != 0 {
+                return Ok(None);
+            }
+            self.query(request)
+                .map(|r| r.map(chirograph::QueryDelivery::Page))
+        }
         fn query(&mut self, _request: QueryRequest) -> Result<Option<QueryResponse>, Self::Error> {
             Ok(None)
         }
@@ -204,12 +214,17 @@ mod projection_contract {
                 })
                 .map(|pages| CarrierResponseBody::RetainedPages(Box::new(pages))),
             CarrierRequestBody::Query(request) => endpoint
-                .query(request)
+                .query_delivery(request)
                 .map_err(|error| <E as PresentationSource>::failure(&error))
                 .and_then(|page| {
                     page.ok_or_else(|| CarrierFailure::refused("this endpoint holds no dataset"))
                 })
-                .map(|page| CarrierResponseBody::Query(Box::new(page))),
+                .map(|page| match page {
+                    chirograph::QueryDelivery::Page(p) => CarrierResponseBody::Query(Box::new(p)),
+                    chirograph::QueryDelivery::Fragment(f) => {
+                        CarrierResponseBody::QueryV3(Box::new(f))
+                    },
+                }),
             CarrierRequestBody::Resume(request) => resume(endpoint, request)
                 .map(CarrierResponseBody::Resume)
                 .map_err(Into::into),

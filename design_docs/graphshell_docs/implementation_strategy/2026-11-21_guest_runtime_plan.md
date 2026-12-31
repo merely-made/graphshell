@@ -107,6 +107,12 @@ reference to fail at the altered entry. Compare the document results including t
 and WASI observations. Exercise a suspended import, reject overlapping entry and unwind the
 fiber stacks. The D1 timings in Finding 33 belong to the retired probes, not this repeatable check.
 
+**Large keyframes.** The [separate transfer qualification](../../../host/testing/service-carrier/README.md#large-graph-comparison)
+uses this host for [stack-components P6](2026-12-29_stack_components_plan.md#p6-carry-large-sealed-results-safely).
+Run its receiver on both Pulley widths and the native compiler. Measure
+the guest store separately from host memory before and after opening the
+snapshot. The P7 page uses component streams, not a wRPC connection.
+
 ## Readout (P5)
 
 What ran, on the Windows laptop, with Wasmtime 51, wasmi 2.0.2, Wasmer 7.5.0, Node 24 and Chromium 156.

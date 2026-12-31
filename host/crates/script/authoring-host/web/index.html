@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Review a proposed edit · Graphshell</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main>
+    <header><span>Graphshell · Authoring</span><span id="offline" role="status">Preparing offline tools…</span></header>
+    <h1>Review a proposed edit</h1>
+    <p>Choose a tool and give it only the material you want it to read. The tool runs on this device. The document owner decides whether to apply its proposal.</p>
+    <section class="selection">
+      <div><label for="role">Edit type</label><select id="role"></select></div>
+      <div><label for="provider">Tool</label><select id="provider"></select></div>
+      <div class="file"><label for="import">Import a local component</label><input type="file" id="import" accept=".wasm,application/wasm"></div>
+    </section>
+    <div id="identity"></div>
+    <section class="work">
+      <div><div class="input-heading"><label for="input">Granted material</label>
+        <label id="line-setting"><input type="checkbox" id="crlf">Use Windows line endings</label></div><p id="hint"></p>
+        <textarea id="input" spellcheck="false" aria-describedby="hint"></textarea>
+      </div>
+      <div><h2>Proposed changes</h2><p id="status" role="status">Waiting for a proposal.</p>
+        <pre id="output" tabindex="0" aria-label="Proposed changes"></pre>
+      </div>
+    </section>
+    <footer><button id="run" disabled>Request proposal</button><button id="cancel" disabled>Cancel</button>
+      <button id="clear">Clear material</button></footer>
+    <details id="details" hidden><summary>Inspect typed operations</summary><pre id="operations"></pre></details>
+  </main>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>

@@ -12,6 +12,7 @@ fn editable_text_and_save_payloads_are_versioned_and_strict() {
         source: "# Field note\n".into(),
         base_token: vec![1, 2, 3],
         public_revision: None,
+        clip_receipt: None,
         derived: Some(DerivedTextV1 {
             source: "# Field note\n\nFetched.\n".into(),
             summary: "resolved 1; denied 0; failed 0".into(),
@@ -26,6 +27,18 @@ fn editable_text_and_save_payloads_are_versioned_and_strict() {
         }),
     };
     let bytes = serde_json::to_vec(&editable).unwrap();
+    assert!(!String::from_utf8_lossy(&bytes).contains("clip_receipt"));
+    let mut received = editable.clone();
+    received.clip_receipt = Some(KnotClipReceiptV3 {
+        call: [17; 16],
+        revision: [29; 32],
+        citation_recorded: false,
+        continuity_recorded: true,
+    });
+    assert_eq!(
+        serde_json::from_slice::<EditableTextV1>(&serde_json::to_vec(&received).unwrap()).unwrap(),
+        received
+    );
     assert_eq!(
         serde_json::from_slice::<EditableTextV1>(&bytes).unwrap(),
         editable

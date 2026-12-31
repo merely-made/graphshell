@@ -66,7 +66,27 @@ export class PulleyHost {
   attach(request) { return this.#call('script_attach', JSON.stringify(request)); }
   deliver(kind, payload = '') { return this.#call('script_deliver', kind, payload); }
   detach() { return this.#call('script_detach'); }
+  async keyframe(response) {
+    const length = Number(response.headers.get('content-length'));
+    if (!response.ok || !Number.isSafeInteger(length) || length <= 0 || length > 256 * 1024 * 1024) {
+      throw new Error('invalid fixture response');
+    }
+    await this.#call('frame_start', length);
+    let count = 0;
+    for await (const chunk of response.body) {
+      for (let i = 0; i < chunk.length; i += 65536) {
+        const part = chunk.subarray(i, i + 65536);
+        await this.#call('frame_push', part);
+        count += part.length;
+      }
+    }
+    if (count !== length) throw new Error('truncated keyframe');
+  }
+  async transfer(nodes, scenario) {
+    const report = await this.#call('transfer', nodes, scenario);
+    return { ...report, hostMemory: this.#wasm.x.memory.buffer.byteLength };
+  }
   close() { return this.#call('shutdown'); }
 }
 
-export const SLOT = { projection: 0, document: 1, bomb: 2 };
+export const SLOT = { projection: 0, document: 1, bomb: 2, transfer: 3 };

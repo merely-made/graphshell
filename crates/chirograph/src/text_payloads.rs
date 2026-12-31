@@ -24,6 +24,10 @@ pub struct EditableTextV1 {
     pub public_revision: Option<[u8; 32]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub derived: Option<DerivedTextV1>,
+    /// Last receipt for this target, disclosed only in the session which
+    /// explicitly invoked the receipt-bearing operation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip_receipt: Option<KnotClipReceiptV3>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,4 +146,23 @@ pub struct InsertKnotClipV2 {
 pub struct KnotEffectV1 {
     pub base_token: Vec<u8>,
     pub confirmed: bool,
+}
+
+/// Chirograph acceptance is not confirmation of either evidence write.
+/// The caller must match the nonce, the disclosed address and the exact
+/// installed source digest on the next snapshot.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InsertKnotClipV3 {
+    pub call: [u8; 16],
+    pub clip: InsertKnotClipV2,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KnotClipReceiptV3 {
+    pub call: [u8; 16],
+    pub revision: [u8; 32],
+    pub citation_recorded: bool,
+    pub continuity_recorded: bool,
 }
