@@ -2653,6 +2653,22 @@ summary = "Let enabled rules realize tools, panes and navigation inside the chos
 draws_on = ["pane-workspace D5", "pane-workspace D16"]
 plans = ["pane-workspace"]
 
+[decisions."pane-workspace D18"]
+title = "Make a rule from one example or review a pattern from history (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "The stack"
+summary = "Turn a chosen example into a rule or review a pattern suggested by permitted workspace history."
+draws_on = ["command-surfaces D5", "pane-workspace D16", "pane-workspace D17"]
+plans = ["pane-workspace"]
+
+[decisions."pane-workspace D19"]
+title = "Keep personal changes with the subject (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "The stack"
+summary = "Restore compatible changes when the subject returns and offer pinning or an independent placement."
+draws_on = ["command-surfaces D37", "command-surfaces D38", "pane-workspace D16"]
+plans = ["pane-workspace"]
+
 [decisions."platform-qualification D1"]
 title = "Contextual navigation keeps every visit and branch (Mark, 2026-12-03)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_platform_qualification_plan.md"

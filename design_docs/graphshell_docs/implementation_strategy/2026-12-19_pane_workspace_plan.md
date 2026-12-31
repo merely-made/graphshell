@@ -153,6 +153,16 @@ editing the running application.
 
   Links: area The stack · draws on pane-workspace D16, pane-workspace D5 · plans pane-workspace W4c · summary Let enabled rules realize tools, panes and navigation inside the chosen region and preview changes beyond it.
 
+- **D18. Make a rule from one example or review a pattern from history (Mark, 2026-12-31).**
+  Refines D16 and D17. Offered “Let me turn one example into a reusable rule and offer inferred patterns for review only. (Recommended)” Mark answered “1, history, no?”
+
+  Links: area The stack · draws on pane-workspace D16, pane-workspace D17, command-surfaces D5 · plans pane-workspace W4c · summary Turn a chosen example into a rule or review a pattern suggested by permitted workspace history.
+
+- **D19. Keep personal changes with the subject (Mark, 2026-12-31).**
+  Refines D16. “Keep my changes attached to the same subject for its return. Let me pin the desk or make it independent. (Recommended)”
+
+  Links: area The stack · draws on pane-workspace D16, command-surfaces D37, command-surfaces D38 · plans pane-workspace W4c · summary Restore compatible changes when the subject returns and offer pinning or an independent placement.
+
 ## Boundaries
 
 This work belongs in the **host** workspace. Extend the existing owners
@@ -1075,7 +1085,7 @@ roster or authority. Inspection alone causes zero policy writes.
 
 ### W4c. Let the graph shape the application
 
-**D16 and D17, design.** A reading can determine which parts of the application
+**D16–D19, design.** A reading can determine which parts of the application
 exist, how they fit together and what they follow. In W4a a new project
 can fill a pane. Here a *relationship* can make a whole activity useful
 for the first time. Losing that relationship can retire it. The project
@@ -1147,6 +1157,48 @@ script result cannot nominate arbitrary code, CSS, command IDs or
 trusted controls. Readings alone cannot authorize a new cross-app
 exchange, grant, checkout, fetch, visit or write. Creating a navigation
 destination and navigating there are separate events.
+
+#### Turn workspace history into a rule
+
+**D18.** Open **History** on Desk. Pick a saved arrangement and choose
+**Repeat for…**. This opens the same draft as starting from the current
+desk. No repetition is required. Inspecting an earlier arrangement
+leaves the current workspace, undo cursor and browser history alone.
+
+For example, compare two changes you made by hand. On Monday you put
+Tides beside Pilot for Almanac. On Thursday you did the same for Beacon.
+History can suggest a two-reader template. Inspect the examples together.
+Show which parts stayed fixed, which subjects varied and which inputs
+are unknown. Two similar splits alone cannot establish whether to repeat
+for every cited page, only for citations marked **verify**, or only for
+the same pair of readers.
+
+If the bindings survive, follow their recorded revisions to the
+qualifying assertions under [W3b](#w3b-follow-an-influence-across-owners).
+Otherwise show just the arrangement and let the person choose the
+source and condition. Never fill a gap with today's graph and present
+it as the reason for an earlier edit. Preview the candidate on a third
+target and a counterexample, such as two citations from a single page.
+Change the grouping key, tag or region before saving. Only **Enable**
+allows automatic changes within the selected region under D17.
+
+**Evidence for a suggestion.** Use already retained and permitted
+workspace history. Where the owner can distinguish them, compare
+acknowledged manual edits by stable roles and bindings, collapsing one
+gesture to one change. Match the arrangement across different subjects
+without baking private example values into the template. Show the
+supporting changes in History and let the person remove an example or
+dismiss the proposal. An inferred pattern may offer a draft only.
+
+- A preview, failed save, generated desk, sync replay, Undo or Redo
+  cannot supply a new independent example. Undo can withdraw support.
+  Without attribution, keep an earlier layout available for manual
+  selection only. A page visit alone gives no evidence of a layout edit.
+- Recheck disclosure before showing examples, labels or counts. If
+  history expires or is cleared, drop unsupported suggestions. Keep a
+  separately saved rule and personal preferences under their own owners.
+  Neither depends on retaining the examples. Do not extend the undo
+  horizon, arm recording or pool histories across Meres by implication.
 
 #### Structure can follow the shape of the graph
 
@@ -1260,9 +1312,21 @@ future scope. Test the same incoming citation with a roomy Desk, a
 narrow Desk and a replaced region. Only the first two can update in
 place, and only if the chosen alternative fits.
 
-**Further proposals.** A repeated pattern of personal edits may suggest
-a template for review where permitted. One example should suffice
-without recording activity in the background.
+#### Keep a customization with its subject
+
+**D19.** Stack the two readers for Almanac and leave Beacon side by
+side. When Almanac loses its second source, its idle desk can disappear.
+If Harbor later provides the second source, the stack returns for
+Almanac with today's permitted passages. Keep the user's layout choice
+even if the example that inspired it has aged out of History.
+
+Save the explicit difference against the rule, region, subject and
+appropriate personal scope. Keep a child override with its own source
+key. Never transfer Pilot's passage position to Harbor because it took
+the same slot. Resolve the current template first, then restore compatible
+choices. Surface a conflict for a removed or incompatible part. **Reset**
+clears that override and reveals the current default. A dormant override
+requires neither a mounted reader nor a live subscription.
 
 | User choice | When a match leaves and later returns |
 | --- | --- |
@@ -1277,10 +1341,10 @@ Follow [command surfaces D37 and D38](2026-12-14_command_surfaces_plan.md#c6d-bl
 when a match leaves during work. Hold an authorized active view in place
 until focus has left **and** the edit has settled, in either order. The
 index counts eligible, unsuppressed desks. A pin or held shell alone
-cannot qualify a target.
-If the match returns during a hold, update that instance once. A refused
-save leaves its draft available while permitted. Reopening a retained
-placement resolves the current subject and provider afresh.
+cannot qualify a target. If the match returns during a hold, update
+that instance once. A refused save leaves its draft available while
+permitted. Reopening a retained placement resolves the current subject
+and provider afresh.
 
 **Revocation takes precedence.** Immediately withdraw disallowed content
 and dependent labels, counts, controls, highlights, accessible text and
@@ -1301,6 +1365,13 @@ and acknowledgment, a return during a hold, an exclusion, an independent
 copy and a pinned desk. Confirm no phantom visits, activation, automatic
 writes, leaked labels or changes to unrelated panes. Check a graph larger
 than the mounting budget and a feedback cycle through a field.
+
+Build the same draft from one chosen example and from two attributed
+changes. Reject an inference based only on a visit or a generated view.
+Clear the source history during review. Verify that suggestions lose
+unsupported evidence, that the saved rule still works and that only
+Almanac recovers its stack. Test a new second source, a different
+subject with the same title, a template change, Reset and revocation.
 
 ### W5. Shared views and extension hosts
 
@@ -1908,6 +1979,15 @@ depends on the original window or includes private fixtures fails.
 
 ## Findings
 
+- 2026-12-31, W4c. [Platen's Forme session](../../../host/crates/platen/platen/src/workspace/session.rs)
+  bounds saved Undo and Redo at 32 layouts each. A layout captures
+  arrangement, geometry and bounds. A dirty Apply prepares an undo
+  entry. A matching successful save publishes it. See the
+  [history tests](../../../host/crates/platen/platen/src/workspace/session/tests.rs).
+  The [graph journal](../../../host/crates/incipit/graph/src/graph/journal.rs)
+  can supply graph snapshots at retained cursors. The layout alone
+  lacks the evidence to infer a citation predicate or an edit's cause.
+  Pattern review and dormant desk overrides remain design work.
 - 2026-12-31, W4c. [Incipit's link rows](../../../host/crates/incipit/src/roster.rs)
   keep assertion IDs alongside source and target. Platen's
   [workspace reconciliation](../../../host/crates/platen/platen/src/workspace/model.rs)
@@ -2035,6 +2115,9 @@ Checked on 2026-12-19 against Turnstone `a733a05b` and Graphshell `4e46e03a`.
 
 ## Progress
 
+- 2026-12-31, W4c. Recorded D18 and D19. Specified example selection
+  in History, review of suggested rules and per-subject customization
+  through disappearance and return. Design only.
 - 2026-12-31, W4c. Recorded D17 and specified how to preview changes
   outside the region chosen for an enabled rule.
 - 2026-12-31, W4c. Recorded D16 and designed how related records can
