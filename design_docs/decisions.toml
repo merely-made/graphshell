@@ -1002,6 +1002,30 @@ summary = "Store a private default and permit local overrides per Map."
 amends = ["document-parts D30"]
 plans = ["document-parts"]
 
+[decisions."dynamics-grammar D1"]
+title = "Compose spatial operations (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Compose spatial readings through typed field inputs and outputs."
+draws_on = ["command-surfaces D15", "command-surfaces D16"]
+plans = ["dynamics-grammar"]
+
+[decisions."dynamics-grammar D2"]
+title = "Represent entities on the canvas (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Include entities and potentially scripted behavior in field composition."
+draws_on = ["command-surfaces D15", "primitive-representations D48"]
+plans = ["dynamics-grammar"]
+
+[decisions."dynamics-grammar D3"]
+title = "Tags on links (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Select relationships by tags independently of their endpoints."
+draws_on = ["primitive-representations D48"]
+plans = ["dynamics-grammar"]
+
 [decisions."engine-binding D1"]
 title = "The host reports the Resource digest through an accessor, not in the snapshot (Mark, 2026-11-23)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-19_engine_binding_plan.md"

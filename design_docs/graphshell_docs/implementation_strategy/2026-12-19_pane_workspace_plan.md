@@ -641,6 +641,11 @@ after a concurrent split. No graph member is duplicated.
 
 #### Let a field feed a pane
 
+For overlapping fields, links tagged for review and a result that
+feeds another field, use [field composition](2026-10-28_dynamics_grammar_plan.md#c2a-fields-as-composable-spatial-operators).
+The pane consumes the final reading. It does not resample the canvas
+or derive membership from the visible marks.
+
 Draw a **Review** region in the canvas. Wire its **Members** to a tray,
 then compare three questions about a nearby clip.
 
