@@ -1,6 +1,11 @@
 # Graphshell applications and the pane workspace
 
-**Status: in progress, 2026-12-31.** W3a, W3b, W4a and W4b propose live connections, influence trails and a reservoir canvas with permission inspection. Platen supplies W1 outer pane placement and transfer. W7 now has a portable definition reader, entry preflight and typed workflow runner in Incipit. Host integration, editing, packaging and the combined workspace remain in progress. W0–W8 name capabilities and checks, not a build order.
+**Status: in progress, 2026-12-31.** W3a, W3b, W4a and W4b propose live connections, influence trails and a reservoir canvas with permission inspection. Platen supplies W1 outer pane placement and transfer. W7 now has a portable definition reader, entry preflight and typed workflow runner in Incipit. Host integration, editing, packaging and the combined workspace remain in progress. W0a sets out the inspectable application graph. W8a proposes authoring an application on the canvas. W0–W8 group capabilities and checks.
+
+**[The application is an inspectable graph](#w0a-the-application-is-an-inspectable-graph).**
+Follow a part of the running interface to the rule that supplies it.
+Reuse the rule, change the presentation or take a working selection
+[into a new application](#w8a-author-an-application-on-the-canvas).
 
 A pane gives a person somewhere to work on a subject. It can show a
 document, arrange other panes, project data, or bring in an application.
@@ -132,6 +137,11 @@ editing the running application.
   Refines D13. “i like the idea of following influence as a form of navigation.”
 
   Links: area The stack · draws on pane-workspace D13, command-surfaces D5, command-surfaces D12 · plans pane-workspace W3b · summary Follow a contribution from a result to its inputs or onward to its uses.
+
+- **D15. The application is an inspectable graph (Mark, 2026-12-31).**
+  Refines D5, D7 and D14. On “application itself becomes an inspectable graph.” Mark answered “Yesss” and asked to “flesh that out as a foundational principle in graphshell.”
+
+  Links: area The stack · draws on pane-workspace D5, pane-workspace D7, pane-workspace D14, command-surfaces D26, command-surfaces D39 · plans pane-workspace W0a, pane-workspace W8a · summary Let a person follow working parts to their definitions and use the same parts to author an application on the canvas.
 
 ## Boundaries
 
@@ -289,6 +299,76 @@ and a provider through configuration. Use the context and placement parts
 independently without linking the full application, a resident or an
 unrelated renderer. Reject a missing requirement explicitly. A second
 copy of a reducer in the default assembly fails this target.
+
+### W0a. The application is an inspectable graph
+
+**D15.** A person can start with a working control, see what supplies
+it, give that part a second use, and continue editing until the result
+can open on its own. The running surface, Map, Roster, Inspect and the
+project editor are views onto the same application. A person should be
+able to leave the canvas for a list or source editor and return to the
+same part and draft.
+
+Make this a rule for Graphshell contributions. For each published part,
+expose a way to find its definition or contract, occurrences, inputs,
+uses, and supported edits. Support the reverse walk from a definition to
+the showings it currently supplies. A provider can expose just a typed
+boundary. Name that limit where permitted. Native internals, protected
+controls and private state need no editable representation.
+
+#### What the canvas can show together
+
+| View | Select a thing | Follow a relationship | Owner of change |
+| --- | --- | --- | --- |
+| Data | A passage or citation | Source, target, tag, evidence | Its Mere or document owner |
+| Presentation | A page showing, scene, field, pane or Forme | Represents, arranged by, projected into | The view or arrangement owner |
+| Interface | A control, inspector row, style or shortcut | Reads, invokes, placed in, inherits | Its definition or an explicit override |
+| Behavior | A predicate, coupling, script or program | Depends on, transforms, offers an action | The recipe or program owner |
+| Access | An admitted app, device or capability | Can read, may request, has been denied where disclosed | The trusted access owner under W4b |
+| Execution | An instance, applied force, delivery or outcome | Used this sample, completed this call | The reporting host. Inspect evidence without replay |
+
+These are independently selectable views. They can overlap in one
+scene or occupy separate panes. They are distinct from the temporary
+spatial layers created by incompatible layout rules. A lens can expose
+the two reasons for a row without showing every control in the product.
+Changing visibility affects the projection alone.
+
+**Identity.** Keep the issuing owner, stable declaration key and source
+revision. Qualify a use by its instance path, a showing by its view and
+occurrence, and a reading by its generation and sample. A selected
+Almanac row, the query yielding it and two appearances of the row are
+different edit targets. Names, coordinates and matching values cannot
+substitute for those keys. Link a transient part to a durable ancestor
+when possible. A missing key leaves the part inspectable only for its
+valid lifetime.
+
+**One graph for navigation, several authorities.** Resolve an authorized
+neighborhood on demand. Owners keep their records. Graphshell joins
+their published references under W3a and W3b. No global mirror of
+documents, grants or private runtime history is required. A graph link
+can describe a command without invoking it. Use the authored relation to
+find what could happen, an effective binding to see what is connected
+now, and an observation to explain what actually happened. An editor
+submits a typed change to the selected owner with its expected revision.
+The owner checks and reports the outcome.
+
+**The inspector participates.** Put the inspector's count of supporting
+citations on the canvas. Choose the same reading and a compact display.
+Give its new instance a subject input. Close the inspector. The count
+still works because the application refers to a published reading,
+independently of the inspector's window or focus. Inspecting that count
+can lead back to its binding, or sideways to the original display. For
+a single observed count, offer only the disclosed sample until there is
+a reusable source. Keep a host-owned way to reopen or reset the editor.
+
+**Done when** a contribution can be located from its live control and
+from its declaration, including a disabled and a repeated use. Exercise
+both directions by canvas and keyboard. Resolve a styling override,
+a field contribution and an application operation to their different
+owners. Hide the inspector, revoke a source and replace a provider.
+The surviving control must neither keep private material nor silently
+acquire a new target. [W8a](#w8a-author-an-application-on-the-canvas)
+uses this principle to build a new application.
 
 ### W1. Pane identity, composition and placement
 
@@ -1322,8 +1402,279 @@ export for private subjects, intent tokens, profile data and credentials.
 Remove a provider and recover it without rewriting the definition.
 Verify a project-only change works with the same executable.
 
+### W8a. Author an application on the canvas
+
+**Design for D15.** Continue the citation desk from
+`turnstone/design_docs/2026-12-01_graphshell_synthesis_plan.md` P5b.
+The person is already using the thing they want to build. Keep the
+working browser available throughout. The choices about extraction,
+spatial editing and the two entry points below are proposals.
+
+#### A working desk becomes an application
+
+1. **Customize.** In Turnstone, two fields on Map, Desk and Lens,
+   intersect by page. Follow outgoing citations tagged **verify**.
+   Sources groups the targets. Inspect **Almanac** and place its
+   **Reasons** count beside the reference tile. Save the placement
+   for this workspace. Changing Lens updates the count. The installed
+   Turnstone definition stays put.
+2. **Show on Map.** From the count, reveal the rule and its inputs.
+   The ordinary pages remain visible. The inspector highlights only
+   the selected path. Open **Both** to change its join key. Select
+   **verify** to edit the predicate or follow an actual citation to
+   inspect its tag. These edits have different owners. Keep a list
+   of the same parts and connections available throughout.
+3. **Make a tool.** Select the two fields, intersection, citation
+   rule, grouped results, count and reference tile. Name the group
+   **Citation Desk**. Fold it to a single working object with an input
+   for a scene and an optional output for the selected source. Expose
+   the tag and join key as controls. Give a second instance a different
+   scene. Expanding either shows the same definition with that instance's
+   bindings. Removing one leaves the other intact.
+4. **Make application.** Open the group’s boundary in a draft. Keep
+   the scene input for a tool in Turnstone. Add a way to start from a
+   collection when opened independently. Place Sources and the reader
+   in a split and let the count collapse into the header when narrow.
+   Name the default entry, its input, its starting arrangement and the
+   behavior when a role is missing. No need to bring along the address
+   bar, profile, browsing history or every Turnstone pane.
+5. **Try it.** Preview in place with a fixture and a separate instance.
+   Move the lens, change the join, open a source, then return to the
+   same canvas selection. Compare both entries with equivalent inputs.
+   Keep diagnostics on the offending edge. Changing a control in
+   a trial changes that instance. **Use as default** is a separate edit
+   to the project draft. An unavailable reader leaves the list usable.
+6. **Save project.** Choose a writable project and review its new
+   identity, sources, requirements and defaults. W8 governs the write,
+   launching a checked revision, optional linked development and sharing
+   the edition. Turnstone keeps its original tool until explicitly
+   rebound. Opening the new app from a launcher no longer requires a
+   running Turnstone or the original project checkout if compatible
+   providers and a packaged definition are available.
+
+The change from tool to application is the addition of a launch contract.
+A reusable tool relies on its caller for context. An application can
+describe how to obtain that context from an admitted input, which view
+to open and which roles must be present. It can still have a tool entry.
+A whole-project **Fork** remains available for a new browser. A personal
+edit, making a tool, and creating an application each have their own
+explicit save target. A person may also start with an empty project
+and place the same published parts directly from the library.
+
+#### Edit the working parts directly
+
+Open the group on Map. Keep the working tiles where they are. Selecting
+a wire shows its port names, sample and role in the definition. Dragging
+from an output onto empty space lists compatible operations and views.
+Choosing one inserts that part and previews its input. For an existing
+wire, offer **Insert** with the upstream and downstream types fixed.
+If either port fails to match, the old wire stays connected. Use the
+same choices in the connection list. Only the draft changes.
+
+For example, start with all citations. Insert **Filter** on the wire
+from outgoing citations to grouped targets. Pick the tag on the
+individual assertion, enter **verify**, then expose that literal as
+a named input. Drag the input onto the working header to create a
+picker. Set a default and a label in Inspect. The picker and the
+source editor now refer to the same parameter. The field can accept
+another source later. A user's temporary selection belongs to the
+instance.
+
+```text
+Illustrative wiring inside Citation Desk
+
+scene → Desk.pages ─┐
+scene → Lens.pages ─┴→ Both → Outgoing → Filter → Group by target → Sources
+                                          ↑              │             │
+                              Tag picker ─┘              │             └→ Reader
+                                                         └→ Reasons per row
+```
+
+**Sources** repeats one row template for each admitted target. **Reasons**
+counts the qualifying assertion keys for that target. A new citation
+can create a row without adding a node to the project definition. Bind
+the reader to the selected target, never the row number. Reordering
+the list keeps the same subject. An explicit action on a reason must
+resolve that citation again before writing.
+
+From the template, use **Show uses** to see which occurrences would
+change. Edit the template once to change every row, or detach a local
+presentation where the owner offers that operation. Keep selection and
+draft focus when the previewed template hides the control being edited.
+The host can reopen the source at the same key even when the candidate
+interface fails to render.
+
+#### Draw the boundary
+
+A lasso proposes members. Resolve selected occurrences to definitions
+and list the proposed members before copying anything. A page inside
+the lasso may be an example displayed by a view. A hidden predicate
+outside it may be essential. Follow declared dependencies from the
+selected roots, including inactive branches, assets, child programs and
+required styles. Use W3b observations to explain the choices. A sample
+run alone can miss the empty and failure branches.
+
+Show each crossing at the edge of the group. Let the person follow
+either end, change its disposition and see the result in place.
+
+| Crossing in Citation Desk | Choice in this draft | What exists at the next launch |
+| --- | --- | --- |
+| Desk and Lens depend on Coast | Expose a scene input, with a collection adapter for independent use | Local source binding and coordinate frame |
+| The tag picker inherits a personal rule | Include the reviewed literal **verify** as an editable default | A parameter, with no dependency on the person's settings |
+| The count came from Inspect | Include the count display and its reading recipe once | Each instance reads its own results |
+| Sources opens a reader | Require a compatible viewing contract only for the reader | The list still opens if the optional tool is absent |
+| Selection feeds another app | Publish an optional output and leave it disconnected | No receiver, subscription or grant |
+| A script or viewer comes from a provider | Reference its compatible operation and reviewed version | Resolve an admitted provider under W7 |
+| An example shows private notes | Leave the examples behind | An unbound input, empty view or explicit sample fixture |
+
+Include portable definitions only with the right to reuse them. Give
+copies local keys, remap internal references together, retain shared
+dependencies once and record permitted ancestry. A referenced component
+keeps its identity and version constraints. Explain which uses follow
+a new revision and which stay pinned. Make inbound data a typed input
+or include an eligible producer. Make outbound uses optional outputs or
+leave them outside. Dropping a required edge blocks the affected entry
+until repaired. Never attach a hidden consumer to the new instance.
+
+Run the checks again after each edit and before activation. Expand
+nested dependencies for cycle and type checks. Revalidate source
+revisions, port direction, cardinality, units, effects, disclosure,
+reserved parts and required roles. A revision change while the boundary
+is open calls for a fresh comparison. Avoid leaking even the name of a
+private neighbor. A provider can report an unsatisfied requirement
+without identifying its private implementation. Block export when
+necessary. Inspect the materialized package as well as the visible list
+for stray references, thumbnails, current inputs, credentials and grants.
+
+#### Three meanings of position
+
+| Edit | Stored meaning | Observable result |
+| --- | --- | --- |
+| Move the **Both** operator beside the tag picker in the diagram | Authoring view position | Easier to read. Membership and the running layout stay fixed |
+| Choose **Use as layout** on a region of working views | A Forme with stable slots, split and stack intent, constraints and variants | Sources and the reader open side by side or stack when narrow |
+| Bind a lens to a scene and drag it in the running view | Instance geometry in the declared frame, read by an explicit field rule | Membership changes at the admitted sample. The authored default stays fixed |
+
+Show the affected target during the gesture. A region used for
+layout can also be a working field when both bindings are present.
+Use the [dynamics grammar](2026-10-28_dynamics_grammar_plan.md) for the
+sample, coupling and response. A spatial rule can change a reading
+without editing the definition. A layout change can affect membership
+only through a declared dependency on that layout. Controls for ordered
+slots, field bounds, port selection and connections must work without
+dragging. Neither an overlap nor a redraw authorizes a write.
+
+#### Try the same input twice
+
+Use the two Tides occurrences from P5b. Only its introduction is in
+Desk. Only its record is in Lens. Pilot is in both. One citation each
+from Pilot and Tides points to Almanac with **verify**. A second Tides
+citation to Almanac lacks the tag.
+
+| Trial | Pages admitted | Almanac row |
+| --- | --- | --- |
+| Both by page | Pilot, Tides | Two reasons |
+| Both by occurrence | Pilot | One reason |
+| Move Lens off Pilot and keep the record inside, by occurrence | None | Absent |
+| Change back to page with the same positions | Tides | One reason |
+
+The row keeps its identity after the first change. Inspect its reasons to
+see which citation dropped out. The open reference tile may still show
+a previously opened page after the row leaves. Loss of permission has
+different behavior under W3b. For independent opening, arrange the
+collection in a local scene. Expect identical results only when the
+occurrences, coordinates, assertions, frame and rules agree.
+
+Keep a trial separate from an admitted run. Structural inspection
+requires no provider. Preview uses fixtures and supported dry runs.
+An action such as **Mark verified** previews the exact citation and
+requested change. A real invocation needs a separate explicit action
+and current owner approval. Removing the control, canceling a draft
+or undoing an arrangement cannot reverse a completed source edit.
+
+#### How much of this can run today
+
+This illustrative launch definition uses Incipit's current schema 1.
+The role names are examples. A test inventory can supply the matching
+offers and exercise both routes. It models the startup contracts only.
+
+```toml
+schema = 1
+id = "citation-desk"
+revision = 1
+
+[workspaces.main]
+root = "desk"
+tools = ["reader"]
+
+[entries.embed]
+workspace = "main"
+input = "scene"
+steps = ["desk"]
+output = "view"
+
+[entries.open]
+workspace = "main"
+input = "collection"
+steps = ["arrange", "desk"]
+output = "view"
+
+[roles.arrange]
+version = 1
+input = "collection"
+output = "scene"
+
+[roles.desk]
+version = 1
+input = "scene"
+output = "view"
+
+[roles.reader]
+version = 1
+input = "subject"
+output = "pane"
+```
+
+Incipit can read these entries, check compatible roles and dispatch the
+linear steps. Each launch supplies its own inventory and invocation
+identity. The root and steps are required for the chosen entry.
+Removing **arrange** blocks **open** alone. Removing **desk** blocks
+both. Removing **reader** leaves both entries available.
+
+**Still needed.** The example cannot encode the desk's query, ports,
+spatial rules, Forme, parameters, component identities or source maps.
+Do not hide that graph in opaque settings or hard-code it in a provider
+named after the app. Use W7's versioned project snapshot to reference
+those typed declarations. Resolve a stable key and field back to the
+same guarded buffer for both canvas and text edits. Use
+[command surfaces C8](2026-12-14_command_surfaces_plan.md#c8-nested-programs-and-their-spaces)
+for the executable subgraph and the
+[portable component contract](../technical_architecture/2026-12-31_portable_application_components.md)
+for role selection. A reusable provider must run a change of tag,
+wiring or layout from the definition alone.
+
+**Done when** a person can make the desk in a running Turnstone, close
+its original inspector, edit the resulting tool, package the project
+and open it on a clean compatible host. Walk back from the independent
+count to its authored rule. Change the tag in source and the join key
+in the diagram. Verify both edits survive reopening in either editor
+without changing unrelated source. Run the table through both entries with
+two independent instances. Exercise a missing reader, missing adapter,
+stale reply, shared child, hidden required branch, invalid cycle,
+unauthorized action, narrow screen and keyboard-only edit. Verify
+Cancel, recovery and upgrading a pinned copy. A prototype that copies a workspace snapshot,
+depends on the original window or includes private fixtures fails.
+
 ## Findings
 
+- 2026-12-31, W0a and W8a. [Incipit's reader and runner](../../../host/crates/incipit/src/application.rs)
+  accept named entries sharing a workspace. Each entry has a nonempty
+  linear list of steps. The root and those steps must bind. A missing
+  tool goes in the [preflight report](../../../host/crates/incipit/src/application/tests.rs).
+  `turnstone/application/turnstone.toml` uses `turnstone.graph` as its
+  workspace root and `turnstone.resolve` as the start step. The
+  [arrangement model](../../../host/crates/incipit/src/forme/arrangement.rs)
+  has tile intents, groups and split or stack relations. Schema 1
+  rejects unknown fields and has no authoring graph or Forme reference.
 - 2026-12-31, W3b. [Connection answers](../../../host/crates/graphshell/graphshell-host/src/connection_answer/mod.rs)
   use graph routes. [Projection work](../../../host/crates/graphshell/graphshell-door/src/projection_offer.rs)
   carries a viewer, session and work ID. The [resident](../../../host/ports/mere-resident/src/door/projection_offers.rs)
@@ -1432,6 +1783,9 @@ Checked on 2026-12-19 against Turnstone `a733a05b` and Graphshell `4e46e03a`.
 
 ## Progress
 
+- 2026-12-31, W0a and W8a. Recorded D15 and designed the path from
+  a working part in Turnstone to a reusable tool and a launchable app.
+  The canvas editor and portable graph remain design work.
 - 2026-12-31: W3b specifies tracing used inputs across layers, panes,
   Meres and apps, with separate review and owner outcomes. Design only.
 - 2026-12-31: connected W4a to Turnstone D130 and primitive

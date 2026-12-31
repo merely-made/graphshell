@@ -2629,6 +2629,14 @@ summary = "Follow a contribution from a result to its inputs or onward to its us
 draws_on = ["command-surfaces D5", "command-surfaces D12", "pane-workspace D13"]
 plans = ["pane-workspace"]
 
+[decisions."pane-workspace D15"]
+title = "The application is an inspectable graph (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "The stack"
+summary = "Let a person follow working parts to their definitions and use the same parts to author an application on the canvas."
+draws_on = ["command-surfaces D26", "command-surfaces D39", "pane-workspace D5", "pane-workspace D7", "pane-workspace D14"]
+plans = ["pane-workspace"]
+
 [decisions."platform-qualification D1"]
 title = "Contextual navigation keeps every visit and branch (Mark, 2026-12-03)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_platform_qualification_plan.md"
