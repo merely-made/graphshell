@@ -141,6 +141,7 @@ These documents describe parts of the contract. Each defers to this note:
 - [Guest blocks](2026-11-06_guest_blocks.md)
 - [Guest runtime plan](../implementation_strategy/2026-11-21_guest_runtime_plan.md)
 - [Mod projects plan](../implementation_strategy/2026-11-25_mod_projects_plan.md)
+- [Portable application components](2026-12-31_portable_application_components.md)
 - App composition brief (`cambium/design_docs/cambium_docs/research/2026-10-06_app_composition_brief.md`)
 
 The work for R1 to R7 is planned in

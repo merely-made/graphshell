@@ -3160,6 +3160,34 @@ draws_on = ["stack-components D26"]
 plans = ["stack-components"]
 stack = true
 
+[decisions."stack-components D28"]
+title = "First-party portable features run as components (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Execute self-contained portable first-party features as .wasm / .cwasm components by default; keep native WIT providers beside live truth and as a JIT-less native build fallback."
+draws_on = ["guest-runtime D8", "guest-runtime D12"]
+amends = ["stack-components D2", "stack-components D9", "wasm-components D4"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D29"]
+title = "Minimal portable worlds across heterogeneous hosts (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Keep portable component worlds minimal so one .wasm mounts in every app, and bind medium-specific host engines through separate typed roles."
+draws_on = ["command-surfaces D1", "mod-projects D2", "stack-components D10", "stack-components D28", "wasm-components D4"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D30"]
+title = "Component runtime scope (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Scope stack component execution to Wasmtime (Cranelift / .cwasm and Pulley) and browser jco, citing Genet separately for page WebAssembly."
+draws_on = ["guest-runtime D12", "guest-runtime D13", "stack-components D1"]
+plans = ["stack-components"]
+stack = true
+
 [decisions."table-projection D1"]
 title = "Rows are instances, cells are addressed (Mark, 2026-11-14)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-14_table_projection_plan.md"

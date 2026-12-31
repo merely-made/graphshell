@@ -1,6 +1,6 @@
 # Component contracts across the stack
 
-**Status: in progress, 2026-12-30.** The fourth commitment is adopted. This is the
+**Status: in progress, 2026-12-31.** The fourth commitment is adopted. This is the
 family plan for deciding which service contracts, adapters and protocols
 survive it. A retirement below is a target, not a claim that code has gone.
 
@@ -237,6 +237,42 @@ and the [retirement ledger](#retirement-ledger).
 
   Links: area The stack · draws on stack-components D26 · plans stack-components P6 · stack · summary Do not turn arbitrary CBOR simple values into numbers through Serde.
 
+- **D28. First-party portable features run as components (Mark, 2026-12-31).**
+  Refines D2, D9 and `mere:stack.3`; amends wasm-components D4. Asked whether
+  portable first-party features link natively by default or always execute in
+  `guest-sandbox`: “I am into 2 but curious if and where that breaks. If so,
+  then 1.” Shown the live-truth, `.cwasm` cold-start and iOS Pulley seams:
+  “I'm okay with jitless native builds linking the wit provider.” Self-contained
+  portable first-party features across the family are authored against WIT,
+  compiled to `wasm32-wasip2` / WASI 0.3, and execute as `.wasm` (with
+  host-verified `.cwasm` AOT caches on desktop and `jco` on web) in
+  `guest-sandbox` by default so sibling apps and peers can cross-mount, pin
+  and hot-swap them. Services sitting beside live in-process truth (`MereHost`,
+  `knot_endpoint`) stay native WIT `Handler` providers, and JIT-less native
+  builds may link a WIT-shaped first-party provider directly when Pulley's
+  8x to 32x cost exceeds a budget, while `.wasm` overrides still shadow the slot.
+
+  Links: area The stack · amends stack-components D2, stack-components D9, wasm-components D4 · draws on guest-runtime D8, guest-runtime D12 · plans stack-components P2, stack-components P7, stack-components P8 · stack · summary Execute self-contained portable first-party features as .wasm / .cwasm components by default; keep native WIT providers beside live truth and as a JIT-less native build fallback.
+
+- **D29. Minimal portable worlds across heterogeneous hosts (Mark, 2026-12-31).**
+  Applies D10, wasm-components D4 and mod-projects D2. Selected: “(Recommended)
+  Keep portable component worlds minimal (such as Floor::Pure) so the exact
+  same .wasm instantiates in every app, and express medium-specific powers
+  (like live audio/MIDI playback) through separate typed operations or saved
+  roles (stack-components D10 / command-surfaces D1) that hosts with the engine
+  fulfill and other hosts omit or mark unavailable.” Required imports remain
+  unlinked when unoffered or ungranted and fail preflight and instantiation.
+
+  Links: area The stack · draws on stack-components D10, stack-components D28, wasm-components D4, mod-projects D2, command-surfaces D1 · plans stack-components P7, stack-components P8 · stack · summary Keep portable component worlds minimal so one .wasm mounts in every app, and bind medium-specific host engines through separate typed roles.
+
+- **D30. Component runtime scope (Mark, 2026-12-31).** Applies D1,
+  guest-runtime D12 and guest-runtime D13. Selected: “Specify only the WIT
+  component runtimes here (Wasmtime Cranelift / .cwasm, Pulley, and browser
+  jco) and cite Genet by path, leaving genet-wasm's choice of wasmi vs.
+  Wasmtime an internal Genet decision.”
+
+  Links: area The stack · draws on stack-components D1, guest-runtime D12, guest-runtime D13 · plans stack-components P7 · stack · summary Scope stack component execution to Wasmtime (Cranelift / .cwasm and Pulley) and browser jco, citing Genet separately for page WebAssembly.
+
 ## Scope and related plans
 
 This plan owns the cross-repository decisions, consumer cuts and deletion
@@ -261,9 +297,11 @@ criteria. The detailed work has one home per subject:
   Cargo metadata locates the WIT source. Check language-neutral, offline
   bundle delivery under D12 separately from guest execution under P7 and
   product integration under P8.
-- [Hosting contract](../technical_architecture/2026-12-06_hosting_contract.md)
+- [Hosting contract](../technical_architecture/2026-12-06_hosting_contract.md),
+  [portable application components](../technical_architecture/2026-12-31_portable_application_components.md)
   and [projection offers](2026-10-30_app_projection_offers.md): mounting,
-  relay, disclosures and the current application-provider exchange.
+  relay, the native-core versus portable-component boundary across products,
+  disclosures and the current application-provider exchange.
   `mere/design_docs/mere_docs/implementation_strategy/2026-10-30_capability_door_plan.md`
   owns admission, introduction and service channels.
   `armillary/design_docs/armillary_docs/implementation_strategy/2026-10-31_djinn_slimming_plan.md`
@@ -834,10 +872,16 @@ corresponding WIT packages or product ports exist today.
 | Woodshed, Hocket, Redshank and Ringdown | Bind project, analysis, annotation, arrangement, recording control and device services where replaceable. Keep sample buffers, realtime callbacks and device deadlines local. | Substitute a tool on the same project. Check edit conflict, refusal and cancellation. Prove the audio callback did not acquire a guest call, allocator or blocking channel. |
 
 Keep data packs, scripted policies and native libraries where these are the
-intended extension forms. Exposing a service does not require compiling
-every app, device driver or library into a component. The web and native
-host must use the **same original artifact** for a portable role. Test
-target-specific roles as declared rather than relabeling them portable.
+intended extension forms. Self-contained portable first-party features build
+and run as `.wasm` components by default (with host-verified `.cwasm` AOT
+caches on desktop, minimal floor worlds for cross-app mounting, native WIT
+`Handler` providers beside in-process truth, and direct WIT provider linking
+permitted on JIT-less native builds under D28 and D29; see
+[portable application components](../technical_architecture/2026-12-31_portable_application_components.md)).
+Exposing a service does not require compiling core engines, device drivers or
+beside-truth adapters into components. The web and native host must use the
+**same original artifact** for a portable role. Test target-specific roles as
+declared rather than relabeling them portable.
 
 **Done when** each named consumer has a checked contract or a recorded
 reason the call is internal, a shipping binding, a replacement test and
