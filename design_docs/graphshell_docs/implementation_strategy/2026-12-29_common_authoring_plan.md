@@ -37,6 +37,14 @@ The native decisions are in
 
   Links: area The stack · draws on guest-runtime D12 · plans common-authoring · summary Translate raw components locally and supervise the workers offline.
 
+- **D8. Joint disclosure (Mark, 2026-12-30).** Refines D2 and D4. “Show the exact combination and ask for joint access on each run. Keep separate invocations for unrelated work. (Recommended)”
+
+  Links: area The stack · draws on common-authoring D2, common-authoring D4 · plans common-authoring · summary Ask before one invocation sees material from several owners, even in one store.
+
+- **D9. Joint review (Mark, 2026-12-30).** Refines D4 and eidetic:authoring D5. “Review together; allow independent choices and require prerequisites for dependent edits. Preflight the accepted set and stop on failure. (Recommended)”
+
+  Links: area The stack · draws on common-authoring D4, common-authoring D5, eidetic:authoring D5 · plans common-authoring · summary Review by dependency and report each accepted owner's outcome separately.
+
 ## Phases and done-conditions
 
 **Contract.** `graphshell-endpoint` distributes `mere:authoring@0.1.0`
@@ -81,16 +89,43 @@ offline operation. Test native ordered dispatch with real owners, stopping
 without replay after uncertainty. Verify v3 receipt correlation after save
 and partial failure while keeping the older clip operation.
 
-**Scope only, one guest across domains (D4 option 2).** A future separately
-versioned world could take a list of tagged grants (text, bytes, subtree,
-statements, arrangement) and return a list of tagged proposals keyed by
-invocation-local grant index. It needs explicit joint disclosure approval:
-separate grants do not authorize correlating data or copying between owners.
-Bound total bytes and operations across the invocation. Reject a wrong
-tag, expired handle, duplicate target, missing cross-domain data-flow grant
-or result outside the windows before presenting any edit. Preserve per-owner
-checks and ordered outcomes. Keep this world unregistered until authorized;
-neither a bundle of calls nor review alone grants the guest joint access.
+### One guest across domains (D4, D8, D9; design only)
+
+The five published roles remain separate. A new versioned world would take
+a list of tagged views (text, bytes, subtree, statements, arrangement) and
+return inert proposal groups. A view names an invocation-local slot and
+relative coordinates. The host binds that slot to the owner, exact target,
+revision, read window and allowed operations. A group names a local key,
+typed edits against granted slots and prerequisite keys. Neither a Mere
+address nor a filesystem path is a capability. Different roles may use
+the same store and the same role may target several stores.
+
+**Before execution.** Show the tool version, command, combined inputs and
+possible output destinations. Ask on each run *before* sending any combined
+data. Once an instance sees both inputs it can use either in any output,
+including explanations. Separate permissions to run or immediately apply
+one tool cannot be added up. If that combination isn't allowed, keep work
+in separate invocations. Bound total input, output and work across all
+slots. A change in the approved set of inputs requires fresh consent.
+
+**After execution.** Reject unknown slots, tag mismatches, ambiguous
+targets, excessive or out-of-grant edits, missing prerequisites and cycles
+before review. Compare independent groups together and show dependencies.
+A person may decline an independent group. A dependent one requires the
+prerequisite to be selected; never silently select extra writes. Keep
+owner batches intact. Preflight every known accepted target before any
+write. Recheck authority and revision at use. A refusal, partial write or
+missing confirmation stops further submissions. Show what each owner
+confirmed, what is uncertain and what was never attempted. Never retry a
+possibly completed write or promise rollback across owners.
+
+**Done when:** exercise the same checks in native and browser hosts. Deny
+a combined read before the guest sees any bytes, including when both
+single-role tools have immediate apply grants. Refuse a stale second target
+without writing the first. Accept one independent change alone, reject an
+orphaned dependent change, and lose confirmation after the first write
+without submitting the next. The existing host-composed Clip and link
+command is not a guest with joint read access.
 
 ## From a command to an owner result
 
@@ -216,3 +251,4 @@ starts after the editor resolves composition and selection.
   disconnect. Translation and execution have separate disposable workers
   and budgets. Linear memory and wall time do not bound a browser process's
   whole heap. This checks proposals, not product storage or other browsers.
+- 2026-12-30. Scoped joint disclosure and dependency review. No joint world is registered.

@@ -690,6 +690,22 @@ summary = "Translate raw components locally and supervise the workers offline."
 draws_on = ["guest-runtime D12"]
 plans = ["common-authoring"]
 
+[decisions."common-authoring D8"]
+title = "Joint disclosure (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
+area = "The stack"
+summary = "Ask before one invocation sees material from several owners, even in one store."
+draws_on = ["common-authoring D2", "common-authoring D4"]
+plans = ["common-authoring"]
+
+[decisions."common-authoring D9"]
+title = "Joint review (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
+area = "The stack"
+summary = "Review by dependency and report each accepted owner's outcome separately."
+draws_on = ["common-authoring D4", "common-authoring D5", "eidetic:authoring D5"]
+plans = ["common-authoring"]
+
 [decisions."compositor-placement D1"]
 title = "Both motions (Mark, 2026-11-20)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-20_compositor_placement_plan.md"
