@@ -51,7 +51,7 @@ impl Serve for Binding {
 }
 
 pub struct Routes {
-    pub large: Option<Arc<crate::large::Probe>>,
+    pub large: Option<crate::bridge::Delivery>,
     projection: Queue,
     settings: Queue,
 }

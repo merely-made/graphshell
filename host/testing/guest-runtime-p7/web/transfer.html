@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>P6 keyframe qualification</title>
+<pre id="summary">Running the receiver…</pre>
+<script type="module">
+  import { PulleyHost, SLOT } from './pulley-host.js';
+
+  async function run() {
+    const load = async path => new Uint8Array(await (await fetch(path)).arrayBuffer());
+    const host = await PulleyHost.create(await load('/host'));
+    await host.load(SLOT.transfer, await load('/component'));
+    const response = await fetch('/keyframe');
+    const nodes = Number(response.headers.get('X-Graph-Nodes'));
+    await host.keyframe(response);
+    const rows = [];
+    // First stage only, then open the same graph twice on the same host.
+    for (const scenario of [1, 0, 0, 2, 3, 4]) {
+      const start = performance.now();
+      const report = await host.transfer(nodes, scenario);
+      rows.push({ report, ms: performance.now() - start });
+    }
+    return { rows, switches: await host.close() };
+  }
+
+  try {
+    window.__result = await run();
+  } catch (error) {
+    window.__result = { error: String(error?.stack ?? error) };
+  }
+  document.getElementById('summary').textContent = JSON.stringify(window.__result, null, 2);
+</script>

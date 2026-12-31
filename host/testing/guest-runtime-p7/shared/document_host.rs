@@ -204,10 +204,10 @@ impl Default for Limits {
     }
 }
 
-struct Watched {
-    inner: StoreLimits,
-    peak_bytes: usize,
-    denied: u32,
+pub(crate) struct Watched {
+    pub(crate) inner: StoreLimits,
+    pub(crate) peak_bytes: usize,
+    pub(crate) denied: u32,
 }
 
 impl ResourceLimiter for Watched {

@@ -1,0 +1,24 @@
+package test:bounded@0.1.0;
+
+// Private qualification surface. Do not mount as an application service.
+interface keyframes {
+    read: func() -> tuple<stream<u8>, future<result<_, string>>>;
+}
+
+world transfer {
+    import keyframes;
+    export keyframes;
+}
+
+// Staging cannot publish. The host checks the result, envelope and grant.
+interface staging {
+    append: func(chunk: list<u8>) -> bool;
+    pause: async func();
+}
+
+world receiver {
+    import keyframes;
+    import staging;
+    export progress: async func() -> u64;
+    export consume: async func(expected: u64, capacity: u32) -> result<u64, string>;
+}

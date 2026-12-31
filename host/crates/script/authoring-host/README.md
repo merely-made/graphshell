@@ -24,6 +24,15 @@ byte-tool, tree-tool, statement-tool and arrangement-tool.
 - Use the shared dispatcher for compound requests. Its ordered outputs say
   which targets to revisit. An application result is not a durable save.
 
+For named commands, keep `command::Operation` in the host catalog. On
+activation, bind its offer to the program revision and provider generation.
+Pass only `Offer::invocation()` through Hest. Keep the live target and
+permissions on the host and recheck them after prompts. Carry the pending
+ticket with the owner work. Finish against that ticket and the current
+binding generation. The caller keeps the typed receipt; a partial write
+or a lost confirmation does not become Hest `Done`. Queued submissions
+remain pending until the owner replies.
+
 ## Running the component test
 
 With the repository's normal Cargo target directory and the wasm32-wasip2

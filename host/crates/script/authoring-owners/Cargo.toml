@@ -1,0 +1,24 @@
+[package]
+name = "authoring-owners"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+authoring-host = { path = "../authoring-host" }
+genet-source-owner = { version = "0.1.0", git = "https://github.com/merely-made/genet.git", branch = "main" }
+mere.workspace = true
+oxrdf = { version = "0.3", features = ["rdf-12"] }
+pandect.workspace = true
+proofs.workspace = true
+
+[dev-dependencies]
+kernel.workspace = true
+muniment.workspace = true
+pollster = "1"
+tempfile = "3"
+
+[lints]
+workspace = true

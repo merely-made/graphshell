@@ -1,6 +1,15 @@
 //! Qualification only. Keep the RC and Yamux out of product dependency trees.
 #![cfg(any(target_os = "linux", windows))]
+mod corpus;
 mod door;
+mod generated {
+    wit_bindgen_wrpc::generate!({
+        path: "../../../crates/graphshell-endpoint/tests/streaming/wit",
+        world: "transfer",
+        generate_all,
+    });
+}
+mod bridge;
 #[path = "../../../../crates/graphshell-endpoint/tests/streaming/fixture.rs"]
 mod fixture;
 mod large;
@@ -43,7 +52,7 @@ async fn start_with(
     mode: Mode,
     endpoint: FixtureEndpoint,
     allowance: usize,
-    large: Option<Arc<large::Probe>>,
+    large: Option<bridge::Delivery>,
 ) -> (Client, Run) {
     let (client, server) = door::open(mode).await;
     let (client, requests) = wire::metered(client);

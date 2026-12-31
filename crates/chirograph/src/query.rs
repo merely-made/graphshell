@@ -1,4 +1,7 @@
 use super::*;
+#[path = "query/fragments.rs"]
+mod fragments;
+pub use fragments::*;
 
 pub const MAX_QUERY_TEXT_BYTES: u32 = 64 * 1024;
 
@@ -15,6 +18,8 @@ pub struct QueryRequest {
     pub offset: u64,
     pub result: Option<ContentHash>,
     pub max_bytes: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accept: Option<QueryTransfer>,
 }
 
 impl QueryRequest {
@@ -25,6 +30,7 @@ impl QueryRequest {
             offset: 0,
             result: None,
             max_bytes: 0,
+            accept: None,
         }
     }
 
@@ -32,6 +38,7 @@ impl QueryRequest {
         previous.next_offset().map(|offset| Self {
             offset,
             result: Some(previous.result),
+            accept: self.accept.map(|_| QueryTransfer::QueryV3 { byte: 0 }),
             ..self.clone()
         })
     }
@@ -121,6 +128,7 @@ pub struct PreparedQueryResult {
     variables: Vec<String>,
     rows: Vec<QueryRow>,
     address: ContentHash,
+    fragment: Option<(u64, String)>,
 }
 
 impl PreparedQueryResult {
@@ -130,6 +138,7 @@ impl PreparedQueryResult {
             variables,
             rows,
             address,
+            fragment: None,
         }
     }
 

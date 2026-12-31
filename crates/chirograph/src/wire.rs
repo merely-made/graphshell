@@ -1,6 +1,6 @@
 use std::fmt;
 
-use cbor_core::{DecodeOptions, Value};
+use cbor_core::{DecodeOptions, Value, serde::DeserializeError};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -31,12 +31,20 @@ pub fn encode<T: Serialize>(value: &T) -> Result<Vec<u8>, WireError> {
         .map_err(|error| WireError::Value(error.to_string()))
 }
 
+/// Read one strict CBOR item. A visitor can see a prefix before a later
+/// byte error is found. Only a successful return validates the whole item.
+///
+/// # Errors
+///
+/// Invalid bytes give [`WireError::Malformed`] even if the type rejects
+/// an earlier field. [`WireError::Value`] means the CBOR itself was valid.
 pub fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, WireError> {
     DecodeOptions::new()
-        .decode(bytes)
-        .map_err(|error| WireError::Malformed(error.to_string()))?
-        .deserialized()
-        .map_err(|error| WireError::Value(error.to_string()))
+        .deserialize_classified(bytes)
+        .map_err(|error| match error {
+            DeserializeError::Decode(error) => WireError::Malformed(error.to_string()),
+            DeserializeError::Value(error) => WireError::Value(error.to_string()),
+        })
 }
 
 #[derive(Debug)]

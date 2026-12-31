@@ -365,6 +365,8 @@ pub const KNOT_CLIP_INSERT_INTENT: &str = "knot.clip.insert";
 pub const KNOT_CLIP_INSERT_SCHEMA: &str = "knot.clip.insert/v1";
 
 pub const KNOT_CLIP_INSERT_SCHEMA_V2: &str = "knot.clip.insert/v2";
+pub const KNOT_CLIP_RECEIPT_INTENT: &str = "knot.clip.insert-with-receipt";
+pub const KNOT_CLIP_INSERT_SCHEMA_V3: &str = "knot.clip.insert/v3";
 
 pub const KNOT_TRANSCLUSION_RESOLVE_INTENT: &str = "knot.transclusion.resolve";
 pub const KNOT_TRANSCLUSION_RESOLVE_SCHEMA: &str = "knot.transclusion.resolve/v1";
@@ -434,6 +436,7 @@ mod text_payloads;
 
 pub use text_payloads::{
     DerivedCacheInfoV1, DerivedTextV1, EditableTextV1, InsertKnotClipV1, InsertKnotClipV2,
+    InsertKnotClipV3, KnotClipReceiptV3,
     KnotClipArtifactRoleV1, KnotClipArtifactV1, KnotClipFidelityV1, KnotClipObservedEdgeV1,
     KnotClipSelectorV1, KnotEffectV1, NativeGlyphV1, SaveTextV1, TextEncoding,
 };
@@ -451,8 +454,8 @@ pub use retained::{
 mod query;
 
 pub use query::{
-    MAX_QUERY_PAGE_BYTES, MAX_QUERY_TEXT_BYTES, PreparedQueryResult, QueryPageError, QueryRequest,
-    QueryResponse, QueryRow,
+    MAX_QUERY_PAGE_BYTES, MAX_QUERY_TEXT_BYTES, PreparedQueryResult, QueryAssembly, QueryDelivery,
+    QueryFragment, QueryPageError, QueryRequest, QueryResponse, QueryRow, QueryStep, QueryTransfer,
 };
 
 #[path = "carrier.rs"]

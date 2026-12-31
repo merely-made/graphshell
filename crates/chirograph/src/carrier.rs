@@ -80,6 +80,7 @@ pub enum CarrierResponseBody {
     RetainedPages(Box<RetainedPagesResponse>),
     #[serde(rename = "QueryV2")]
     Query(Box<QueryResponse>),
+    QueryV3(Box<QueryFragment>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

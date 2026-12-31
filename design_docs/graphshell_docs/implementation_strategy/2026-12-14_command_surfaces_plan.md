@@ -1,6 +1,10 @@
 # Commands, readings and customizable surfaces across the stack
 
-**Status: in progress, 2026-12-25.** D1 to D28 record the rulings.
+**Status: in progress, 2026-12-30.** D1 to D39 record the rulings.
+[Button authoring](#c6c-author-buttons-and-groups),
+[block-based panes and saved queries](#c6d-block-based-panes-and-saved-queries)
+and [composable interfaces](#c6e-composable-interfaces)
+are planned.
 Incipit runs linear entries. C2, C7 and C8 describe the remaining
 application workflow and export work. The contracts
 and tests below describe work to build. A button, menu, shortcut, omnibar
@@ -228,7 +232,145 @@ the four-study composition and the [product checks](#adoption-and-acceptance-by-
 
   Links: area The stack · draws on command-packs D1, command-surfaces D1, command-surfaces D18, command-surfaces D26, pane-workspace D5 · plans command-surfaces C7 · summary Install a declarative mod or own a local copy while preserving provider requirements.
 
+- **D29. Author a button or group in place (Mark, 2026-12-30).**
+  Refines D2, D12 and D13. Mark asked about “their contour, their shape,
+  scripting them, and even making new buttons by pairing them with scripts
+  and commands and things.” On separating the command from the button,
+  duplicating and editing it in Customize and shaping a group as a unit:
+  “Yeah, I like that. Let's fold that into the command surfaces plan.”
+
+  Links: area The stack · amends command-surfaces D2, command-surfaces D12, command-surfaces D13 · plans command-surfaces C6c · summary Author reusable buttons and groups independently of the commands they present.
+
+- **D30. Adjustable shapes for ordinary buttons (Mark, 2026-12-30).**
+  Refines D29 and applies D13. “Stick to adjustable shapes for ordinary
+  buttons. Leave freeform outlines to custom controls.”
+
+  Links: area The stack · draws on command-surfaces D13, command-surfaces D21 · amends command-surfaces D29 · plans command-surfaces C6c · summary Adjust a standard button shape with parameters and reserve freeform outlines for custom controls.
+
+- **D31. One group with independently operable regions (Mark, 2026-12-30).**
+  Refines D29 and applies D13. “Draw one outer shape and divide it into
+  independently clickable regions, with simple rows and columns as presets.
+  Each region stays keyboard accessible. (Recommended)”
+
+  Links: area The stack · draws on command-surfaces D13, command-surfaces D30 · amends command-surfaces D29 · plans command-surfaces C6c · summary Divide one outline into regions with independent pointer, keyboard and assistive actions.
+
+- **D32. Rebind secondary gestures on the primary row (Mark, 2026-12-30).**
+  Refines D20 and D29. On Turnstone's protected row, Mark chose option
+  3, “Also let me reassign secondary gestures on the built-ins, keeping
+  their original menus accessible another way.” Mark: “3, they are still
+  available through commands/palettes.”
+
+  Links: area The stack · draws on command-surfaces D4, command-surfaces D19 · amends command-surfaces D20, command-surfaces D29 · plans command-surfaces C6, command-surfaces C6c · summary Keep primary navigation and state cues while allowing secondary gestures to change and retaining the original menus as palette commands.
+
+- **D33. Write a named command in the button editor (Mark, 2026-12-30).**
+  Refines D2, D12 and D29. “Let me write or edit a script right there.
+  Save it as a named command that other controls can use. (Recommended)”
+
+  Links: area The stack · draws on command-surfaces D18, command-surfaces D27, command-packs D10 · amends command-surfaces D2, command-surfaces D12, command-surfaces D29 · plans command-surfaces C6c, command-surfaces C7 · summary Author a script in Customize and reference its named command from buttons, menus and shortcuts.
+
+- **D34. Compose panes from indexed blocks and saved queries (Mark, 2026-12-30).**
+  Refines D3, D12 and D29. Mark: “settings should be searchable” and
+  “Let's fold the block-based panes and saved queries into the command
+  surfaces plan too.” Settings is the default arrangement of live blocks.
+  A saved query can fill a whole pane or sit among hand-placed blocks.
+
+  Links: area The stack · draws on command-surfaces D10, command-surfaces D18, pane-workspace D3, pane-workspace D5 · amends command-surfaces D3, command-surfaces D12, command-surfaces D29 · plans command-surfaces C3, command-surfaces C6d · summary Compose searchable panes from reusable blocks and live queries over the same catalog.
+
+- **D35. Settings search scope (Mark, 2026-12-30).** Refines D34.
+  Mark: "Search all available settings, including hidden ones. Offer
+  “This pane” and a wider search across commands and blocks. (Recommended)"
+
+  Links: area The stack · draws on command-surfaces D3, pane-workspace D3 · amends command-surfaces D34 · plans command-surfaces C6d · summary Search all available settings by default with narrower pane and wider library scopes.
+
+- **D36. Use controls in search results (Mark, 2026-12-30).** Refines D34.
+  “Show matching controls you can use right there, under their section
+  headings. Let me expand the surrounding block or jump to its original
+  location. (Recommended)”
+
+  Links: area The stack · draws on command-surfaces D35 · amends command-surfaces D34 · plans command-surfaces C6d · summary Group usable matches under headings with expansion and navigation back to the source block.
+
+- **D37. Hold the active result steady (Mark, 2026-12-30).** Refines D36.
+  “Keep the active row in place until I leave it and any edit is settled.
+  Update the rest live. (Recommended)”
+
+  Links: area The stack · draws on command-surfaces D10 · amends command-surfaces D36 · plans command-surfaces C6d · summary Defer moving or removing the active result until both focus has left and its edit has settled.
+
+- **D38. Personalize a saved query (Mark, 2026-12-30).** Refines D34.
+  “Allow pins and exclusions within that query. Dragging out creates a
+  separate placement of the same control; the query still follows its
+  rules. (Recommended)”
+
+  Links: area The stack · draws on command-surfaces D18, command-surfaces D29 · amends command-surfaces D34 · plans command-surfaces C6d · summary Keep pins and exclusions local to the query and give a dragged-out result a separate placement.
+
+- **D39. Composable interfaces (Mark, 2026-12-28).** Refines D12.
+  “i like the inspect → customize idea. let's flesh out composable interfaces more generally.”
+  “Named properties plus scoped CSS for published parts, with structured layout and behavior editing (Recommended)”
+
+  Offer the same customization model across applications. Owners publish
+  the parts a person can style. Editing an arrangement or changing what
+  a control follows or does uses structured operations. The field names,
+  syntax and examples in C6e are proposals.
+
+  Links: area The stack · draws on command-surfaces D12, command-surfaces D18, command-surfaces D19, command-surfaces D25, pane-workspace D5 · plans command-surfaces C6e · summary Customize published parts with named properties and scoped CSS and edit layout and behavior through structured operations
+
 ## Findings
+
+**2026-12-30.** In `turnstone/src/settings_pane/`, `arrangement.rs`
+already moves, groups, hides and duplicates managed rows. The validator
+in `arrangement/validation.rs` accepts only `turnstone.setting` for new
+components. `view.rs` places eight other sections ahead of the managed
+rows, from pack controls through site controls. `composition.rs` appends
+scope, movement and mutability to each row label. Those are structured
+fields in `cambium/crates/system/surface-api/settings.rs`, not search
+terms to recover by parsing the rendered label. Its `SettingSpec` carries
+a value but lacks a default for comparison. A “changed” filter needs
+information from the owner, not a guess based on an empty field.
+
+`knot-editor/crates/knot-document/src/readout.rs` uses Illume for outlines
+and folds and Nematic for Djot rendering into Inker blocks. Turnstone
+already depends on those tools. Cambium's `BlockEditor` accepts text
+commands; its `composition::Composition` separates keyed components from
+placement. A live settings block needs the latter even when its help
+text uses the former.
+
+[LiveViewRecord](../../../host/crates/graphshell/graphshell-host/src/live_view.rs)
+binds a provider, scope and cursor to a
+[ViewIntent](../../../host/crates/incipit/src/view.rs). Neither defines
+the block catalog query in C6d. Keep the named query in the C3 library
+and reference it from the pane rather than copying resolved rows into
+view state.
+
+**2026-12-30.** Turnstone builds its toolbar separately from its catalog.
+`turnstone/src/app/command_pack_arms.rs` lists pack commands by ID and
+runs them through the [pack host](../../../host/crates/script/command-packs/src/host.rs).
+`turnstone/src/chrome_view/toolbar.rs` constructs items in Rust.
+In `turnstone/src/chrome_view/history_button.rs`, `history_at` tests the
+placed rectangle of each direction. Painting a curved seam alone would
+leave the old rectangles deciding which history opens. The same file's
+`open_history_menu` takes a direction and looks up a control. It does
+not supply the independent palette entry required by D32.
+
+**2026-12-28.** [Hest commands](../../../crates/hest/src/menu/mod.rs)
+and [invocations](../../../crates/hest/src/invocation.rs) describe actions.
+[Incipit](../../../host/crates/incipit/src/application.rs) checks versioned
+roles, workspaces and live offers. Its current definition rejects unknown
+fields. [Arrangement](../../../host/crates/incipit/src/forme/arrangement.rs)
+has stable nodes and typed edges, and
+[Platen](../../../host/crates/platen/platen/src/lib.rs) projects tiles.
+C6e needs a part declaration and a way to trace a rendered occurrence
+back to its definition. A command ID cannot identify which copy a
+person picked. The C6e sample is outside today's application schema.
+
+**2026-12-28.** Cambium's
+`cambium/crates/cambium/control-tokens/src/lib.rs` describes typed tokens.
+`cambium/crates/cambium/cambium/src/control_token_settings.rs` generates
+`Application`, `LocalOnly` settings. Pelt's
+`cambium/ports/pelt/desktop/appearance_tokens.rs` emits overrides on
+`:root`. A narrower edit needs an explicit placement owner and a scoped
+renderer. `cambium/crates/system/surface-api/settings/revisioned.rs`
+guards a write to one setting by owner, domain and revision. That guard
+alone cannot make a group of writes atomic. See
+`cambium/design_docs/cambium_docs/technical_architecture/control-tokens.md`.
 
 **2026-12-21.** The loader's [implementation types](../../../host/crates/script/document-host/src/mod_loader/loader/types.rs)
 are Native, Wasm and Lua. Its [contribution list](../../../host/crates/script/document-host/src/mod_loader/loader/contributes.rs)
@@ -761,7 +903,8 @@ policy admits. Importing an arrangement on another device cannot install a
 provider, acquire a grant or revive an armed recorder.
 
 Give each operation, published reading, provider, preset, sequence, widget,
-placement, surface, slot, reusable binding, link and collection a stable key.
+placement, surface, slot, reusable binding, link, collection,
+[block and saved query](#c6d-block-based-panes-and-saved-queries) a stable key.
 Inline rules belong to their parent. Type the edges: implements, invokes,
 reads, displays, contains (ordered), bound to, selected for and member of.
 A placement is a particular occurrence; moving or deleting it must not edit
@@ -907,12 +1050,13 @@ and compatible event types. Separate draft, preview, commit and cancellation.
 A read-only meter can have zero commands. A zoom control can read one value
 and offer several commands. A single command can appear in several widgets.
 
-**Toolbars (D20).** Protect one non-replaceable primary navigation row under
+**Toolbars (D20, D32).** Protect one non-replaceable primary navigation row under
 Turnstone D34 (top or bottom), keeping traffic lights, caption buttons, drag
-regions, location pressure and trust indication with the host. Allow
-additional named toolbars to dock independently at any window or pane edge
-as ordered surfaces of stable placements with orientation, overflow policy
-and compact alternatives. Each secondary toolbar carries an explicit C1a
+regions, location pressure and trust indication with the host. Within
+the row, [style and group buttons and rebind secondary gestures](#c6c-author-buttons-and-groups).
+Allow additional named toolbars to dock independently at any window or
+pane edge as ordered surfaces of stable placements with orientation,
+overflow policy and compact alternatives. Each carries an explicit C1a
 subject binding (`Own`, `Follow`, `FocusedInOwnSpace`, `Application` or a
 fixed subject) and renders a visible target label whenever bound away from
 active focus so a tool for a pinned page or camera never masquerades as
@@ -950,6 +1094,7 @@ an explicitly pinned provider remains visibly unavailable.
 ### C6a. Compose and inspect in place
 
 **D12.** Inspect selects a UI object without activating it. It is read-only.
+For editing parts, layout and behavior, see [C6e](#c6e-composable-interfaces).
 Reach the same inspector from the object, keyboard, accessibility action
 or library. Show what it displays, follows, controls and affects, which
 presentations fit and where else the definition is used. Distinguish an
@@ -1125,6 +1270,465 @@ the accessibility check fails while keyboard input still works. A queued
 Click cannot stand in for either route. Report Mandrake input separately
 from platform assistive technology and browser checks below. On web,
 exercise the equivalent adjustable control through the accessibility mirror.
+
+### C6c. Author buttons and groups
+
+**D29.** In Customize, put a command on a surface, create a button and
+assign its action, or duplicate a control where it sits. Offer the same
+choices from the library and in place. A draft can be incomplete. Show
+what is missing before Apply. Save the result as a reusable widget or
+keep the edit on this placement (C6a). A group is a widget with keyed
+members. Moving it as a unit preserves each member's identity and target.
+
+| Edit | What changes |
+| --- | --- |
+| Footprint | Size, padding, spacing and compact layout within the available slot. |
+| Contour | The outline of the button or group, distinct from the mark drawn inside it (C5). |
+| Face | Icon, label, palette roles and variants selected by live readings. Preview disabled, pressed, focused and unavailable states. |
+| Behavior | Bind click, secondary click, hold or wheel steps to compatible commands or menus. Show conflicts and keyboard and assistive alternatives (C3–C4). |
+| Action | Refer to a built-in, preset, sequence or script-backed command by stable key. Keep inputs and provider requirements visible. |
+| Context | Choose what the control follows or pins (C1a). Show the resolved target and why an action is unavailable. |
+
+Duplicating the button creates a new placement. Editing its outline
+must not fork the action. Show “used by” before editing a shared definition
+and offer to detach it. A command remains available to a menu, shortcut
+or another workflow when its last button is removed. A script runs as its
+actual provider with the current grants (C7), never as the toolbar.
+Inspection, editing, preview and changes to readings must not invoke it.
+
+**Button outlines (D30).** Choose a shape and adjust its parameters,
+such as the corner radius of a rounded rectangle or the depth of a bevel.
+Save the shape key and parameters. Derive the contour at the displayed
+size so a compact layout does not overwrite the preferred values. The
+ordinary button editor neither edits points and curves nor imports an
+outline. A custom icon (C5) changes the mark inside the button. Freeform
+outlines belong to custom controls under C6a's drawing, input and
+accessibility contract.
+
+**Groups (D31).** Draw one outer shape and divide it into regions.
+Rows and columns are presets. A circular compass can use wedges. Save
+the division and a stable member key per region. A member keeps its
+bindings when the dividing lines move. A shaped group does not require
+a freeform editor on each member.
+
+Use the same transformed, clipped division for painting, hover, press,
+secondary click and hold. A shared edge has one deterministic owner.
+Reject overlapping interiors. A point outside the outline cannot hit a
+member through its bounding box. Resizing or moving between regions
+during a press cannot transfer the gesture to another command (C3).
+Expose the group and each member's role, name, state, focus and actions
+independently. Keyboard and assistive input address members by key,
+without synthesizing a click at the center of a bounding box. Preserve
+every action in compact layouts or labeled overflow (C6).
+
+**Primary navigation (D32).** Restyle and group built-ins while preserving
+their primary actions, live state cues and D20's responsive order. Put
+personal commands in the actions area or on extra bars. Secondary click
+and hold can be reassigned independently. Show the effective bindings in
+help and restore the defaults through Customize.
+
+Expose the original menus as named commands in the palette, independent
+of those bindings. For Turnstone, “Back history” and “Forward history”
+open the same menus as the default gestures. Capture the originating tab
+and arrangement path before focus enters the palette. Revalidate them on
+use. Do not synthesize a press, require a visible button or navigate just
+by opening the menu. A stale choice cannot jump to a different tab.
+
+**Script authoring (D33).** Beside the action picker, create or edit a
+script without leaving the button draft. Name the command. Show its
+inputs, owner, required permissions and other uses. Edit the shared source
+or fork a separately named command and rebind this button. The button
+stores a reference, never its own copy of the source. Personal placement
+edits cannot rewrite an installed pack (D18).
+
+Save through the command's authoring and admission route (C7). Make the
+named command discoverable to other controls, menus and shortcuts. Report
+missing runtimes and refused revisions in place. Keep the last admitted
+revision distinguishable from a failed edit. Cancelling a draft must
+neither publish a command nor change an existing binding.
+
+**Done when:** make a “Clip to notebook” button beside Read (C6a). Click
+to clip to a pinned note. Hold to choose a different destination for
+one clip. Release and dismissal must not also clip to the pinned note.
+Change focus to Map and verify the named source and destination, then
+revoke the destination during the prompt and check that neither note
+changes. Exercise the same command from a shortcut and a menu.
+
+Apply [C6a](#c6a-compose-and-inspect-in-place) with the Inspector closed.
+Each surface obtains its own offer. While the picker is open, edit the
+shared script: the running call keeps its original revision (D27). In a
+separate run, open another arrangement that keeps Read but replaces the
+source documents (`turnstone/design_docs/2026-12-01_graphshell_synthesis_plan.md`
+D125). Refuse the stale source without writing to either note.
+Check evidence and partial completion
+against the [authoring handoff](2026-12-29_common_authoring_plan.md#from-a-command-to-an-owner-result).
+
+Place the button twice. Reshape one copy, cancel and check both. Apply
+a local radius change, switch icons, shrink the toolbar and reopen it at
+full width. Check the saved radius on that copy alone. Verify an imported
+icon cannot replace the outline. Edit the shared command, detach one copy
+and reopen the workspace. Verify which edits follow each definition. Remove
+both buttons and invoke the command from the shortcut. Remove its provider:
+the shortcut must report the missing dependency rather than run a namesake.
+
+Join Back and Forward as two halves of a lozenge. Check each side of
+the seam with pointer, touch, keyboard and assistive actions. Each half
+retains its own name, focus, availability, menu and live single or double
+arrow (Turnstone synthesis D127–D129). Opening a menu must not navigate
+on release. Cross an arrangement and return; the arrows must follow
+the new destinations, even after the group is resized and restored.
+Change a row to a column and then a circular compass. Pick a point
+inside one wedge and inside a neighbour's bounding box. Check that only
+the visible wedge responds. The same test must fail with rectangle-only
+routing. Check the seam, a transparent corner, an overlay, focus travel
+and cancellation during a resize.
+
+Rebind secondary click and hold on both directions to non-navigation
+commands. Each binding fires once without navigating on release. From
+the palette, open both original menus with the row compacted. Check that
+the same pages and arrangements appear and that dismissal leaves history
+untouched. Change the originating tab before choosing a destination and
+verify refusal. Reset and repeat with the default gestures.
+
+Write a script in Customize. Cancel once, then save and bind its named
+command to two buttons and a shortcut. Confirm the editor lists all three
+uses. Edit the shared script and verify all three follow the admitted
+revision. Fork for one button and verify the other two stay together.
+Reject a revision and revoke a grant. Check the displayed reason and
+that neither preview nor the refused code produces an effect.
+
+### C6d. Block-based panes and saved queries
+
+**D34.** Treat Settings as the application's authored arrangement of
+blocks. In Customize, place the same blocks in a personal pane, move a
+section as a unit, fold it, link to it or restore the application layout.
+Keep layout undo separate from changing a setting. Editing a pane's
+contents does not rearrange its tiles or change the base activity.
+
+For example, group Turnstone's four controls from
+`turnstone/src/settings_provider/omnibar.rs` under **Omnibar**. Explain
+what Enter does once, then label the two choices **While reading** and
+**On the map**. Keep the search provider and custom address together.
+Move routine scope and movement details to filters and Inspect. Leave
+the effective target, consequential warnings and pending edits visible.
+
+| Part | What it owns |
+| --- | --- |
+| Block definition | Qualified key, kind, semantic heading, description, aliases, tags, subject, provider, relationships and supported presentations. Refer to child blocks, commands, readings and setting bindings by key. |
+| Placement | Its own key, parent, manual order, presentation overrides and C1a context rules. Two placements can address the same setting without sharing focus or drafts. |
+| Saved query | Stable key, source and scope, search terms, typed filters, grouping, sort keys, presentation, pins and exclusions. Save the rule, not today's results. |
+| Current view | Resolve admitted matches, availability, effective state and actions against the current owner. Keep focus, scroll, folds and unfinished edits with the view. |
+
+**Composition.** Use Knot's text tools for explanatory prose, headings
+and annotations. Derive the pane outline from keyed sections, including
+sections without prose. Text offsets are local to a text block.
+Use Cambium's keyed controls for settings, forms, buttons and groups
+(C6c), readings, instruments, tables, lists, trees and embedded previews.
+Reordering a form must keep its fields, validation and actions together.
+Resolve each setting through its provider reference and setting ID.
+Keep specialized actions such as Network changes on their typed routes
+(`turnstone/src/settings_provider/owner/typed.rs`). Preserve existing
+component keys, hidden rows, group order and bindings on first open.
+Only the owner can validate and apply a change. Text, sorting, unfolding
+and query refresh cannot write settings or invoke commands.
+
+**Index and views.** Derive a searchable index from C3 declarations and
+permitted metadata, independent of which rows are mounted. Include aliases
+such as “address bar” for Omnibar. Distinguish a control's definition from
+the places it appears. Offer grouping and sorting by section, name, subject,
+provider or scope, with stable keys to break ties. Clearing a filter or
+sort restores manual order. Provide links to the block and its occurrences.
+
+Save a search as a named pane or embed it between manual sections. A
+personal reading pane could put a fixed zoom dial above **Commands for
+Read** and **Changed from defaults**. Compare effective values with
+defaults supplied by the owner; an explicit override equal to the default
+is a different question. Distinguish an unknown default from a match.
+Allow the same results as an outline, table or control panel. Follow
+[pane workspace W2–W4](2026-12-19_pane_workspace_plan.md#w2-sources-arrangements-and-independent-views)
+for source, view and projection. Use D18 for definitions and C7 for
+sharing. Keep a query's generated rows out of its own input catalog.
+Key a result by query placement and matched identity, never its rank.
+Explain which filters matched. A provider with no matches, an unavailable
+source and a loading query are different states.
+
+Apply C1a disclosure before matching, counting or suggesting. Exclude
+private values from the text index. Refresh on relevant catalog, binding,
+permission and owner revisions. Withdraw inaccessible results and stale
+offers even during an edit. A saved query cannot restore a grant, switch
+to a different source on failure or export its live results.
+
+**Search (D35–D36).** Start with all available settings. A setting hidden
+by a layout is still searchable; a setting the owner cannot disclose is
+not. **This pane** narrows to the pane's contents, including folded and
+offscreen sections. Widening the search includes commands and blocks.
+Changing scope does not rearrange the pane.
+
+Show the section heading and matching controls first. Edit a result
+through the same owner and validation as in its source block. Expand
+in place for surrounding context or jump to the original location.
+Keep expansion local to the results. For a hidden setting, identify its
+home section without silently making the placement visible again.
+
+**Live results (D37).** Keep background updates from moving the active
+row as other matches arrive, move or leave. Preserve its focus, caret and
+draft. Reconcile its position or removal against the latest results
+only after focus has left the row and the edit is settled. Leaving
+while Apply is pending is insufficient, as is a successful Apply while
+focus remains. A rejected edit with a retained draft still needs attention.
+This hold never extends disclosure or write access (C1a).
+
+**Pins and exclusions (D38).** Store these against stable result identities
+on the named query. They survive a re-sort and do not change other queries
+or the catalog. Distinguish pinning a result from pinning its provider or
+subject. Dragging a result out, or using the equivalent keyboard action,
+creates a new placement referring to the same control. It copies neither
+the draft nor a live offer. It does not pin, exclude or remove the result.
+
+**Done when:** find the same Omnibar controls by heading, alias and
+setting ID. Move the block, rename its heading and follow the old link.
+Duplicate it, apply a change in one copy while the other has a draft,
+and check the owner value and the second draft separately. Restore
+the layout without undoing the setting. Include Network and Site Data
+from outside the current managed rows.
+
+Hide an Omnibar setting. Find it in the default search, edit it there,
+expand the block and follow its source link. Verify that clearing search
+restores the hidden layout. Compare **This pane** and the wider scope.
+In a narrow pane, compare the initial “address bar” results with the
+expanded section. Check that a match is usable without scanning unrelated
+controls and that warnings and the target remain legible.
+
+Reset a match in **Changed from defaults** while other rows re-sort.
+Test both event orders: leave before confirmation and confirm before
+leaving. Check the row remains until both have happened. Repeat with
+a rejected write, then revoke access and check withdrawal.
+
+Pin one result and exclude another. Reorder and reopen the query; check
+a second query over the same catalog is unchanged. Drag a third match
+to a manual section. Make it stop matching and match again. The manual
+placement survives, and the result returns exactly once.
+
+Save, embed and reopen a query. Add a matching extension command,
+rename it, remove its provider and restore it. Check membership and
+order without recreating unrelated controls. Switch subject and revoke
+access; check search results, counts, suggestions and keyboard focus.
+Show the same composition and search behavior on Inspect, Arrange,
+Memory, Places, command configuration and extension management. Verify
+keyboard, assistive and non-drag editing routes and narrow layouts.
+
+### C6e. Composable interfaces
+
+**D39.** Inspect a value and open **Actions**.
+From the percentage on Turnstone's page zoom dial, put a readout in the
+status bar. Leave the dial where it is. Give the readout larger figures
+and two step buttons in a wide pane. In a narrow pane, keep the percentage
+and put the steps in its menu. All three presentations follow the same
+page. Removing the readout leaves the dial, zoom level and shortcuts alone.
+
+The useful unit can be smaller than a widget. Take a value, an action,
+a group or a relationship and give it another presentation. Compose a
+reading strip from a page's zoom, a selection count and a clipping action.
+Each part keeps its own source and authority. Saving the strip as a
+reusable definition exposes those choices as parameters. A second instance
+can follow another pane. Show which instances still follow the definition
+and which have local changes.
+
+Use [C6c](#c6c-author-buttons-and-groups) for shaped controls and
+[C6d](#c6d-block-based-panes-and-saved-queries) for blocks, queries and
+their occurrences. Both expose the same inspection path. The stack design principle (D1), toolkit interaction and host adapter
+tests belong to
+`cambium/design_docs/cambium_docs/implementation_strategy/2026-12-30_inspect_customize_plan.md`.
+
+#### Inspect a part
+
+Enter Inspect from the current focus, a pointer pick, an accessibility
+action or the library. Consume the inspection gesture, including its
+release. Never trigger the underlying control. Show a path such as
+**Reading pane → Status bar → Page zoom → Value**. Move up to the group,
+down to a part, across to another use or along a connection. Keep the
+original subject when the inspector takes focus. Include disabled controls
+and things currently in overflow in the navigable list.
+
+| Section | Inspector details | Explicit edit in Customize |
+| --- | --- | --- |
+| Source | Reading, unit, source rule, current permitted subject and freshness | Follow a different compatible source, pin a subject or change the presentation |
+| Action | Action, target, provider, effect, shortcut and reason if unavailable | Add a button, bind a key or connect a compatible operation |
+| Appearance | Named part, active state, winning declaration, inherited value and any host adjustment | Change a named property or edit a scoped rule |
+| Placement | Slot, order, available space, chosen variant and overflow reason | Move, duplicate, group, dock or choose an alternate layout |
+| Dependencies | Owner, scope, followers, overrides and protected parts | Edit this placement, edit the definition when authorized or detach a copy |
+
+Offer the same actions in a keyboard list. A private source can explain
+an unavailable value without revealing its identity. A transient hit with
+no published key can be described for this frame. Offer a durable edit
+only on a published ancestor or part.
+
+For a relationship, follow either end with
+[W3a](2026-12-19_pane_workspace_plan.md#w3a-inspect-relationships-and-wire-panes).
+[W4a](2026-12-19_pane_workspace_plan.md#w4a-the-reservoir-on-canvas)
+traces a pane's results through a query, a scene or a field back to its
+sources. Pane workspace D13 covers the cross-application choice.
+
+#### What an application publishes
+
+Join C1a, C3 and C6d through these **proposed records**. Extend the
+existing placement and block records. Keys are qualified by publisher.
+Keep translated names, tree positions and rendered element IDs out of
+saved references.
+
+| Record | Fields and lifetime |
+| --- | --- |
+| Part declaration | Definition key and version, local part key, parent, role, public states, editable properties with types and bounds, compatible readings and actions, allowed child slots and supported variants |
+| Placement | Stable placement key, definition reference, parent slot, order, variant rules, context bindings, links and sparse overrides. A duplicate gets new placement keys and retains references to shared definitions |
+| Mounted part | Host, surface, placement path, local part key, occurrence and generation, frame, bounds and semantic target. Valid for inspecting this showing only |
+| Explanation | Property or binding, candidates with their sources, resolved value or refusal, limiting rule and affected uses. Compute from the current admitted view and redact before display |
+| Draft | Owner, scope, base revision or source guard, target keys, edits with prior values and validation results. The text and visual editors share it |
+
+**Graphshell owns the composition contract and this plan.** It defines
+what survives moving, copying, reconnecting and sharing a control. The
+host joins the declarations to current offers, checks authority and
+projects the arrangement. Keep the contract usable without a GUI. Use
+the [pane workspace](2026-12-19_pane_workspace_plan.md#boundaries)
+where present.
+
+**Cambium owns the shared inspector and editing controls.** It presents
+the component metadata, resolves CSS, lays out the result and handles
+input, focus and accessibility. An app can supply a local catalog and
+settings provider without loading Graphshell's host workspace.
+Scenograph supplies scene appearances and their bounds. Each app
+publishes its supported parts, slots, states and actions.
+
+To resolve a pick, join the current mounted part to its placement, then
+its definition, bindings and current offers. A repeated row or mirrored
+widget needs its own occurrence. Refuse a stale generation before routing
+input. A style for one row requires a stable key that the owner agrees
+to persist. A list index can never substitute for one.
+
+#### Three ways to edit the same part
+
+**Appearance.** Generate controls from named properties. Allow scoped CSS
+over published parts and states. Show the applicable rules in order, the
+value after variable resolution, its source and any limit that changed
+it. Editing a control changes its declaration in the draft. If a rule
+wins instead, show that rule and offer to edit it. Clearing an override
+reveals the next applicable value. Preserve expressions and comments
+when changing one field.
+
+For example, follow the shell control height from Tabard's measure
+through the shell default and any app override to a local rule. Apply
+the host's minimum target size last and report both requested and used
+heights. Resolve competing CSS rules with the same cascade in the
+preview and the running surface. Report the source declaration and any
+host constraint separately.
+
+**Layout.** Move or copy a placement into an advertised slot. Check
+accepted roles, capacity, ancestry and ordering before preview. Change
+the order, grouping, docking, compact variant or overflow destination
+through the same operations from a drag, a keyboard list or text.
+Select a variant from the space the parent allocates, independent of the
+child's resulting size. Keep one active control and one focus target
+through a variant switch. Restore the last usable arrangement on failure.
+
+**Behavior.** Bind an admitted reading to a compatible presenter.
+Offer a readout even when the owner offers no write. Adding adjustment
+buttons requires matching actions and units. Expose **Connections**
+from C6a. Moving or restyling preserves the subject rule. Changing that
+rule previews the old and new targets. Validate live authority again
+on invocation. A copied control carries no live target or permission.
+
+**Illustrative TOML and CSS for one placement.** This is a proposed
+editor representation. The part names and bindings are examples.
+The host supplies the placement boundary for the stylesheet.
+
+```toml
+[placement.reading_zoom]
+definition = "reader:page-zoom"
+slot = "reading-pane:status"
+follow = "active-page-in-this-pane"
+wide = "value-and-steps"
+compact = "value-and-menu"
+```
+
+```css
+[part="value"] {
+  font-size: 18px;
+  color: var(--tabard-color-text);
+}
+[part="steps"] {
+  --cambium-shell-control-min-height: 36px;
+}
+```
+
+Publish a versioned list of selectors, properties, states and permitted
+value types for each part. Resolve selectors inside the chosen scope.
+Check variable references and their final values. Reject a rule that
+escapes the scope, loads resources, probes private state or overrides
+protected focus, input or trust affordances. Keep invalid text available
+for repair alongside the last valid preview. CSS can affect measurements.
+It cannot reparent controls, assign actions or select a private subject.
+Render a custom-painted part through the same validated role values only
+where the renderer advertises a mapping. Show unsupported rules. Keep
+host chrome, guest document styles and nested providers in separate
+scopes. A replacement inspector remains subject to D19. The host retains
+an independent inspection and recovery path.
+
+#### Apply, undo and reuse
+
+1. Choose **what** to change and **where** to save it independently.
+   Editing a placement, changing a shared definition and detaching a copy
+   have different followers. C3's scope and movement rules govern storage.
+   An app-wide token stays app-wide. A pane-specific style needs a
+   separately supported placement override. Show the affected uses before
+   Apply. Keep the shared definition intact on a personal edit.
+2. Preview an isolated draft with allowed observations. Publish geometry,
+   hit targets and accessible bounds together. A preview cannot dispatch
+   a command, acquire a new grant or write through a settings provider.
+   Cancel restores the current live arrangement. Re-resolve it if the
+   source changed during preview.
+3. Apply one guarded edit in one owning scope. Validate the part version,
+   bindings, slots, style and current owner revision. On conflict, show
+   the changed keys and retain the draft. Separate writes to different
+   owners visibly. Reuse the owner's revision guard for a setting.
+   A multi-part edit needs one definition write or an owner transaction.
+   Undo checks the resulting revision and reverses just that edit
+   against current data. See
+   [workspace authoring](2026-12-19_pane_workspace_plan.md#capabilities-and-done-conditions)
+   for project sources.
+4. Reuse a definition, copy it with new identity or export a reviewed
+   arrangement under C7. Preserve required versions, named roles and
+   parameters. Omit observations, grants, history and private targets.
+   On import, show resolved, missing and incompatible parts before Apply.
+   Apply explicit migrations by key and version. Retain unavailable
+   declarations for repair. Never redirect by label.
+   Keep a host-owned route to disable overrides and recover the built-in
+   interface, including when reopening a broken arrangement.
+
+#### Done when
+
+- **One reading, several controls.** Run the opening example with two
+  pages and a graph camera. Inspect, duplicate, restyle, resize and cancel.
+  Verify zero zoom requests and saves. Apply the arrangement, then use
+  one step and observe one request to the intended page. Remove the copy
+  and verify the original still works. Repeat by keyboard and accessible
+  actions on native and web hosts.
+- **Independent edits.** Change a shared style with two followers and
+  one detached copy. Override one follower, edit the definition again
+  and clear the override. Inspect the winning rule at each step. Switch
+  between text and controls. Undo the layout after a zoom change. Keep
+  the live zoom, caret, focus and unrelated settings.
+- **A second app.** Use Pelt's settings owner to edit a named shell
+  property and a published part. Exercise the same editor without the
+  Graphshell workspace runtime. Check the local setting survives restart.
+  Transfer just the style to another participating app. Report unsupported
+  parts and verify unrelated controls retain their appearance and actions.
+- **Custom paint and recovery.** Inspect a Turnstone Map label and a
+  recent-item outline. Change a published paint value, then change the
+  Focus rule separately. A page stylesheet cannot reach either. Check
+  revoked data, a replaced owner, a removed part, a malformed draft, high
+  contrast, reduced motion, narrow overflow and keyboard reset. No stale
+  hit or private reading survives. Run the remaining
+  [owner checks](#adoption-and-acceptance-by-owner) for each advertised
+  capability.
 
 ### C7. Package admission and lifecycle
 
@@ -1424,7 +2028,7 @@ the source as commands are added.
 | Owner and seam | Done when |
 | --- | --- |
 | Graphshell contracts, Incipit, mounted views and the graph owner | Two nested guests can offer the same verb without a route collision. Closing or replacing one invalidates only its live offers. The owner's graph row stays scoped to that graph. Exercise local and carried sessions. |
-| Turnstone desktop, web and retained viewer | Run the [zoom dial checks](#c6b-zoom-dial-acceptance). The toolbar, overflow, pointer menu, omnibar, shortcut, scenario runner and applicable pack reach the same command and target. A link under the pointer can differ from the focused page. Test Reload/Stop during a load, Keep/Drop, both histories, a locked graph selection and missing web runtime capabilities. Compare `turnstone/ports/graphshell/src/viewer_commands.rs`. |
+| Turnstone desktop, web and retained viewer | Run the [zoom dial](#c6b-zoom-dial-acceptance), [authored control](#c6c-author-buttons-and-groups) and [block pane](#c6d-block-based-panes-and-saved-queries) checks. The toolbar, overflow, pointer menu, omnibar, shortcut, scenario runner and applicable pack reach the same command and target. A link under the pointer can differ from the focused page. Test Reload/Stop during a load, Keep/Drop, both histories, a locked graph selection and missing web runtime capabilities. Compare `turnstone/ports/graphshell/src/viewer_commands.rs`. |
 | Knot | In `knot-editor/apps/desktop/src/workspace_commands.rs`, keep nested File, Edit, View, Document, Site and Packs groups. Menu, flattened search, toolbar and shortcuts agree about document, editability, disabled reason and actual binding. Reordering cannot turn a saved tree index into another operation. |
 | Woodshed, Hocket, Redshank and Ringdown | Exercise panels and transport in `woodshed/crates/woodshed-views/src/stage.rs` and each port's independent host. Ringdown's `woodshed/crates/ringdown-model/src/{input,command}.rs` has Note and CC, Trigger and Release. Preserve arming, source, learn mode and momentary release through focus loss, disconnect and rebinding. Keep UI work out of audio callbacks. |
 | Cleromancy and Retinue's Signalman | The existing `appearance_view.rs` icon actions share actual state with settings and keyboard activation. Verify per-window targeting and that an unavailable service cannot become enabled by placing its action. |
@@ -1443,12 +2047,14 @@ separately. Include screenshots of the user-visible layouts and a failing
 control per route. Keep captures and diagnostic output outside source.
 
 Publish a user guide covering search, “used by”, editing a shortcut,
-authoring a preset and typed sequence, creating a widget, changing an icon,
-docking, assigning a menu provider, tracing a failed activation and restoring
-defaults. Show how to inspect a reading, customize and undo in one scope,
-connect instruments, resolve a conflict and share an arrangement. Publish
-the extension contracts with compatibility and refusal examples. Update
-each adopting app's own settings and help at adoption.
+authoring a preset and typed sequence, shaping a group, binding a button
+to a script, creating a widget, changing an icon, docking, assigning a menu
+provider, tracing a failed activation and restoring defaults. Show how to
+inspect a reading, customize and undo in one scope, connect instruments,
+resolve a conflict and share an arrangement. Show how to make a personal
+pane from fixed blocks and a saved search. Publish the extension contracts
+with compatibility and refusal examples. Update each adopting app's own
+settings and help at adoption.
 
 ## Progress
 
@@ -1504,3 +2110,20 @@ each adopting app's own settings and help at adoption.
   camera in view during the drag; and the web mirror. The dial follows the
   page in use and cannot be pinned to one. Contributed panes do not yet pass
   modifier keys to a leaf with pointer and wheel input.
+- 2026-12-30: D29 adds button and group authoring to C6c. The checks
+  describe work to build, not a shipped button editor.
+- 2026-12-30: D30 to D33 settle adjustable shapes, divided groups,
+  secondary gestures on the primary row and writing scripts in place.
+  C6c checks the seam, focus on each member, original menus through the
+  palette and shared versus forked commands.
+- 2026-12-30: D34 adds C6d for searchable block-based panes, including
+  Settings as a default layout and saved queries as sections or panes.
+  These are design and acceptance requirements, not shipped controls.
+- 2026-12-30: D35 to D38 settle search scope, inline controls, live row
+  movement and query customization. On visual density, Mark: “I'm a
+  little conflicted, but we can always scale back if it turns out that
+  it's too busy”. C6d calls for comparing compact and expanded results before
+  reconsidering the presentation.
+- **2026-12-30.** Integrated the December 28 composable interface ruling
+  as D39. C6e links control and block authoring to the shared Cambium
+  inspector. The new editor and its acceptance checks are planned.

@@ -6,6 +6,11 @@ component guests as ahead-of-time Pulley32 bytecode. The control uses
 the same Rust host on native Pulley64. The separate projection reference
 runs generated wRPC calls over OS pipes. Only the reference uses the RC.
 
+For [large keyframes](../service-carrier/README.md#large-graph-comparison),
+the separate P6 runner sends the same sealed graph through a fourth
+guest on the compiled native, Pulley64 and in-page Pulley32 hosts. The
+ordinary projection and document checks below do not run that workload.
+
 ## Run
 
 From Graphshell's root, with Rust targets `wasm32-wasip2` and `wasm32-unknown-unknown`,

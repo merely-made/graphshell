@@ -1,6 +1,6 @@
 use std::fmt;
 
-use cbor_core::{DecodeOptions, Value};
+use cbor_core::{DecodeOptions, Value, serde::DeserializeError};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -113,13 +113,11 @@ impl fmt::Display for EnvelopeError {
 
 impl std::error::Error for EnvelopeError {}
 
-fn decode_strict(bytes: &[u8]) -> Result<Value<'_>, EnvelopeError> {
-    DecodeOptions::new()
-        .decode(bytes)
-        .map_err(|error| match error {
-            cbor_core::Error::NonDeterministic => EnvelopeError::NonCanonical(error.to_string()),
-            other => EnvelopeError::Malformed(other.to_string()),
-        })
+fn decode_error(error: cbor_core::Error) -> EnvelopeError {
+    match error {
+        cbor_core::Error::NonDeterministic => EnvelopeError::NonCanonical(error.to_string()),
+        other => EnvelopeError::Malformed(other.to_string()),
+    }
 }
 
 pub fn payload_bytes<P: Serialize>(payload: &P) -> Result<Vec<u8>, EnvelopeError> {
@@ -166,7 +164,9 @@ pub struct Envelope<'a> {
 
 impl<'a> Envelope<'a> {
     pub fn read(bytes: &'a [u8]) -> Result<Self, EnvelopeError> {
-        let mut envelope = decode_strict(bytes)?;
+        // Only the header map is materialized. Its payload is a borrowed
+        // byte string and stays sealed through the digest check.
+        let mut envelope = DecodeOptions::new().decode(bytes).map_err(decode_error)?;
         let map = envelope
             .as_map()
             .map_err(|_| EnvelopeError::Malformed("an envelope is a map".into()))?;
@@ -221,14 +221,23 @@ impl<'a> Envelope<'a> {
         self.payload
     }
 
+    /// Read the typed payload directly from the verified envelope. A
+    /// visitor may see unverified fields; publish only the returned value.
+    ///
+    /// # Errors
+    ///
+    /// Rejects mismatched kinds, invalid or noncanonical CBOR, a value
+    /// incompatible with `P`, or identity different from the header.
     pub fn payload<P: Enveloped>(&self) -> Result<P, EnvelopeError> {
         if self.kind != P::KIND {
             return Err(EnvelopeError::Kind(self.kind.name().to_string()));
         }
-        let value = decode_strict(self.payload)?;
-        let payload: P = value
-            .deserialized()
-            .map_err(|error| EnvelopeError::Payload(error.to_string()))?;
+        let payload: P = DecodeOptions::new()
+            .deserialize_classified(self.payload)
+            .map_err(|error| match error {
+                DeserializeError::Decode(error) => decode_error(error),
+                DeserializeError::Value(error) => EnvelopeError::Payload(error.to_string()),
+            })?;
         if payload.identity()? != self.identity {
             return Err(EnvelopeError::IdentityMismatch);
         }

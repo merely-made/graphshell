@@ -45,15 +45,30 @@ async fn a_browser_reader_joins_through_the_door_and_reads_the_granted_query() {
     let dir = tempfile::tempdir().unwrap();
     let file = |name| dir.path().join(name);
     std::fs::write(file("owner.seed"), "01".repeat(32)).unwrap();
-    std::fs::copy(Path::new(FIXTURES).join("paper-authors.rq"), file("allowed.rq")).unwrap();
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    std::fs::copy(
+        Path::new(FIXTURES).join("paper-authors.rq"),
+        file("allowed.rq"),
+    )
+    .unwrap();
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
     let listen = format!("127.0.0.1:{port}");
     let mut server = Server(
         Command::new(MERE)
             .current_dir(dir.path())
             .args(["--identity-seed", "owner.seed", "serve", "--graph"])
             .arg(Path::new(FIXTURES).join("paper-authors.trig"))
-            .args(["--via", "webrtc", "--allow-query", "allowed.rq", "--invite", "paper.invite"])
+            .args([
+                "--via",
+                "webrtc",
+                "--allow-query",
+                "allowed.rq",
+                "--invite",
+                "paper.invite",
+            ])
             .args(["--listen", &listen])
             .stderr(Stdio::inherit())
             .spawn()
@@ -61,7 +76,10 @@ async fn a_browser_reader_joins_through_the_door_and_reads_the_granted_query() {
     );
     let deadline = Instant::now() + Duration::from_secs(25);
     while !file("paper.invite").exists() {
-        assert!(server.0.try_wait().unwrap().is_none(), "the owner exited early");
+        assert!(
+            server.0.try_wait().unwrap().is_none(),
+            "the owner exited early"
+        );
         assert!(Instant::now() < deadline, "the owner failed to advertise");
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
@@ -73,7 +91,12 @@ async fn a_browser_reader_joins_through_the_door_and_reads_the_granted_query() {
         let (_, fragment) = http(&listen, "GET", "/invite", "").await;
         assert_eq!(fragment, written["fragment"].as_str().unwrap());
         let (_, query) = http(&listen, "GET", "/query", "").await;
-        assert_eq!(query, std::fs::read_to_string(file("allowed.rq")).unwrap().replace("\r\n", "\n"));
+        assert_eq!(
+            query,
+            std::fs::read_to_string(file("allowed.rq"))
+                .unwrap()
+                .replace("\r\n", "\n")
+        );
         let invite = InviteV1::parse_fragment(&fragment).unwrap();
 
         let config = CarrierConfig::default();
@@ -85,7 +108,9 @@ async fn a_browser_reader_joins_through_the_door_and_reads_the_granted_query() {
             local_dtls_role: FingerprintRole::Client,
             ..config
         };
-        let mut carrier = serve(offerer.rtc, offerer.socket, peer_config).await.unwrap();
+        let mut carrier = serve(offerer.rtc, offerer.socket, peer_config)
+            .await
+            .unwrap();
         let fingerprints = carrier.fingerprints().unwrap();
         let label = carrier.channel_label().to_string();
         peer_join(
@@ -108,18 +133,25 @@ async fn a_browser_reader_joins_through_the_door_and_reads_the_granted_query() {
                 version: ProtocolVersion { major: 1, minor: 0 },
                 capabilities: CapabilityProfile::default(),
             }));
-            assert!(matches!(carrier.request(open).unwrap(), CarrierResponseBody::Opened(_)));
+            assert!(matches!(
+                carrier.request(open).unwrap(),
+                CarrierResponseBody::Opened(_)
+            ));
             let other = QueryRequest::first(ProjectionSession("b".into()), "SELECT * { ?s ?p ?o }");
             let refused = carrier.request(CarrierRequestBody::Query(other));
-            assert!(format!("{refused:?}").contains("not enabled"), "{refused:?}");
+            assert!(
+                format!("{refused:?}").contains("not enabled"),
+                "{refused:?}"
+            );
             let mut request = QueryRequest::first(ProjectionSession("b".into()), query);
             // The longest row with N-Triples literal delimiters is 34 bytes.
             // Keep exercising the continuation cursor on every row.
             request.max_bytes = 34;
             let mut rows = Vec::new();
             loop {
-                let CarrierResponseBody::Query(page) =
-                    carrier.request(CarrierRequestBody::Query(request.clone())).unwrap()
+                let CarrierResponseBody::Query(page) = carrier
+                    .request(CarrierRequestBody::Query(request.clone()))
+                    .unwrap()
                 else {
                     panic!("expected a query page");
                 };
@@ -130,6 +162,43 @@ async fn a_browser_reader_joins_through_the_door_and_reads_the_granted_query() {
                     None => break,
                 }
             }
+            // Read that same granted result with a budget smaller than a row.
+            // Every continuation crosses the real session and is reauthorized.
+            use chirograph::{QueryAssembly, QueryDelivery, QueryStep};
+            let mut ask = QueryRequest::first(ProjectionSession("b".into()), request.query.clone())
+                .accepting_fragments();
+            ask.max_bytes = 16;
+            let mut state = QueryAssembly::default();
+            let (mut columns, mut received, mut total, mut fragments) =
+                (Vec::new(), Vec::new(), None, 0);
+            loop {
+                let delivery = match carrier
+                    .request(CarrierRequestBody::Query(ask.clone()))
+                    .unwrap()
+                {
+                    CarrierResponseBody::QueryV3(f) => {
+                        fragments += 1;
+                        QueryDelivery::Fragment(*f)
+                    },
+                    CarrierResponseBody::Query(p) => QueryDelivery::Page(*p),
+                    other => panic!("{other:?}"),
+                };
+                match state.receive(&ask, delivery).unwrap() {
+                    QueryStep::More(next) => ask = next,
+                    QueryStep::Page(page) => {
+                        let next = ask.next(&page);
+                        page.append_to(&mut columns, &mut received, &mut total)
+                            .unwrap();
+                        if let Some(next) = next {
+                            ask = next
+                        } else {
+                            break;
+                        }
+                    },
+                }
+            }
+            assert!(fragments > 1);
+            assert_eq!(received, rows);
             let _ = carrier.request(CarrierRequestBody::Close);
             rows
         })

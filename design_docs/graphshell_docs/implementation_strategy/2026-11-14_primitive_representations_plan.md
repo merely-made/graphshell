@@ -1,6 +1,7 @@
 # Primitive Representations Plan
 
-**Status:** 2026-11-19: M1 to M6, Z (Partition zoom), N (Crystal) and X (context scenes)
+**Status: 2026-12-31.** B5 adds contextual forms and physical editing
+under D48 and D49. The examples and new checks are proposed. As of 2026-11-19, M1 to M6, Z (Partition zoom), N (Crystal) and X (context scenes)
 are landed; B3 (the body designer), B4 (form parity) and the Tails are open. Cut from `2026-06-23_node_body_face_model_plan.md`, archived
 whole in `archive_docs/2026-11-14/` with B0 to B2 landed. Phases M1
 to M6 no longer wait on a fork of the scene composition brief (F1 to F3 were answered 2026-11-14,
@@ -184,6 +185,117 @@ crates that no longer exist. Re-read the code at phase entry.
   live surface is selectable as a node's top detail rung; a decorative scripted face is wired;
   each blocked case names its owner.
 - Needs: re-verification; M1.
+
+### B5. Representations that work on a moving canvas
+
+**Design under D48 and D49.** A page can be an outline beside its
+citations, a captured column in a reading queue and a live view in a
+Forme. A relation can appear as a shared margin between two passages.
+A field can show its results through the objects it orders. Each of
+these is a presentation of a particular occurrence in a particular view.
+
+Use [pane workspace W4a](2026-12-19_pane_workspace_plan.md#forme-tiles-and-fields)
+for the tile and region correspondence. The Turnstone walkthrough is
+`turnstone/design_docs/2026-12-01_graphshell_synthesis_plan.md` P5a.
+These examples extend the [mixed-content study](2026-10-28_scenograph_editor_plan.md#m-mixed-content-scene-and-embedded-forme-study).
+They are candidate compositions, not a list of new engine variants.
+
+#### Node forms
+
+| Form | What the person can do | Body or attachment |
+| --- | --- | --- |
+| Emblem | Recognize a favicon, generated mark or media type at a distance | A small polygon with named connection points |
+| Passage | Read one quotation with a little surrounding text. Reveal the original passage on demand | A resizable text strip. Citations dock beside the referenced line |
+| Heading tree | Expand sections, drag a heading into a tile or route incoming references to the right section | One outline with ports per heading. Folding retains a connection at the closest visible ancestor |
+| Page miniature | Inspect the page's proportions, images, match marks and current viewport. Move the viewport to seek | A tall map of the document. A reading position moves inside it without moving the body |
+| Captured column | Scroll a retained page or inspect a clipped figure offline | A bounded viewport over retained content. Scrolling leaves the hull fixed |
+| Revision strip | Scrub earlier captures or compare changes in a selected paragraph | One strip with a stable handle. Historical anchors stay tied to their revisions |
+| Native content | Show a waveform with a time range, an image contact sheet, a table with a chosen column or a geographic inset | One parent body with local picks. Pull a range out as its own occurrence explicitly |
+| Stack or nested scene | Fan out a citation neighborhood or work inside a compact Forme | A collapsed envelope or visible children at the appropriate level, without double-counting contacts |
+
+#### Link forms
+
+| Form | What becomes visible | Independent physical option |
+| --- | --- | --- |
+| Passage alignment | Match a source line to the passage quoting it. Connect the two margins when both are visible | A soft alignment constraint with slack. At a scroll boundary, retain an offscreen endpoint marker |
+| Shared edge | Two adjacent views show a seam where they correspond. Pick it to compare versions | A hinge, fixed separation or no coupling. A splitter and a citation at the same edge have separate handles |
+| Ribbon | A set of citations shares a trunk. Fan it out by source, destination or date and inspect each assertion | Preserve individual forces or use one declared aggregate, never both |
+| Route | A reading trail runs through ordered stops. Scrub a stop for a preview | Directional spacing along a guide. Traversal remains a separate command |
+| Difference | The link itself shows changed lines, elapsed time or disagreement between two readings | A readout at the midpoint can have no mass or be extracted as a separately held body |
+| Matrix cell | A dense set of relations becomes a row and column intersection. Selecting a cell locates both ends on Map | Concealing a stroke leaves the underlying coupling alone unless the rule explicitly changes it |
+
+#### Field forms
+
+| Form | Reading or operator | Possible motion |
+| --- | --- | --- |
+| Review tray | A bounded region feeds a pane with current members. Compare live membership with a frozen selection | None, gentle attraction or a one-way boundary |
+| Sorting lanes | A region arranges admitted pages by publication date, source or status | Constrain one axis while leaving the other free. Handle missing values explicitly |
+| Lens | Inside a movable area, replace emblems with headings, excerpts or changes. Slide it away to restore the previous faces | Presentation only. No displacement, membership write or pin change |
+| Contours and probes | Show a continuous score such as similarity. A probe samples the value and names its contributors | Attraction along the gradient is an independent choice. A category boundary is not a scalar contour |
+| Current | A directional field shows flow through a route or citation neighborhood | Advect loose bodies. Pinned items can report the sampled vector without moving |
+| Workbench boundary | A Forme protects reading space. Internal cells show the layout. Surrounding material remains alive | Hold cells in local coordinates and let the outside layer yield without pushing the split tree back |
+
+#### What changes together
+
+Use the existing representation ladder, host slots, scene occurrences
+and dynamics roles. Proposed contracts:
+
+| Concern | Owner and state |
+| --- | --- |
+| Subject | The source supplies stable identity, revision, permitted content classes, anchors and operations |
+| Occurrence | The host identifies the view, layer, occurrence and role. A repeated document or relationship may have different local choices |
+| Representation | Resolve eligible forms, chosen rule, manual choice and whether it is held. Keep stored member-level defaults distinct from a local occurrence override |
+| Geometry | One presented frame supplies visible contour, clip, local content transform, accessible bounds, hit regions and attachment ports |
+| Body | The simulation holds the committed collider, material, mass policy, anchors and independently enabled contact, link and field effects |
+| Interaction | Separate view manipulation from document input, link traversal, an arrangement edit and an owner-authorized source operation |
+
+**Resolution.** Check disclosure and host capability first. Then prefer
+a held local form, an active manual choice, matching content and context
+rules, and finally an eligible fallback. Show the deciding rule and the
+fallback reason in Inspect. A held form survives focus and zoom changes
+where feasible. If blocked, retain intent without retaining private
+paint or credentials. Re-resolve it when eligible. A representation pin
+does not pin position or grant access. Key local persistence only to a
+stable occurrence. Transient matches have session-only choices.
+
+Measure available space before choosing the resulting face. Use separate
+entry and exit thresholds, retain the previous choice through the gap
+and limit live surfaces to the host's budget. Avoid a loop where a large
+preview makes itself eligible. Protect active input, gestures and
+unsaved work. If no live slot is available, state that and offer a
+permitted capture or outline. A captured page can only scroll across
+material actually retained. Content remains with its owner.
+
+**Physics.** Temporary focus, semantic magnification, hover, afterglow
+and detail changes affect paint, picking and rendered endpoints together.
+Keep the solver hull, force attachment, velocity, mass and explicit pins
+unchanged. A held appearance alone does not resize the body. A deliberate
+resize or reshape can preview a new collider. On acceptance, validate
+the shape and update contacts and physical anchors together at a tick
+boundary. Recompute inertia consistently. Preserve user pins and report
+an unsatisfied constraint. A change of mass or spring law requires its
+own rule. D44's density alone would couple mass to area. Make constant
+mass versus material density explicit, and report unsupported choices.
+
+For example, a citation and a physical spring can share endpoints. A
+heading folds into its parent, so the visible ribbon ends at that parent.
+Do not turn that screen-space reroute into a sudden tug. On collapse
+of a compound Forme, remove internal contact participants before exposing
+the proxy body to the same layer. Preserve private child offsets for
+reopening. A field can sample a member without affecting it. A force
+can act across a boundary without making the item a member. No force,
+collision or passive preview implicitly invokes a command.
+
+**Done when** the same underlying page appears as a held outline and a
+moving emblem in different layers. Change the representation of a link
+and a field independently. With identical starting inputs and clock,
+compare the physical trajectory through a preview with a run without
+the preview. Compare picking, ports and accessible bounds with what was
+painted. Resize one occurrence, test constant mass and density separately,
+then restore its body. Exercise a folded heading, a stale frame, a
+missing revision, a one-frame capture, loss of access, an over-budget
+live tile and a pinned neighbor. Opening and collapsing a Forme must
+neither duplicate contacts nor create graph facts.
 
 ### Tails. Follow-ons of the archived plan
 One styling lens over node shape, edge style and field style; label density (off, terse,
@@ -629,7 +741,29 @@ face.
 
   Links: draws on primitive-representations D30, primitive-representations D41 · summary The served-snapshot ladder test pins a non-document node as a glyph and checks recency on document-tagged nodes.
 
+- **D48. Choose and hold a representation per occurrence (Mark, 2026-12-31).**
+  Refines D30 and D46. Asked how nodes, links and fields change as
+  the person works. “Use rules for zoom, focus, content and available space, with a manual choice per occurrence that can be pinned. (Recommended)”
+
+  Links: area Surfaces · draws on primitive-representations D30, primitive-representations D46, pane-workspace D2 · plans primitive-representations B5 · summary Choose forms by context and let a person hold a form for one occurrence.
+
+- **D49. Separate temporary detail from physical edits (Mark, 2026-12-31).**
+  Refines D33 and D44. “Keep temporary previews stable. A deliberately resized or reshaped object can change its collision boundary, with mass and force rules adjustable separately. (Recommended)”
+
+  Links: area Surfaces · draws on primitive-representations D33, primitive-representations D44, primitive-representations D48 · plans primitive-representations B5 · summary Keep preview geometry out of the solver and control collision shape, mass and forces separately.
+
 ## Findings
+
+- 2026-12-31, B5. Scenograph `398b24a` already separates detail, paint,
+  body and material in `crates/scenograph/src/presentation/mark.rs`.
+  `crates/sceno/src/scene.rs` includes glyph, card, snapshot, live pane
+  and open representations. `crates/sceno/src/relation.rs` includes
+  stroke, containment, adjacency, matrix cell and order. Field forms in
+  `crates/scenograph/src/marks.rs` include contour, backdrop, member tint
+  and guide. `crates/scenery/src/choice.rs` remembers choices per instance.
+  The [canvas Forme tests](../../../host/crates/canvas/cartography/src/canvas/forme_region.rs)
+  cover local holds, continuing unrelated motion and explicit pin priority.
+  These facts do not establish in-place browsing or constant-mass resizing.
 
 - 2026-11-14 (at `b957d819`): `RelationForm` is defined at
   `scenograph/crates/scenograph/src/presentation.rs:188` and no other file in the
@@ -930,3 +1064,5 @@ face.
   decide first. Claude's readings, not ruled: the budget value, the priority order, and an
   estimated caption box rather than measured text. Tails' label density (off, terse, full)
   per scene is still owed and would sit above this.
+- 2026-12-31: recorded D48 and D49. Added B5, candidate node, link and
+  field forms, and checks for visual and physical independence.

@@ -108,7 +108,7 @@ async fn read(socket: &mut Socket, request: bool) -> io::Result<Option<(String, 
 
 pub async fn serve(mut socket: Socket, routes: &Routes, single: bool) -> io::Result<()> {
     while let Some((name, bytes)) = read(&mut socket, true).await? {
-        if name == "test:bounded/keyframes" {
+        if name == "test:bounded/keyframes@0.1" {
             let probe = routes
                 .large
                 .as_ref()

@@ -592,10 +592,8 @@ impl RemoteSession {
                     self.fail("a query page arrived without a read");
                     return;
                 };
-                let request = chirograph::QueryRequest::first(
-                    page.session.clone(),
-                    read.query.clone(),
-                );
+                let request =
+                    chirograph::QueryRequest::first(page.session.clone(), read.query.clone());
                 let next = request.next(&page);
                 if let Err(reason) =
                     page.append_to(&mut read.variables, &mut read.rows, &mut self.query_total)
@@ -676,7 +674,7 @@ impl RemoteSession {
         let progress = self
             .driver
             .core_mut()
-            .map(|core| core.query(request))
+            .map(|core| core.query(request.accepting_fragments()))
             .ok_or_else(|| "not discovered".to_string());
         self.begin(RemoteOp::Query, progress);
     }

@@ -1,0 +1,12 @@
+[workspace]
+resolver = "3"
+members = ["trim-bytes", "trim-tree", "withdraw", "shift"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+
+[workspace.dependencies]
+wit-bindgen = "0.57.1"

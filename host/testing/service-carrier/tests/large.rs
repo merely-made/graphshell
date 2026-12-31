@@ -1,6 +1,7 @@
 //! The same upstream stream/future fixture on both admitted carriers.
 //! Observe a real Pending write at the stream window, not a sleep.
 use super::{Client, Mode, SettingsCalls, SettingsClient, settings, start_with};
+use crate::bridge::{Bridge, Delivery};
 use crate::{
     door::{DEADLINE, Socket},
     fixture,
@@ -17,7 +18,6 @@ use std::time::Instant;
 use tokio::io::{AsyncWrite, split};
 use tokio::sync::Notify;
 use tokio::time::timeout;
-use wit_bindgen_wrpc::wrpc_core::Framed;
 
 pub struct Probe {
     source: fixture::Source,
@@ -74,10 +74,66 @@ enum Condition {
     Corrupt,
     Cancel,
     Revoked,
+    WrongSession,
 }
 
 async fn exercise(mode: Mode, condition: Condition) {
-    let data = fixture::sealed();
+    transfer(mode, condition, fixture::sealed(), false).await;
+}
+
+async fn connect(
+    mode: Mode,
+    relay: bool,
+    condition: Condition,
+    probe: Arc<Probe>,
+) -> (Client, super::Run, Option<(Arc<Bridge>, super::Run)>) {
+    let (client, run) = start_with(
+        mode,
+        FixtureEndpoint::default(),
+        100,
+        Some(Delivery::Direct(probe)),
+    )
+    .await;
+    if relay {
+        let Client::Mux(upstream) = client else {
+            unreachable!()
+        };
+        // Exercise a valid public binding whose name differs from the sealed one.
+        let mut session = crate::bridge::public();
+        if condition == Condition::WrongSession {
+            session.0 = "p6:other".into();
+        }
+        let bridge = Bridge::open(upstream, session).await;
+        let (outer, binding) = start_with(
+            mode,
+            FixtureEndpoint::default(),
+            100,
+            Some(Delivery::Forward(bridge.clone())),
+        )
+        .await;
+        (outer, binding, Some((bridge, run)))
+    } else {
+        (client, run, None)
+    }
+}
+
+async fn read_settings(mux: crate::wire::Mux) {
+    tokio::task::spawn_blocking(move || {
+        SettingsClient(Client::Mux(mux))
+            .snapshot(settings::ABOUT.into())
+            .unwrap()
+            .unwrap();
+    })
+    .await
+    .unwrap();
+}
+
+async fn transfer(
+    mode: Mode,
+    condition: Condition,
+    data: wit_bindgen_wrpc::bytes::Bytes,
+    relay: bool,
+) {
     let mut source = fixture::source(data.clone());
     if condition == Condition::Refused {
         source.refuse = true;
@@ -93,29 +149,22 @@ async fn exercise(mode: Mode, condition: Condition) {
         reset: Notify::new(),
         written: AtomicUsize::new(0),
     });
-    let (client, run) =
-        start_with(mode, FixtureEndpoint::default(), 100, Some(probe.clone())).await;
+    let (client, run, inner) = connect(mode, relay, condition, probe.clone()).await;
     let (mut socket, mux) = match client {
         Client::Plain(socket) => (socket, None),
         Client::Mux(mux) => (mux.stream().await.unwrap(), Some(mux)),
     };
     let started = Instant::now();
     let (rx, tx) = split(&mut socket);
-    let ((body, done), io) = fixture::api::read(Framed::new(tx, rx)).await.unwrap();
+    let ((body, done), io) = fixture::api::read(fixture::bounded(tx, rx, data.len()))
+        .await
+        .unwrap();
     let first = started.elapsed();
     if let Some(mux) = &mux {
         // Do not poll the body or its I/O. Wait for a full window, then
         // insist on a verified typed response from the same connection.
         probe.blocked.notified().await;
-        let client = Client::Mux(mux.clone());
-        tokio::task::spawn_blocking(move || {
-            SettingsClient(client)
-                .snapshot(settings::ABOUT.into())
-                .unwrap()
-                .unwrap();
-        })
-        .await
-        .unwrap();
+        read_settings(mux.clone()).await;
         let written = probe.written.load(Ordering::Relaxed);
         let produced = probe.source.produced.load(Ordering::Relaxed);
         println!("stalled: {written} framed bytes written, {produced} payload bytes produced");
@@ -126,27 +175,30 @@ async fn exercise(mode: Mode, condition: Condition) {
         drop((body, done, io));
         drop(socket);
         probe.reset.notified().await;
-        let mux = mux.unwrap();
-        tokio::task::spawn_blocking(move || {
-            SettingsClient(Client::Mux(mux))
-                .snapshot(settings::ABOUT.into())
-                .unwrap()
-                .unwrap();
-        })
-        .await
-        .unwrap();
+        read_settings(mux.unwrap()).await;
         run.finish(0, 2).await;
+        if let Some((bridge, provider)) = inner {
+            bridge.close().await;
+            provider.finish(1, 0).await;
+        }
         return;
     }
     if condition == Condition::Revoked {
         run.lapse.revoke();
     }
-    let outcome = fixture::stage(body, done, io, data.len(), data.len())
-        .await
-        .and_then(|bytes| {
-            run.lapse.check().map_err(|_| "revoked")?;
-            Ok(bytes)
-        });
+    let outcome = fixture::stage(
+        body,
+        done,
+        io,
+        data.len(),
+        data.len(),
+        inner.as_ref().map(|(bridge, _)| bridge.session()),
+    )
+    .await
+    .and_then(|bytes| {
+        run.lapse.check().map_err(|_| "revoked")?;
+        Ok(bytes)
+    });
     let elapsed = started.elapsed();
     match condition {
         Condition::Valid => {
@@ -160,11 +212,16 @@ async fn exercise(mode: Mode, condition: Condition) {
         Condition::Refused => assert_eq!(outcome.unwrap_err(), "refusal"),
         Condition::Corrupt => assert_eq!(outcome.unwrap_err(), "envelope"),
         Condition::Revoked => assert_eq!(outcome.unwrap_err(), "revoked"),
+        Condition::WrongSession => assert_eq!(outcome.unwrap_err(), "session"),
         Condition::Cancel => unreachable!(),
     }
     drop(socket);
     drop(mux);
     run.finish(0, usize::from(mode == Mode::Yamux)).await;
+    if let Some((bridge, provider)) = inner {
+        bridge.close().await;
+        provider.finish(1, 0).await;
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -188,4 +245,41 @@ async fn resetting_a_full_stream_preserves_the_other_service() {
     timeout(DEADLINE, exercise(Mode::Yamux, Condition::Cancel))
         .await
         .expect("reset stalled");
+}
+
+/// The qualification runner supplies the same temporary sealed E3 keyframe
+/// to native delivery, the relay, and both component hosts.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "run with the E3 producer and an explicit transfer deadline"]
+async fn e3_admitted_keyframe() {
+    let data = crate::corpus::load();
+    for (mode, relay) in [
+        (Mode::Plain, false),
+        (Mode::Yamux, false),
+        (Mode::Yamux, true),
+    ] {
+        for condition in [
+            Condition::Valid,
+            Condition::Refused,
+            Condition::Corrupt,
+            Condition::Revoked,
+            Condition::Cancel,
+            Condition::WrongSession,
+        ] {
+            if !relay && condition == Condition::WrongSession {
+                continue;
+            }
+            // A cancelled plain connection has no surviving sibling stream.
+            if mode == Mode::Plain && condition == Condition::Cancel {
+                continue;
+            }
+            timeout(
+                crate::corpus::deadline(),
+                transfer(mode, condition, data.clone(), relay),
+            )
+            .await
+            .expect("E3 transfer deadline");
+            println!("E3 {mode:?} relay={relay} {condition:?} passed");
+        }
+    }
 }

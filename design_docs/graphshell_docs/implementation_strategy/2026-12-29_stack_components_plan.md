@@ -1,6 +1,6 @@
 # Component contracts across the stack
 
-**Status: in progress, 2026-12-29.** The fourth commitment is adopted. This is the
+**Status: in progress, 2026-12-30.** The fourth commitment is adopted. This is the
 family plan for deciding which service contracts, adapters and protocols
 survive it. A retirement below is a target, not a claim that code has gone.
 
@@ -197,6 +197,46 @@ and the [retirement ledger](#retirement-ledger).
 
   Links: area The stack · draws on stack-components D6, stack-components D17, stack-components D19 · plans stack-components P5, stack-components P6 · stack · summary Compare plain service delivery and one invocation per Yamux stream after Djinn admission. Yamux is a test dependency, not a production selection.
 
+- **D23. Large-graph qualification (Mark, 2026-12-30).** Applies D8,
+  D19 and D22. Mark, on D23 to D25: “1 on all three. how far can we
+  generalize that decoder without effectively maintaining our own codec
+  again?” Selected: “Qualify a separate versioned transfer interface on
+  the real hosts. Stream the full keyframe through the same component
+  on native and P7 Chromium, with a bounded guest and host-owned staging
+  and verification. Keep the shipping world unchanged.”
+
+  Links: area The stack · draws on stack-components D8, stack-components D19, stack-components D22, guest-runtime D15 · plans stack-components P6 · stack · summary Qualify a versioned large transfer with one component on native and P7 Chromium. Hosts stage and verify the bytes. Keep the shipping world unchanged.
+
+- **D24. Session identity on a relay (Mark, 2026-12-30).** Applies
+  D6 and D8. “Bind the public session name at the producer before
+  sealing. Keep each hop’s resource handles private, forward the
+  envelope intact and reject mismatches.”
+
+  Links: area The stack · draws on stack-components D6, stack-components D8 · plans stack-components P6 · stack · summary Seal the public session at the producer. Keep handles hop-local and reject a different sealed name even with a valid digest.
+
+- **D25. How far to adapt the decoder (Mark, 2026-12-30).** Refines
+  D7. “Guard the specific transfer’s framing, lengths and totals ahead
+  of the generated decoder, with allocation tests. Leave general per-type
+  limits to upstream. Keep the RC unmodified.”
+
+  Links: area The stack · amends stack-components D7 · draws on stack-components D17, stack-components D23 · plans stack-components P6 · stack · summary Guard the bounded transfer before generated value decoding. Keep arbitrary WIT layout and decoder allocation controls upstream.
+
+- **D26. Open Chirograph items directly (Mark, 2026-12-30).** Applies
+  D8 and D23. “let's go ahead and adopt the fork in chirograph.”
+  “Extend our fork with a classified single-pass API. Validate unread
+  bytes even on a schema error, keep byte errors first, and use it at
+  both sites.” The sites are a typed envelope payload and an ordinary
+  wire item. Check the outer digest over the unsigned fields, including
+  the exact payload bytes, before decoding the typed payload.
+
+  Links: area The stack · draws on stack-components D8, stack-components D23 · plans stack-components P6 · stack · summary Decode typed Chirograph items directly while preserving structural error precedence and the sealed format.
+
+- **D27. Simple values are not integers (Mark, 2026-12-30).** Applies
+  D26. “Accept main’s correction at both sites. Keep actual integers,
+  booleans and null unchanged, and test the distinction.”
+
+  Links: area The stack · draws on stack-components D26 · plans stack-components P6 · stack · summary Do not turn arbitrary CBOR simple values into numbers through Serde.
+
 ## Scope and related plans
 
 This plan owns the cross-repository decisions, consumer cuts and deletion
@@ -212,9 +252,15 @@ criteria. The detailed work has one home per subject:
   governs browser execution. [Script identity](2026-12-22_script_identity_plan.md)
   governs the artifact and its updates.
 - [Applications and panes](2026-12-19_pane_workspace_plan.md) D6 and D7,
-  [commands](2026-12-14_command_surfaces_plan.md) D23 to D28 and
-  [mod projects](2026-11-25_mod_projects_plan.md): one runner, editable
+  [commands](2026-12-14_command_surfaces_plan.md) D23 to D28 and D33,
+  and [mod projects](2026-11-25_mod_projects_plan.md): one runner, editable
   workflows, permissions, inspection, replacement and recovery.
+- [Authoring handoff](2026-12-29_common_authoring_plan.md#from-a-command-to-an-owner-result):
+  Graphshell distributes the five scoped `propose` interfaces (common-authoring
+  D1). They do not replace independently versioned domain services (D3).
+  Cargo metadata locates the WIT source. Check language-neutral, offline
+  bundle delivery under D12 separately from guest execution under P7 and
+  product integration under P8.
 - [Hosting contract](../technical_architecture/2026-12-06_hosting_contract.md)
   and [projection offers](2026-10-30_app_projection_offers.md): mounting,
   relay, disclosures and the current application-provider exchange.
@@ -644,15 +690,59 @@ streams. Existing range reads stay useful for actual random access.
   Never apply a partial diff or advance the last acknowledged revision.
   Reuse the session's resume rules. A stream is not a new replay protocol.
 
-**What the RC establishes.** A [private test world](../../../crates/graphshell-endpoint/tests/streaming/fixture.rs)
-returns `tuple<stream<u8>, future<result<_, string>>>`. Drive the body,
-completion and invocation I/O together. The ready-stream control shows
-that a small producer chunk and a bounded connection do not bound the
-encoded value. Pace the source, and enforce inbound limits before the
-decoder allocates, independently of sender behavior. The fixture checks
-delivered chunks and total staged data, not hostile decoder allocations.
-Its over-limit sealed keyframe exercises the wire, not the large graph
-workload. Production WIT and the existing inline ceiling have not changed.
+**Qualification binding (D23).** The [private WIT](../../../crates/graphshell-endpoint/tests/streaming/wit/transfer.wit)
+defines `keyframes.read` once. Its result is `tuple<stream<u8>, future<result<_, string>>>`.
+The native binding uses generated wRPC. The same receiver component runs
+on native Wasmtime and on [P7's browser host](2026-11-21_guest_runtime_plan.md#p7-a-guest-on-wasmtime-in-a-page-d9)
+using the Component Model. It reads into a reusable buffer and appends
+to private host staging. The guest cannot publish. Probe the stalled
+receiver with another call on the same instance. Compare all paths
+against the producer's sealed bytes, not a fresh serialization.
+[Run the E3 comparison](../../../host/testing/service-carrier/README.md#large-graph-comparison).
+The shipped world and inline ceiling are unchanged.
+
+**Relay (D24).** A decoded projection can have its session rewritten;
+an already sealed projection cannot. Supply the public name to `MereHost`
+before asking for the snapshot. Resolve the live relay leg by that name.
+Copy the response through a bounded buffer without opening or resealing
+it. Check the opened name at the receiving host against the binding.
+Comparing the digest alone would accept a valid answer for another session.
+
+**Where local enforcement ends (D25).** Reuse per-call accounting,
+deadlines, connection and queue limits, path depth, and the place to apply
+a check. The [guard](../../../crates/graphshell-endpoint/tests/streaming/guard.rs)
+uses the RC's `Invoke::invoke_with`, `Codec` and `Receive`. The upstream
+frame decoder delivers fragments. Require a pending stream and a pending
+completion. For exactly those two result paths, ask upstream to read the
+lengths and result tag. Reject an excessive announcement before passing
+the last prefix byte to the generated decoder. Commit the charge only
+when it takes the input. This profile also requires paced writes: a ready
+stream can become one encoded value.
+
+Other operations can share this check **only with the same result shape
+and framing restrictions**. A call's byte count cannot tell whether an
+inner length denotes bytes, elements or a nested allocation. Walking WIT
+types or tracking arbitrary fields, variants and list elements here would
+recreate a codec. A general solution belongs in the upstream constructors
+and generated bindings: propagate limits to nested decoders, check before
+reserving, and account for aggregate allocation as well as individual
+lengths. Keep the allocation control until those guarantees are testable.
+
+**Opening a staged item (D26 and D27).** Use the
+[cbor-core fork](https://github.com/mark-ik/cbor-core) for the
+[classified reader](../../../crates/chirograph/src/wire.rs) and the
+[typed payload](../../../crates/chirograph/src/envelope.rs). Require
+one complete strict item, including skipped values. A malformed item
+wins over a type error even after an early visitor return. Keep the
+outer header map for its exact field, identity and digest checks. A
+visitor may see unverified fields; only return a successfully checked
+result. Keep framing and publication decisions outside the decoder.
+
+This removes an intermediate tree, not the input or the typed result.
+Do not infer a bound on user-defined allocations from a size hint.
+Return to upstream when a release provides equivalent strictness,
+borrowing and error classification and passes the same wire, envelope
+and large-graph checks.
 
 **Done when** transfers below, at and above the inline and total limits
 behave as specified. Replay the large graph workload on the actual
@@ -780,6 +870,48 @@ copy counts as less maintenance, not as eliminating the underlying work.
 
 ## Findings
 
+- **2026-12-30, D26 and D27.** A type can reject a prefix before
+  a later byte violates canonical encoding. The [fork's classified
+  reader](https://github.com/mark-ik/cbor-core/blob/main/src/ext/serde/slice.rs)
+  finishes validating without building a tree or invoking the visitor
+  again. [Envelope tests](../../../crates/chirograph/src/envelope_tests.rs)
+  distinguish noncanonical, malformed and wrong-type payloads under an
+  honest digest. [Wire tests](../../../crates/chirograph/src/wire_tests.rs)
+  keep a rejected sealed payload a value error in a well-formed carrier
+  and recover the next item in a sequence. Dynamic values now reject
+  arbitrary CBOR simple values rather than returning their numbers.
+  The [large graph comparison](../../archive_docs/receipts/2026-12-29_stack_components_plan_receipts.md#2026-12-30-direct-chirograph-reads)
+  showed much less host memory growth on first publication. The source,
+  private staging and the typed snapshot still coexist. The guest used
+  the same memory as before.
+
+- **2026-12-30, D23 and D24.** The [E3 producer](../../../host/testing/service-carrier/examples/e3-keyframe.rs)
+  and [two admitted relay legs](../../../host/testing/service-carrier/tests/bridge.rs)
+  preserve sealed bytes through the live session mapping. A valid graph
+  under a different public session failed. On native and P7 the
+  [receiver](../../../host/testing/guest-runtime-p7/transfer-guest/src/lib.rs)
+  stayed at the same guest memory peak across graph sizes. A second call
+  completed on the stalled instance. [Host staging](../../../host/testing/guest-runtime-p7/shared/transfer.rs)
+  and especially first verification scaled with graph size. The browser's
+  linear memory grew mainly *after* staging. A repeated publication
+  reused that capacity. Before D26 the reader built a generic CBOR
+  tree alongside the typed graph. A wire ceiling is not a bound on
+  that working set. Qualifying the transfer does not clear the
+  production host-memory gate.
+- **2026-12-30, D25.** The [prefix-only control](../../../crates/graphshell-endpoint/tests/streaming/allocation.rs)
+  made the RC reserve space before any payload arrived. The lower
+  byte-vector decoder can reject the same claim without growing its
+  buffer. The generated stream uses the default. The local guard rejects
+  the completing prefix fragment on both async paths without modifying
+  wRPC. A general allocation policy remains an upstream requirement.
+  [Results and negative controls](../../archive_docs/receipts/2026-12-29_stack_components_plan_receipts.md#2026-12-30-large-graph-transfer).
+
+- **2026-12-30, D22 and D23.** A successful large response did not
+  guarantee clean teardown. [The Yamux driver](../../../host/testing/service-carrier/tests/mux.rs)
+  could drop its socket after sending the connection close while the
+  peer still had a control write. Keep the read half through peer EOF.
+  The crossing-write test forces that ordering. Keep the distinct reset
+  and transport-error checks.
 - **2026-12-29, D22.** Both admitted paths matched the projection and
   settings transcripts on Windows and Linux. The extra framing on Yamux
   allowed a settings read during both a quiet notice wait and a blocked
@@ -1056,3 +1188,12 @@ copy counts as less maintenance, not as eliminating the underlying work.
 - **2026-12-29:** D22 compared plain and Yamux on the admitted local
   stream, including P6's test transfer and failure paths. P7 of the
   guest runtime plan runs the current async guests in Chromium again.
+- **2026-12-30:** D23 to D25 qualified the E3 corpus on admitted native
+  calls, a relay and the same component on native and P7 Chromium. P6
+  remains open for bounded host materialization, production negotiation,
+  deployment limits and the shipping world. The RC and Yamux remain
+  opt-in tests.
+- **2026-12-30:** D26 and D27 moved typed envelope and wire decoding
+  to the strict slice reader. Neither the deterministic encoder nor
+  item framing changed. P6 still needs production budgets for input,
+  staging and the typed result, plus negotiation and a shipping world.

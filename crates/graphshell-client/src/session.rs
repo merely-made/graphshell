@@ -292,6 +292,7 @@ pub fn unexpected(expected: &str, actual: &CarrierResponseBody) -> String {
             CarrierResponseBody::Opened(_) => "an opened session",
             CarrierResponseBody::RetainedPages(_) => "retained pages",
             CarrierResponseBody::Query(_) => "a query page",
+            CarrierResponseBody::QueryV3(_) => "a query fragment",
             CarrierResponseBody::Closed => "a session close",
             CarrierResponseBody::Suspended => "a session suspend",
         }

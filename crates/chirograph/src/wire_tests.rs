@@ -136,6 +136,24 @@ fn non_canonical_trailing_or_foreign_bytes_are_refused() {
 }
 
 #[test]
+fn a_type_error_cannot_mask_bad_bytes_or_consume_the_next_item() {
+    let invalid = [0x81, 0x18, 1];
+    let stream = [invalid.as_slice(), &[0x81, 1], &request(7)].concat();
+    let mut reader = ItemReader::new(&stream[..]);
+    let mut next = || reader.next::<CarrierRequest>().unwrap().unwrap();
+    assert!(matches!(next(), Err(WireError::Malformed(_))));
+    assert!(matches!(next(), Err(WireError::Value(_))));
+    assert_eq!(next().unwrap().id, 7);
+    assert!(reader.next_item().unwrap().is_none());
+    for bytes in [&[1, 1][..], &[0x81, 0x61], &[0xa2, 1, 0, 1, 2]] {
+        assert!(matches!(
+            decode::<CarrierRequest>(bytes),
+            Err(WireError::Malformed(_))
+        ));
+    }
+}
+
+#[test]
 fn a_reader_yields_items_and_names_a_truncated_end() {
     let stream = [request(1), request(2)].concat();
     let mut reader = ItemReader::new(&stream[..]);
@@ -208,6 +226,19 @@ fn a_snapshot_on_the_wire_is_its_envelope_and_nothing_else() {
     assert!(matches!(
         decode::<CarrierOutput>(&plain.encode()),
         Err(WireError::Value(_))
+    ));
+}
+
+#[test]
+fn bad_sealed_bytes_are_a_value_error_in_a_well_formed_carrier_item() {
+    let mut item = Value::decode_owned(encode(&snapshot_output()).unwrap()).unwrap();
+    let sealed = &mut item["body"]["Ok"]["Snapshot"];
+    let mut envelope = Value::decode_owned(sealed.as_bytes().unwrap()).unwrap();
+    envelope.insert("digest", Value::from(vec![0_u8; 32]));
+    *sealed = Value::from(envelope.encode());
+    assert!(matches!(
+        decode::<CarrierOutput>(&item.encode()),
+        Err(WireError::Value(message)) if message.contains("digest")
     ));
 }
 
