@@ -35,11 +35,11 @@ impl WriterKey for LogKey {
     }
 }
 
-pub(super) struct Journal {
-    root: PathBuf,
-    pub log: Option<[u8; 32]>,
-    pub chain: Option<EditionChain>,
-    pub snapshot: Option<Arc<HeldContent>>,
+pub(crate) struct Journal {
+    pub(crate) root: PathBuf,
+    pub(crate) log: Option<[u8; 32]>,
+    pub(crate) chain: Option<EditionChain>,
+    pub(crate) snapshot: Option<Arc<HeldContent>>,
 }
 
 impl Journal {
@@ -89,10 +89,24 @@ impl Journal {
             .is_some_and(|chain| chain.head().body.content.digest() == snapshot.digest())
     }
 
-    pub fn sign(
+    pub(super) fn sign(
         &mut self,
         keys: &Arc<dyn ReleaseKeys>,
         holders: &[PlannedHolder],
+    ) -> Result<(), String> {
+        let hints = holders
+            .iter()
+            .take(MAX_HINTS)
+            .map(PlannedHolder::hint)
+            .collect();
+        self.sign_with_provenance(keys, "djinn/published-site", hints)
+    }
+
+    pub(crate) fn sign_with_provenance(
+        &mut self,
+        keys: &Arc<dyn ReleaseKeys>,
+        source: &str,
+        hints: Vec<String>,
     ) -> Result<(), String> {
         let Some(snapshot) = &self.snapshot else {
             return Ok(());
@@ -123,15 +137,11 @@ impl Journal {
                     digest: EditionId(snapshot.digest()),
                 },
                 provenance: Provenance {
-                    source: "djinn/published-site".into(),
+                    source: source.into(),
                     created_ms: now_ms(),
                 },
                 fork_of: None,
-                hints: holders
-                    .iter()
-                    .take(MAX_HINTS)
-                    .map(PlannedHolder::hint)
-                    .collect(),
+                hints,
                 sealed: None,
             })
             .map_err(|error| error.to_string())?;
@@ -146,13 +156,54 @@ impl Journal {
         Ok(())
     }
 
-    pub fn replication(&self, holders: &[PlannedHolder]) -> Option<Replication> {
+    pub(crate) fn encoded_editions(&self) -> Option<Vec<u8>> {
+        self.chain
+            .as_ref()
+            .map(|chain| encode_evidence(chain.operations()))
+    }
+
+    pub(crate) fn accept_verified(
+        &mut self,
+        log: [u8; 32],
+        editions: &[u8],
+        snapshot: &[u8],
+    ) -> Result<(), String> {
+        if let Some(existing) = self.log
+            && existing != log
+        {
+            return Err("release log key does not match the stored page".into());
+        }
+        let limits = EditionLimits::default();
+        let parsed = decode_evidence(editions, limits).map_err(|error| error.to_string())?;
+        let chain =
+            verify_edition_chain(&log, &parsed, limits).map_err(|error| error.to_string())?;
+        let content = HeldContent::new(snapshot);
+        if chain.head().body.content.digest() != content.digest() {
+            return Err("snapshot digest does not match the signed edition head".into());
+        }
+        if let Some(current) = &self.chain
+            && chain.head().seq_num < current.head().seq_num
+        {
+            return Err("refusing an older edition sequence than the stored head".into());
+        }
+        if self.log.is_none() {
+            write(&self.root.join(LOG), crate::settings::hex32(&log).as_bytes())?;
+            self.log = Some(log);
+        }
+        write(&self.root.join(SNAPSHOT), snapshot)?;
+        write(&self.root.join(EDITIONS), editions)?;
+        self.snapshot = Some(Arc::new(content));
+        self.chain = Some(chain);
+        Ok(())
+    }
+
+    pub(super) fn replication(&self, holders: &[PlannedHolder]) -> Option<Replication> {
         let head = self.chain.as_ref()?.head();
         let ids = holders.iter().map(|h| h.target.holder.to_bytes()).collect();
         Some(Replication::new(self.log?, head.id.0, head.seq_num, ids).with_content())
     }
 
-    pub fn status(&self, holders: &[PlannedHolder]) -> ReleaseStatus {
+    pub(super) fn status(&self, holders: &[PlannedHolder]) -> ReleaseStatus {
         let head = self.chain.as_ref().map(EditionChain::head);
         let awaiting = holders.iter().map(|h| h.target.holder.to_bytes()).collect();
         ReleaseStatus {

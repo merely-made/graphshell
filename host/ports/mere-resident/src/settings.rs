@@ -110,6 +110,8 @@ pub struct OwnerSettings {
     pub holder: Option<crate::resident_holder::HolderLaneSettings>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub releases: Option<crate::resident_releases::ReleaseLaneSettings>,
+    #[serde(skip_serializing_if = "crate::resident_pages::PublishedPagesSettings::is_default")]
+    pub published_pages: crate::resident_pages::PublishedPagesSettings,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -958,6 +960,7 @@ mod tests {
             content: ResidentContentSettings::default(),
             holder: Some(crate::resident_holder::HolderLaneSettings::default()),
             releases: Some(crate::resident_releases::ReleaseLaneSettings::default()),
+            published_pages: Default::default(),
             i2p: None,
         };
         settings.save(&path).unwrap();

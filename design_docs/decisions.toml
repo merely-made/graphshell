@@ -2878,6 +2878,22 @@ summary = "Keep preview geometry out of the solver and control collision shape, 
 draws_on = ["primitive-representations D33", "primitive-representations D44", "primitive-representations D48"]
 plans = ["primitive-representations"]
 
+[decisions."published-pages D1"]
+title = "One public page per release log, kept up by the author's own devices (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-31_published_pages_plan.md"
+area = "The stack"
+summary = "Djinn keeps one signed release log per published page and serves it directly over Tor and I2P from this computer or an explicitly chosen paired computer."
+draws_on = ["i2p-release-holder D1", "mere:release-log D3", "mere:release-log D4", "mere:release-log D10", "mere:release-log D11"]
+plans = ["published-pages"]
+
+[decisions."published-pages D2"]
+title = "Turnstone carries the first desktop publish control (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-31_published_pages_plan.md"
+area = "The stack"
+summary = "Djinn accepts page content and title over published-pages-v1 without learning which note or local path it came from."
+draws_on = ["published-pages D1", "mere:site-publication D1"]
+plans = ["published-pages"]
+
 [decisions."resident-split D1"]
 title = "Device conditions go to mesh-host (Mark, 2026-11-05)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-05_resident_split_plan.md"

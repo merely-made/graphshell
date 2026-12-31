@@ -182,6 +182,7 @@ mod tests {
             friend_reading: Default::default(),
             releases: None,
             i2p: None,
+            published_pages: Default::default(),
         }
         .save(&path)
         .unwrap();
@@ -265,6 +266,7 @@ mod tests {
             friend_reading: Default::default(),
             releases: None,
             i2p: None,
+            published_pages: Default::default(),
         }
         .save(&path)
         .unwrap();

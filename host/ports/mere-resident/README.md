@@ -134,8 +134,8 @@ retain their own cleanup requirements.
 
 ## Installation and SSH
 
-Desktop builds ship `mere-panel` beside `djinn`. Build both from `host/`:
-`cargo build --release -p mere-resident --bin djinn -p mere-panel --bin mere-panel`.
+Desktop builds ship `mere-panel` beside `djinn`. Build both from `host/` with Tor and I2P enabled:
+`cargo build --release -p mere-resident --features tor,i2p --bin djinn -p mere-panel --bin mere-panel`.
 The Linux and Windows installers pick up the sibling executable when present.
 `djinn --show-mere-panel @local` opens the panel with **Browse meres** available.
 Use `domain@mere-uuid`, optionally followed by `/session-uuid`, for a

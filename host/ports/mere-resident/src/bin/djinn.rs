@@ -1137,7 +1137,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         .await
     {
         ReleaseLane::Open(_) => {
-            if let Some(router) = resident.i2p_router().cloned() {
+            if let Some(router) = resident.i2p_router() {
                 status.set_i2p(Arc::new(move || mere_resident::resident_holder::HolderI2pStatusV1 {
                     router: router.state(),
                     receiving: None,
@@ -1150,6 +1150,13 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
             tracing::warn!(%reason, "release publisher unavailable");
         },
         ReleaseLane::Off => {},
+    }
+    #[cfg(feature = "personal-sync")]
+    if let Err(reason) = resident
+        .open_pages(&data_root, Arc::clone(&personae))
+        .await
+    {
+        tracing::warn!(%reason, "published pages unavailable");
     }
     #[cfg(feature = "personal-sync")]
     if let Some(works) = resident.distillery() {
@@ -1239,6 +1246,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         #[cfg(feature = "personal-sync")]
         if let Some(host) = &personal_sync_host {
             resident.hold_for_paired(host);
+            resident.serve_paired_pages(host, device_directory.clone()).await;
             if let (Some(surface), Some(here)) = (&supplemental_cards, resident.held_here())
                 && let Some(shelf) = &surface.read().await.clip_shelf
             {
@@ -1276,6 +1284,12 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
                 .update(|catalog| resident.register_published_site_route(catalog))
                 .await?;
             grants.update(|routes| routes.serve(route));
+            if let Some(route) = catalog
+                .update(|catalog| resident.register_published_pages_route(catalog))
+                .await?
+            {
+                grants.update(|routes| routes.serve(route));
+            }
             let blob_door = mere_resident::resident_blob_door::BlobDoor::new(resident.blobs());
             let route = catalog
                 .update(|catalog| blob_door.register(catalog))

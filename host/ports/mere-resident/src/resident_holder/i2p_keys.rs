@@ -5,11 +5,11 @@ use personae::UnassociatedKeypair;
 use zeroize::Zeroize;
 
 pub(super) const RECEIVING_KEY_FILE: &str = "receiving.key";
-pub(super) const WEB_KEY_FILE: &str = "web.key";
+pub(crate) const WEB_KEY_FILE: &str = "web.key";
 const HEADER: &[u8] = b"mere-i2p-key-v1\n";
 const SEAL_KEY_LEN: usize = 32;
 
-pub(super) fn load_or_create_key(root: &Path, name: &str) -> Result<UnassociatedKeypair, String> {
+pub(crate) fn load_or_create_key(root: &Path, name: &str) -> Result<UnassociatedKeypair, String> {
     let dir = root.join("i2p");
     ensure_owner_dir(&dir)?;
     let path = dir.join(name);

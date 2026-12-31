@@ -17,7 +17,7 @@ mod carriers;
 mod journal;
 
 use carriers::{HolderRoute, PlannedHolder, PublisherCarriers, parse_holders};
-use journal::Journal;
+pub(crate) use journal::Journal;
 
 const KEY_OWNER: &str = "mere-resident/published-site-log";
 const FIRST_RETRY: Duration = Duration::from_secs(15);

@@ -31,6 +31,7 @@ This is the canonical index of this repository's active design documents (`DOC_P
 
 ### Implementation strategy (`graphshell_docs/implementation_strategy/`)
 
+- [Published pages in Djinn](graphshell_docs/implementation_strategy/2026-12-31_published_pages_plan.md): **in progress, 2026-12-31**. Per-page signed logs, independent Tor onion and I2P web destinations, paired-device keeping, and the `published-pages-v1` route in `mere-resident`.
 - [I2P release receiving, web serving and publishing in Djinn](graphshell_docs/implementation_strategy/2026-12-30_i2p_release_holder_plan.md): **landed, 2026-12-30**. Shared embedded or external SAMv3 I2P router with backoff recovery, unassociated holder and web destinations, address-hiding web rule, and `mi2p1.` publishing in `mere-resident` and `release-gateway`.
 - [Common authoring components](graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md): typed authoring worlds, scoped proposals and owner outcomes.
 

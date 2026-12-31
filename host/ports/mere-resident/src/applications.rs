@@ -386,6 +386,7 @@ mod tests {
                 NamePattern::prefix("mere/"),
                 NamePattern::prefix("coop/"),
                 NamePattern::exact("inference.ask"),
+                NamePattern::exact("published-pages-v1"),
             ],
             custody: CustodyUse {
                 operations: [Op::Status, Op::WatchLock, Op::Release, Op::Attest, Op::Sign, Op::Payload].into(),

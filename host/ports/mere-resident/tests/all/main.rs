@@ -27,6 +27,11 @@ mod native_confirmation_windows;
 mod passphrase_change;
 mod pre_p4_policy_file;
 mod profile_mismatch_view;
+mod published_pages;
+#[cfg(feature = "i2p")]
+mod published_pages_i2p;
+#[cfg(all(feature = "tor", feature = "i2p"))]
+mod published_pages_live;
 mod published_site;
 mod resident_tasks;
 mod release_holder;

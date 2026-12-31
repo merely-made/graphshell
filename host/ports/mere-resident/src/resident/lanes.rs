@@ -9,8 +9,13 @@ use personae::ProfileId;
 use transport::BlobScope;
 
 use super::DjinnResident;
-use crate::resident_holder::{HolderLane, I2pRouter, I2pSettings};
+use crate::resident_devices::DeviceDirectorySource;
+use crate::resident_holder::{HolderLane, I2pRouter};
 use crate::resident_mere::MereRoutes;
+use crate::resident_pages::{
+    CustodyPageKeys, I2pOpener, PublishedPagesEndpoint, PublishedPagesService,
+    receive_paired_pages, spawn_keeper_sync,
+};
 use crate::resident_releases::{ReleaseKeys, ReleaseLane, ReleasePublisher};
 use crate::resident_reservoir::{ReservoirLane, ResidentReservoir};
 
@@ -20,19 +25,119 @@ pub(super) fn published_site_profile_root(data_root: &Path, profile: &ProfileId)
         .join(blake3::hash(profile.0.as_bytes()).to_hex().as_str())
 }
 
+pub(super) fn published_pages_profile_root(data_root: &Path, profile: &ProfileId) -> PathBuf {
+    data_root
+        .join("published-pages")
+        .join(blake3::hash(profile.0.as_bytes()).to_hex().as_str())
+}
+
 pub(super) fn published_site_profile_scope(profile: &ProfileId) -> BlobScope {
     BlobScope::new(*blake3::hash(profile.0.as_bytes()).as_bytes())
 }
 
 impl DjinnResident {
-    fn ensure_i2p(&mut self, data_root: &Path) -> Result<I2pRouter, String> {
-        if let Some(router) = &self.i2p {
+    fn ensure_i2p(&self, data_root: &Path) -> Result<I2pRouter, String> {
+        let mut slot = self
+            .i2p
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(router) = slot.as_ref() {
             return Ok(router.clone());
         }
-        let settings = self.i2p_settings.clone().unwrap_or_else(I2pSettings::default);
+        let settings = self.i2p_settings.clone().unwrap_or_default();
         let router = I2pRouter::open(data_root.join("i2p-router"), &settings)?;
-        self.i2p = Some(router.clone());
+        *slot = Some(router.clone());
         Ok(router)
+    }
+
+    /// Lets the owner's paired devices leave logs with this computer's holder.
+    pub fn hold_for_paired(&self, host: &Arc<crate::sync::personal_sync_host::PersonalSyncHost>) {
+        let HolderLane::Open(holder) = &self.holder else {
+            return;
+        };
+        if let Some(receiving) = holder.receive_from(host.clone()) {
+            armillary::tasks::spawn_tracked(receiving);
+        }
+    }
+
+    pub fn held_here(&self) -> Option<crate::resident_holder::HeldHere> {
+        match &self.holder {
+            HolderLane::Open(holder) => holder.held_here(),
+            _ => None,
+        }
+    }
+
+    pub async fn open_pages(
+        &mut self,
+        data_root: &Path,
+        host: Arc<dyn ResidentCustody>,
+    ) -> Result<(), String> {
+        let root = published_pages_profile_root(data_root, &self.credential_profile);
+        let this_computer = host
+            .device_label()
+            .filter(|label| !label.trim().is_empty())
+            .unwrap_or_else(|| "this computer".into());
+        let i2p_opener: Option<I2pOpener> = if cfg!(feature = "i2p") {
+            let slot = Arc::clone(&self.i2p);
+            let router_root = data_root.join("i2p-router");
+            let settings = self.i2p_settings.clone().unwrap_or_default();
+            Some(Arc::new(move || {
+                let mut guard = slot
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if let Some(router) = guard.as_ref() {
+                    return Ok(router.clone());
+                }
+                let opened = I2pRouter::open(router_root.clone(), &settings)?;
+                *guard = Some(opened.clone());
+                Ok(opened)
+            }))
+        } else {
+            None
+        };
+        let service = PublishedPagesService::open(
+            root,
+            this_computer,
+            self.pages_settings.clone(),
+            Arc::new(CustodyPageKeys(host)),
+            i2p_opener,
+        )
+        .await?;
+        self.pages = Some(Arc::new(tokio::sync::Mutex::new(service)));
+        Ok(())
+    }
+
+    pub async fn serve_paired_pages(
+        &self,
+        host: &Arc<crate::sync::personal_sync_host::PersonalSyncHost>,
+        directory: DeviceDirectorySource,
+    ) {
+        let Some(pages) = &self.pages else {
+            return;
+        };
+        pages
+            .lock()
+            .await
+            .attach_personal_sync(Arc::clone(host), Some(directory));
+        armillary::tasks::spawn_tracked(receive_paired_pages(
+            Arc::clone(host),
+            Arc::clone(pages),
+        ));
+        let _ = spawn_keeper_sync(host, Arc::clone(pages));
+    }
+
+    pub fn published_pages(&self) -> Option<Arc<tokio::sync::Mutex<PublishedPagesService>>> {
+        self.pages.as_ref().map(Arc::clone)
+    }
+
+    pub fn register_published_pages_route(
+        &self,
+        catalog: &mut ResidentEndpointCatalog,
+    ) -> Result<Option<ResidentEndpointRoute>, ResidentEndpointCatalogError> {
+        self.pages
+            .as_ref()
+            .map(|pages| PublishedPagesEndpoint::register(Arc::clone(pages), catalog))
+            .transpose()
     }
 
     pub async fn open_reservoir(
@@ -148,8 +253,11 @@ impl DjinnResident {
         &self.releases
     }
 
-    pub fn i2p_router(&self) -> Option<&I2pRouter> {
-        self.i2p.as_ref()
+    pub fn i2p_router(&self) -> Option<I2pRouter> {
+        self.i2p
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     pub fn register_reservoir_route(

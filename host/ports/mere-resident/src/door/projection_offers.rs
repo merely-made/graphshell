@@ -48,6 +48,7 @@ impl ProviderPolicy {
                     PROJECTION_PROVIDER_ROUTE,
                     "reservoir",
                     "published-site-v1",
+                    "published-pages-v1",
                     "device-directory-v1",
                     "resident-status-v1",
                     "resident-control-v1",

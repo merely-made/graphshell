@@ -14,6 +14,7 @@ use crate::resident_distillery::{LaneKeys, ResidentDistillery};
 use crate::resident_inference::{self, ResidentInference};
 use crate::supervisor::AppSupervisor;
 use crate::resident_holder::{HolderLane, HolderLaneSettings, I2pRouter, I2pSettings};
+use crate::resident_pages::{PublishedPagesService, PublishedPagesSettings};
 use crate::resident_releases::{ReleaseLane, ReleaseLaneSettings};
 use crate::resident_reservoir::ReservoirLane;
 use crate::resident_site::{PublishedSiteEndpoint, PublishedSiteService};
@@ -36,11 +37,13 @@ pub struct DjinnResident {
     reservoir_settings: ReservoirLaneSettings,
     reservoir: ReservoirLane,
     i2p_settings: Option<I2pSettings>,
-    i2p: Option<I2pRouter>,
+    i2p: Arc<std::sync::Mutex<Option<I2pRouter>>>,
     holder_settings: Option<HolderLaneSettings>,
     holder: HolderLane,
     release_settings: Option<ReleaseLaneSettings>,
     releases: ReleaseLane,
+    pages_settings: PublishedPagesSettings,
+    pages: Option<Arc<tokio::sync::Mutex<PublishedPagesService>>>,
 }
 
 #[derive(Clone)]
@@ -208,11 +211,13 @@ impl DjinnResident {
             reservoir_settings: owner.reservoir,
             reservoir: ReservoirLane::Off,
             i2p_settings: owner.i2p,
-            i2p: None,
+            i2p: Arc::new(std::sync::Mutex::new(None)),
             holder_settings: owner.holder,
             holder: HolderLane::Off,
             release_settings: owner.releases,
             releases: ReleaseLane::Off,
+            pages_settings: owner.published_pages,
+            pages: None,
         })
     }
 
@@ -324,23 +329,6 @@ impl DjinnResident {
         self.inference = Some(inference);
         self.inference_pending = None;
         Ok(())
-    }
-
-    /// Lets the owner's paired devices leave logs with this computer's holder.
-    pub fn hold_for_paired(&self, host: &Arc<crate::sync::personal_sync_host::PersonalSyncHost>) {
-        let HolderLane::Open(holder) = &self.holder else {
-            return;
-        };
-        if let Some(receiving) = holder.receive_from(host.clone()) {
-            armillary::tasks::spawn_tracked(receiving);
-        }
-    }
-
-    pub fn held_here(&self) -> Option<crate::resident_holder::HeldHere> {
-        match &self.holder {
-            HolderLane::Open(holder) => holder.held_here(),
-            _ => None,
-        }
     }
 
     #[cfg(feature = "inference")]
@@ -471,7 +459,13 @@ impl DjinnResident {
             holder,
             release_settings: _,
             releases,
+            pages_settings: _,
+            pages,
         } = self;
+        let i2p = i2p
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
         let report = close_all(vec![
             (
                 "inference",
@@ -505,6 +499,17 @@ impl DjinnResident {
                             })?
                             .into_inner();
                         site.shutdown();
+                        Ok(())
+                    }) as CloseFuture<'static>
+                }) as CloseAction<'static>,
+            ),
+            (
+                "published pages",
+                Box::new(move || {
+                    Box::pin(async move {
+                        if let Some(pages) = pages {
+                            pages.lock().await.shutdown().await;
+                        }
                         Ok(())
                     }) as CloseFuture<'static>
                 }) as CloseAction<'static>,

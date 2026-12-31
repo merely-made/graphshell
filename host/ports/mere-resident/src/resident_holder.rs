@@ -19,7 +19,7 @@ use crate::sync::personal_sync_host::PersonalSyncHost;
 
 mod i2p;
 mod i2p_holder;
-mod i2p_keys;
+pub(crate) mod i2p_keys;
 mod lane;
 mod onion;
 mod own_devices;
