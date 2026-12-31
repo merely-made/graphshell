@@ -590,10 +590,17 @@ preview the split and apply explicitly. See the Forme draft in
 
 #### Forme, tiles and fields
 
-**Design proposal.** A Forme can show the structure of a workbench on
-the canvas. Preserve the distinction between the document, a view of
-that document, the slot it occupies and any field acting in that area.
-Use the same arrangement draft from the workbench and the canvas.
+**Turnstone synthesis D130.** Map has a compact footprint, an expanded
+layout and an in-place working view. See
+`turnstone/design_docs/2026-12-01_graphshell_synthesis_plan.md` P5a for
+the two-way interaction and the [representation plan](2026-11-14_primitive_representations_plan.md#b5-representations-that-work-on-a-moving-canvas)
+for the choice of form and physical boundary.
+
+Preserve the distinction between the document, a view of that document,
+the slot it occupies and any field acting in that area. Use one
+arrangement owner. Both surfaces preview the same proposal. A personal
+change saves when the gesture completes. A named or shared change stays
+in its explicit draft through Apply or Discard.
 
 Consider **Tides** open twice, with the introduction on the left and
 the chart on the right. A graph query should find one document. The
@@ -625,8 +632,8 @@ separately controlled. The field attachment is a proposal pending the
 [dynamics plan's membership work](2026-10-28_dynamics_grammar_plan.md#c2-field-membership-and-entry-action-policy).
 
 **Done when** both Tides views keep separate reading positions through
-a focus change. Drag the right handle to a new stack. Verify that
-Discard restores the layout while preserving document edits. Repeat
+a focus change. In a named layout drag the right handle to a new stack.
+Verify that Discard restores the layout while preserving document edits. Repeat
 and use Lock and apply, then undo the one layout change. Resize across
 a stationary clip in both coordinate frames. Compare the preview and
 the resulting tray, verify zero entry actions, and reject a stale drop
@@ -1222,6 +1229,8 @@ Checked on 2026-12-19 against Turnstone `a733a05b` and Graphshell `4e46e03a`.
 
 ## Progress
 
+- 2026-12-31: connected W4a to Turnstone D130 and primitive
+  representations B5. Distinguished personal edits from named drafts.
 - 2026-12-31: aligned W3a and W4 with Cambium inspect-customize D1.
   Added the Forme correspondence study under W4a. No new field behavior
   is implied by the existing two-view layout support.
