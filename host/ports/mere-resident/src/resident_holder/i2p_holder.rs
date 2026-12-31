@@ -1,9 +1,10 @@
 #[cfg(feature = "i2p")]
 mod enabled {
+    use std::cell::RefCell;
     use std::path::Path;
     use std::rc::Rc;
     use std::sync::Arc;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use muniment::{MemoryBackend, RedbBackend};
     use murm_holder::HolderNode;
@@ -14,14 +15,16 @@ mod enabled {
     use murm_sync::sync_lane::SyncLane;
     use personae::{Ed25519Keypair, UnassociatedKeypair};
     use release_gateway::Gateway;
-    use tokio::sync::{Mutex, Notify, Semaphore, watch};
+    use tokio::sync::{Notify, Semaphore, watch};
     use transport::Transport;
     use transport::i2p::{I2pSession, Key, anonymous_i2p_key};
     use transport::i2p_transport::I2pTransport;
     use transport::security::SetupLimits;
     use zeroize::Zeroize;
 
-    use super::super::i2p::I2pRouter;
+    use super::super::i2p::{
+        FIRST_SESSION_RETRY, HEALTHY_SESSION_RUN, I2pRouter, MAX_SESSION_RETRY, TransientWarmer,
+    };
     use super::super::i2p_keys::{RECEIVING_KEY_FILE, WEB_KEY_FILE, load_or_create_key};
     use super::super::{ACCEPT_RETRY, MAX_READERS};
 
@@ -82,6 +85,7 @@ mod enabled {
                 MAX_READERS,
                 SetupLimits::default(),
             ));
+            let mut wait = FIRST_SESSION_RETRY;
             loop {
                 if *stopped.borrow() {
                     return;
@@ -91,6 +95,7 @@ mod enabled {
                 else {
                     return;
                 };
+                let opened_at = Instant::now();
                 let transport = Arc::new(I2pTransport::new(
                     session.clone(),
                     &self.key,
@@ -112,6 +117,14 @@ mod enabled {
                     return;
                 }
                 self.router.note_session_closed();
+                if opened_at.elapsed() >= HEALTHY_SESSION_RUN {
+                    wait = FIRST_SESSION_RETRY;
+                }
+                tokio::select! {
+                    _ = stopped.wait_for(|stop| *stop) => return,
+                    () = tokio::time::sleep(wait) => {},
+                }
+                wait = (wait * 2).min(MAX_SESSION_RETRY);
             }
         }
     }
@@ -165,33 +178,46 @@ mod enabled {
     }
 
     pub(in crate::resident_holder) struct I2pResolveCarrier {
-        router: I2pRouter,
-        stopped: watch::Receiver<bool>,
-        current: Rc<Mutex<Option<(I2pSession, Rc<TransportAdapter<I2pTransport>>)>>>,
+        warmer: TransientWarmer,
+        status_tx: watch::Sender<Option<String>>,
+        cached: RefCell<Option<(I2pSession, Rc<TransportAdapter<I2pTransport>>)>>,
     }
 
     impl I2pResolveCarrier {
-        pub fn new(router: I2pRouter, stopped: watch::Receiver<bool>) -> Self {
-            Self {
-                router,
-                stopped,
-                current: Rc::new(Mutex::new(None)),
-            }
+        pub fn new(
+            router: I2pRouter,
+            stopped: watch::Receiver<bool>,
+        ) -> (
+            Self,
+            watch::Receiver<Option<String>>,
+            watch::Receiver<u64>,
+        ) {
+            let warmer = router.spawn_transient_warmer(stopped);
+            let ready_rx = warmer.watch_ready();
+            let (status_tx, status_rx) = watch::channel(None);
+            (
+                Self {
+                    warmer,
+                    status_tx,
+                    cached: RefCell::new(None),
+                },
+                status_rx,
+                ready_rx,
+            )
         }
 
-        async fn adapter(&self) -> Option<(I2pSession, Rc<TransportAdapter<I2pTransport>>)> {
-            let mut guard = self.current.lock().await;
-            if let Some((session, adapter)) = guard.as_ref()
-                && session.is_alive()
+        fn ready_adapter(&self) -> Option<(I2pSession, Rc<TransportAdapter<I2pTransport>>)> {
+            let Some(session) = self.warmer.current() else {
+                *self.cached.borrow_mut() = None;
+                self.status_tx.send_replace(Some("waiting for I2P".into()));
+                return None;
+            };
+            self.status_tx.send_replace(None);
+            if let Some((cached_session, adapter)) = self.cached.borrow().as_ref()
+                && cached_session.is_alive()
             {
-                return Some((session.clone(), adapter.clone()));
+                return Some((cached_session.clone(), adapter.clone()));
             }
-            *guard = None;
-            let mut stopped = self.stopped.clone();
-            let session = self
-                .router
-                .acquire_session(Key::Transient, false, &mut stopped)
-                .await?;
             let carrier_key = UnassociatedKeypair::generate();
             let transport = I2pTransport::new(session.clone(), &carrier_key, Vec::new())
                 .with_connect_timeout(RESOLVE_CONNECT_TIMEOUT);
@@ -199,7 +225,7 @@ mod enabled {
             let noise_key = Ed25519Keypair::from_seed(noise_seed);
             noise_seed.zeroize();
             let adapter = Rc::new(i2p_adapter(transport, noise_key));
-            *guard = Some((session.clone(), adapter.clone()));
+            *self.cached.borrow_mut() = Some((session.clone(), adapter.clone()));
             Some((session, adapter))
         }
     }
@@ -214,7 +240,8 @@ mod enabled {
                 if !ask.hints.iter().any(|hint| matches!(hint, Hint::I2p(_))) {
                     return Vec::new();
                 }
-                let Some((_, adapter)) = self.adapter().await else {
+                let Some((_, adapter)) = self.ready_adapter() else {
+                    tracing::info!("waiting for I2P before refreshing an I2P-hinted log");
                     return Vec::new();
                 };
                 adapter.routes(ask).await
@@ -228,16 +255,13 @@ mod enabled {
             session: Pull,
         ) -> Local<'a, Result<StreamSyncOutcome, PullError>> {
             Box::pin(async move {
-                let Some((i2p_session, adapter)) = self.adapter().await else {
+                let Some((_, adapter)) = self.ready_adapter() else {
                     return Err(PullError::Unusable);
                 };
                 let outcome = adapter.pull(route, ask, session).await;
                 if outcome.is_err() {
-                    let alive = i2p_session.is_alive();
-                    *self.current.lock().await = None;
-                    if !alive {
-                        self.router.note_session_closed();
-                    }
+                    *self.cached.borrow_mut() = None;
+                    self.warmer.drop_session();
                 }
                 outcome
             })
@@ -279,6 +303,7 @@ mod enabled {
             gateway: Arc<Gateway<MemoryBackend>>,
             mut stopped: watch::Receiver<bool>,
         ) {
+            let mut wait = FIRST_SESSION_RETRY;
             loop {
                 if *stopped.borrow() {
                     return;
@@ -288,6 +313,7 @@ mod enabled {
                 else {
                     return;
                 };
+                let opened_at = Instant::now();
                 self.reachable_tx.send_replace(true);
                 tracing::info!("release pages reachable over I2P");
                 answer_web(&session, &gateway, &mut stopped).await;
@@ -297,6 +323,14 @@ mod enabled {
                 }
                 self.router.note_session_closed();
                 tracing::warn!("release pages left I2P; waiting for router");
+                if opened_at.elapsed() >= HEALTHY_SESSION_RUN {
+                    wait = FIRST_SESSION_RETRY;
+                }
+                tokio::select! {
+                    _ = stopped.wait_for(|stop| *stop) => return,
+                    () = tokio::time::sleep(wait) => {},
+                }
+                wait = (wait * 2).min(MAX_SESSION_RETRY);
             }
         }
     }
@@ -336,7 +370,6 @@ mod enabled {
     use std::path::Path;
     use std::rc::Rc;
     use std::sync::Arc;
-    use std::time::Duration;
 
     use muniment::{MemoryBackend, RedbBackend};
     use murm_holder::HolderNode;
@@ -375,7 +408,14 @@ mod enabled {
     pub(in crate::resident_holder) struct I2pResolveCarrier(Infallible);
 
     impl I2pResolveCarrier {
-        pub fn new(router: I2pRouter, _stopped: watch::Receiver<bool>) -> Self {
+        pub fn new(
+            router: I2pRouter,
+            _stopped: watch::Receiver<bool>,
+        ) -> (
+            Self,
+            watch::Receiver<Option<String>>,
+            watch::Receiver<u64>,
+        ) {
             let _ = router.settings();
             unreachable!("I2pRouter is uninhabited without the i2p feature")
         }

@@ -1,7 +1,9 @@
+use std::cell::RefCell;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use muniment::{MemoryBackend, RedbBackend};
@@ -30,12 +32,17 @@ pub(super) struct Opened {
     pub onion: Option<String>,
     pub i2p_web: Option<String>,
     pub i2p_status: Option<HolderI2pStatusHandle>,
+    pub status_note: Option<String>,
+    pub iroh_binds: usize,
 }
 
 pub(super) struct Lane {
     node: Rc<HolderNode<RedbBackend>>,
     iroh: Option<(Arc<IrohTransport>, Rc<P2pandaAdapter>)>,
+    iroh_policy: own_devices::IrohTopicsPolicy,
     i2p: Option<I2pReceiving>,
+    i2p_waiting: Option<watch::Receiver<Option<String>>>,
+    i2p_ready: Option<watch::Receiver<u64>>,
     owned_router: Option<I2pRouter>,
     resolver: Resolver,
     agreements: Vec<Agreement>,
@@ -101,19 +108,33 @@ impl Lane {
         if agreements.len() > settings.max_logs {
             return Err(format!("more than {} logs are listed", settings.max_logs));
         }
+        let mut agreements = agreements;
+        let mut status_note = None;
+        if !settings.i2p {
+            let mut skipped_i2p_hints = false;
+            for agreement in &mut agreements {
+                let before = agreement.hints.len();
+                agreement
+                    .hints
+                    .retain(|hint| !matches!(hint, murm_resolve::Hint::I2p(_)));
+                if agreement.hints.len() < before {
+                    skipped_i2p_hints = true;
+                }
+            }
+            if skipped_i2p_hints {
+                let note = "skipped i2p: hints because i2p is off for the release holder";
+                tracing::info!("{note}");
+                status_note = Some(note.to_string());
+            }
+        }
+
         let mut node = HolderNode::new(backend, signer.clone(), max_logs);
         if let Some(own) = own {
             node.allow_own_devices(own);
         }
         node.settle(&agreements).await.map_err(|e| text(&e))?;
 
-        let has_i2p_hints = agreements.iter().any(|agreement| {
-            agreement
-                .hints
-                .iter()
-                .any(|hint| matches!(hint, murm_resolve::Hint::I2p(_)))
-        });
-        let needs_i2p = settings.i2p || web.as_ref().is_some_and(|w| w.i2p) || has_i2p_hints;
+        let needs_i2p = settings.i2p || web.as_ref().is_some_and(|w| w.i2p);
         let (router, owned_router) = match (needs_i2p, shared_router) {
             (false, _) => (None, None),
             (true, Some(router)) => (Some(router), None),
@@ -123,10 +144,26 @@ impl Lane {
             },
         };
 
+        let iroh_policy = if settings.iroh && settings.i2p {
+            own_devices::IrohTopicsPolicy::Isolated(Rc::new(RefCell::new(
+                own_devices::IrohKnownLogs::open(root, &agreements),
+            )))
+        } else {
+            own_devices::IrohTopicsPolicy::AllListed
+        };
+        let iroh_binds = AtomicUsize::new(0);
         let (iroh, ticket) = match settings.iroh {
             true => {
-                let (carrier, overlay, ticket) =
-                    bind_iroh(key, settings, policy, &agreements, &node).await?;
+                let (carrier, overlay, ticket) = bind_iroh(
+                    key,
+                    settings,
+                    policy,
+                    &agreements,
+                    &node,
+                    &iroh_policy,
+                    &iroh_binds,
+                )
+                .await?;
                 (Some((carrier, overlay)), ticket)
             },
             false => (None, String::new()),
@@ -149,15 +186,25 @@ impl Lane {
 
         let mut resolver = Resolver::new();
         if let Some((_, overlay)) = &iroh {
-            resolver = resolver.with(own_devices::Shared(overlay.clone()));
+            resolver = resolver.with(own_devices::Shared {
+                overlay: overlay.clone(),
+                policy: iroh_policy.clone(),
+            });
         }
-        if let Some(router) = &router {
-            resolver = resolver.with(I2pResolveCarrier::new(router.clone(), stopped.clone()));
-        }
+        let (refresh_status, i2p_ready) = match (settings.i2p, router.as_ref()) {
+            (true, Some(router)) => {
+                let (carrier, status_rx, ready_rx) =
+                    I2pResolveCarrier::new(router.clone(), stopped.clone());
+                resolver = resolver.with(carrier);
+                (Some(status_rx), Some(ready_rx))
+            },
+            _ => (None, None),
+        };
         if settings.iroh && !settings.relay_only && web_pages.is_none() {
             resolver = resolver.with(NoiseTcpAdapter::new(signer));
         }
 
+        let i2p_waiting = refresh_status.clone();
         let i2p_status = router.map(|router| {
             HolderI2pStatusHandle::new(
                 router,
@@ -165,6 +212,7 @@ impl Lane {
                 web_pages
                     .as_ref()
                     .and_then(|w| w.i2p.as_ref().map(I2pWeb::status_parts)),
+                refresh_status,
             )
         });
         let opened = Opened {
@@ -180,11 +228,16 @@ impl Lane {
                 .as_ref()
                 .and_then(|w| Some(w.i2p.as_ref()?.address())),
             i2p_status,
+            status_note,
+            iroh_binds: iroh_binds.load(Ordering::SeqCst),
         };
         let lane = Self {
             node: Rc::new(node),
             iroh,
+            iroh_policy,
             i2p,
+            i2p_waiting,
+            i2p_ready,
             owned_router,
             resolver,
             agreements,
@@ -203,8 +256,15 @@ impl Lane {
         let node = self.node.clone();
         let mut tasks = tokio::task::JoinSet::new();
         let overlay = self.iroh.as_ref().map(|(_, overlay)| overlay.clone());
-        if let Some((carrier, _)) = self.iroh.take() {
-            tasks.spawn_local(serve_iroh(node.clone(), carrier, changed.clone()));
+        if let Some((carrier, iroh_overlay)) = &self.iroh {
+            tasks.spawn_local(serve_iroh(
+                node.clone(),
+                carrier.clone(),
+                iroh_overlay.clone(),
+                Rc::new(self.agreements.clone()),
+                self.iroh_policy.clone(),
+                changed.clone(),
+            ));
         }
         if let Some(receiving) = self.i2p.take() {
             tasks.spawn_local(receiving.serve(node.clone(), changed.clone(), stopped.clone()));
@@ -213,19 +273,36 @@ impl Lane {
             node.clone(),
             overlay,
             self.agreements.clone(),
+            self.iroh_policy.clone(),
             arrivals,
         ));
         if let Some(web) = self.web.take() {
             spawn_web_tasks(&mut tasks, web, node, changed.clone(), &stopped);
         }
+        let mut i2p_ready = self.i2p_ready.take();
+        let i2p_waiting = self.i2p_waiting.clone();
         let refreshing = async {
             let mut tick = tokio::time::interval(self.refresh);
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            tick.tick().await;
             loop {
-                tick.tick().await;
                 changed.notify_one();
                 self.refresh_once().await;
                 changed.notify_one();
+                let waiting_for_i2p = i2p_waiting
+                    .as_ref()
+                    .is_some_and(|rx| rx.borrow().is_some());
+                tokio::select! {
+                    _ = tick.tick() => {},
+                    () = async {
+                        match &mut i2p_ready {
+                            Some(rx) => {
+                                let _ = rx.changed().await;
+                            },
+                            None => std::future::pending().await,
+                        }
+                    }, if waiting_for_i2p => {},
+                }
             }
         };
         tokio::select! {
@@ -243,14 +320,28 @@ impl Lane {
             .node
             .refresh(&self.resolver, &self.agreements, now_ms())
             .await;
-        for (log, result) in round {
-            let log = crate::settings::hex32(&log);
+        let mut newly_on_iroh = false;
+        for (raw_log, result) in round {
+            let log = crate::settings::hex32(&raw_log);
             match result {
                 Ok(got) => {
+                    if matches!(got.via, "p2panda" | "noise-tcp")
+                        && self.iroh_policy.note_iroh_received(raw_log)
+                    {
+                        newly_on_iroh = true;
+                    }
                     tracing::info!(%log, head = got.after, added = got.added, pages = got.content, pages_missing = got.content_missing, "held log read");
                 },
                 Err(error) => tracing::warn!(%log, %error, "held log not read"),
             }
+        }
+        if newly_on_iroh
+            && let Some((_, overlay)) = &self.iroh
+            && let Err(error) =
+                own_devices::announce(overlay, &self.agreements, &self.node, &self.iroh_policy)
+                    .await
+        {
+            tracing::warn!(%error, "iroh-refreshed logs are not announced");
         }
     }
 }
@@ -281,6 +372,8 @@ async fn bind_iroh(
     mut policy: HostPolicy,
     agreements: &[Agreement],
     node: &HolderNode<RedbBackend>,
+    iroh_policy: &own_devices::IrohTopicsPolicy,
+    iroh_binds: &AtomicUsize,
 ) -> Result<(Arc<IrohTransport>, Rc<P2pandaAdapter>, String), String> {
     let text = |error: &dyn std::fmt::Display| error.to_string();
     let mut builder = IrohTransport::builder_for(key).alpns(vec![release_alpn()]);
@@ -288,17 +381,18 @@ async fn bind_iroh(
         builder = builder.relay_only();
         policy.mdns = None;
     }
+    iroh_binds.fetch_add(1, Ordering::SeqCst);
     let carrier = policy.configure_carrier(builder).bind().await;
     let carrier = Arc::new(carrier.map_err(|e| text(&e))?);
     let overlay = policy.configure_overlay(IrohOverlay::builder().discovery());
     let overlay = overlay.mount(carrier.clone()).await.map_err(|e| text(&e))?;
-    for ticket in &settings.peer_tickets {
-        if let Err(error) = overlay.add_peer_ticket(ticket).await {
-            tracing::warn!(%error, "release holder ignores a peer ticket");
+    for (index, ticket) in settings.peer_tickets.iter().enumerate() {
+        if overlay.add_peer_ticket(ticket).await.is_err() {
+            tracing::warn!(index, "release holder ignores a peer ticket");
         }
     }
     let overlay = Rc::new(P2pandaAdapter::new(overlay));
-    own_devices::announce(&overlay, agreements, node).await?;
+    own_devices::announce(&overlay, agreements, node, iroh_policy).await?;
     let ticket = overlay.transport().ticket().await.map_err(|e| text(&e))?;
     Ok((carrier, overlay, ticket))
 }
@@ -349,6 +443,9 @@ async fn shelve(
 async fn serve_iroh(
     node: Rc<HolderNode<RedbBackend>>,
     carrier: Arc<IrohTransport>,
+    overlay: Rc<P2pandaAdapter>,
+    agreements: Rc<Vec<Agreement>>,
+    iroh_policy: own_devices::IrohTopicsPolicy,
     changed: Rc<Notify>,
 ) {
     let lane = Rc::new(SyncLane::new(
@@ -369,11 +466,31 @@ async fn serve_iroh(
                 continue;
             },
         };
-        let (lane, service, changed) = (lane.clone(), node.service(), changed.clone());
+        let (lane, node_session, overlay, agreements, iroh_policy, changed) = (
+            lane.clone(),
+            node.clone(),
+            overlay.clone(),
+            agreements.clone(),
+            iroh_policy.clone(),
+            changed.clone(),
+        );
         readers.spawn_local(async move {
             let _slot = slot;
+            let pushed_log = Rc::new(RefCell::new(None));
+            let service = own_devices::ObservedIrohService {
+                inner: node_session.service(),
+                pushed_log: pushed_log.clone(),
+            };
             if let Err(error) = lane.serve_native(accepted, |_| true, service).await {
                 tracing::debug!(%error, "release holder session ended early");
+            } else if let Some(log) = *pushed_log.borrow()
+                && node_session.is_agreed(&log)
+                && node_session.head(&log).await.ok().flatten().is_some()
+                && iroh_policy.note_iroh_received(log)
+                && let Err(error) =
+                    own_devices::announce(&overlay, &agreements, &node_session, &iroh_policy).await
+            {
+                tracing::warn!(%error, "iroh-received log is not announced");
             }
             changed.notify_one();
         });

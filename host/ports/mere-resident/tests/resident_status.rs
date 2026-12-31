@@ -66,6 +66,8 @@ fn fixture() -> ResidentStatusV1 {
         ssh_certificate: None,
         sync_stopped: None,
         i2p: None,
+        holder_note: None,
+        release_note: None,
     }
 }
 

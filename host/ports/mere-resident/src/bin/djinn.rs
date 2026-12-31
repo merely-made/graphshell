@@ -974,6 +974,8 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         ssh_certificate: None,
         sync_stopped: None,
         i2p: None,
+        holder_note: None,
+        release_note: None,
     })
     .with_events(events.clone());
     let stop = StopSignal::default();
@@ -1109,6 +1111,9 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         .await
     {
         HolderLane::Open(holder) => {
+            if let Some(note) = holder.status_note().map(str::to_owned) {
+                status.update(|s| s.holder_note = Some(note));
+            }
             if let Some(handle) = holder.i2p_status_handle() {
                 status.set_i2p(Arc::new(move || handle.current()));
             }
@@ -1120,7 +1125,9 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
             );
         },
         HolderLane::Unavailable(reason) => {
-            tracing::warn!(%reason, "release holder unavailable");
+            let note = reason.clone();
+            status.update(|s| s.holder_note = Some(note));
+            resident.holder().log_unavailable();
         },
         HolderLane::Off => {},
     }
@@ -1142,12 +1149,15 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
                     router: router.state(),
                     receiving: None,
                     web: None,
+                    refresh: None,
                 }));
             }
             tracing::info!("release publisher open");
         },
         ReleaseLane::Unavailable(reason) => {
-            tracing::warn!(%reason, "release publisher unavailable");
+            let note = reason.clone();
+            status.update(|s| s.release_note = Some(note));
+            resident.releases().log_unavailable();
         },
         ReleaseLane::Off => {},
     }

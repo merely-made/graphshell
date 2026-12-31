@@ -60,12 +60,7 @@ impl DjinnResident {
         host: Arc<dyn ResidentCustody>,
     ) -> &HolderLane {
         let needs_i2p = self.holder_settings.as_ref().is_some_and(|settings| {
-            settings.i2p
-                || settings.web.as_ref().is_some_and(|web| web.i2p)
-                || settings
-                    .logs
-                    .iter()
-                    .any(|log| log.hints.iter().any(|hint| hint.starts_with("i2p:")))
+            settings.i2p || settings.web.as_ref().is_some_and(|web| web.i2p)
         });
         let router = match needs_i2p {
             true => match self.ensure_i2p(data_root) {

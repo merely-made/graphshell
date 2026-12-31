@@ -110,7 +110,11 @@ fn check_owner_file(path: &Path) -> Result<(), String> {
             ));
         }
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        check_windows_owner_acl(path)?;
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         let _ = path;
     }
@@ -179,6 +183,89 @@ fn restrict_windows_acl(path: &Path, directory: bool) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(windows)]
+fn check_windows_owner_acl(path: &Path) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let sid = custody_wire::place::own_account()?
+        .windows_sids
+        .into_iter()
+        .next()
+        .ok_or_else(|| "the current Windows account SID is unavailable".to_string())?;
+    let acl_temp = tempfile::NamedTempFile::new()
+        .map_err(|error| format!("could not allocate ACL check buffer: {error}"))?;
+    let acl_path = acl_temp.path().to_path_buf();
+    let output = std::process::Command::new("icacls.exe")
+        .arg(path)
+        .arg("/save")
+        .arg(&acl_path)
+        .arg("/Q")
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|error| format!("could not inspect ACL on {}: {error}", path.display()))?;
+    if !output.status.success() {
+        return Err(format!(
+            "could not read ACL on {}: {}",
+            path.display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    let bytes = std::fs::read(&acl_path)
+        .map_err(|error| format!("could not read saved ACL for {}: {error}", path.display()))?;
+    let sddl = decode_utf16_le(&bytes);
+    if !sddl_allows_only_sid(&sddl, &sid) {
+        return Err(format!(
+            "{} is accessible to accounts other than its owner",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn decode_utf16_le(bytes: &[u8]) -> String {
+    let start = if bytes.starts_with(&[0xFF, 0xFE]) { 2 } else { 0 };
+    let units: Vec<u16> = bytes[start..]
+        .chunks_exact(2)
+        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+        .collect();
+    String::from_utf16_lossy(&units)
+}
+
+#[cfg(windows)]
+fn sddl_allows_only_sid(saved: &str, owner_sid: &str) -> bool {
+    let Some(dacl_line) = saved
+        .lines()
+        .map(str::trim)
+        .find(|line| line.starts_with("D:"))
+    else {
+        return false;
+    };
+    let mut saw_owner_allow = false;
+    let mut rest = dacl_line;
+    while let Some(open) = rest.find('(') {
+        let after_open = &rest[open + 1..];
+        let Some(close) = after_open.find(')') else {
+            return false;
+        };
+        let ace = &after_open[..close];
+        rest = &after_open[close + 1..];
+        let fields: Vec<&str> = ace.split(';').collect();
+        if fields.len() < 6 {
+            return false;
+        }
+        let ace_type = fields[0];
+        let trustee = fields[5];
+        if ace_type.eq_ignore_ascii_case("A") || ace_type.eq_ignore_ascii_case("XA") {
+            if !trustee.eq_ignore_ascii_case(owner_sid) {
+                return false;
+            }
+            saw_owner_allow = true;
+        }
+    }
+    saw_owner_allow
+}
+
 #[cfg(test)]
 mod tests {
     use personae::{IdentityProvider, InMemoryProvider};
@@ -213,6 +300,35 @@ mod tests {
         assert_eq!(
             web.public_key().to_bytes(),
             reloaded_web.public_key().to_bytes()
+        );
+    }
+
+    #[test]
+    fn a_key_file_readable_by_others_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let _ = load_or_create_key(dir.path(), RECEIVING_KEY_FILE).unwrap();
+        let key_path = dir.path().join("i2p").join(RECEIVING_KEY_FILE);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&key_path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        }
+        #[cfg(windows)]
+        {
+            let out = std::process::Command::new("icacls.exe")
+                .arg(&key_path)
+                .args(["/grant", "*S-1-1-0:(R)", "/Q"])
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{out:?}");
+        }
+        let err = match load_or_create_key(dir.path(), RECEIVING_KEY_FILE) {
+            Ok(_) => panic!("expected key file accessible to other accounts to be refused"),
+            Err(err) => err,
+        };
+        assert!(
+            err.contains("accessible to accounts other than its owner"),
+            "{err}"
         );
     }
 }

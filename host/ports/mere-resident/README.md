@@ -135,7 +135,8 @@ retain their own cleanup requirements.
 ## Installation and SSH
 
 Desktop builds ship `mere-panel` beside `djinn`. Build both from `host/`:
-`cargo build --release -p mere-resident --bin djinn -p mere-panel --bin mere-panel`.
+`cargo build --release -p mere-resident --features tor,i2p --bin djinn -p mere-panel --bin mere-panel`
+(omit `--features tor,i2p` if you want neither Tor onion nor I2P release serving in that binary).
 The Linux and Windows installers pick up the sibling executable when present.
 `djinn --show-mere-panel @local` opens the panel with **Browse meres** available.
 Use `domain@mere-uuid`, optionally followed by `/session-uuid`, for a
@@ -655,11 +656,13 @@ To put some of those logs on the web, add:
 in `coop_relay_urls`: web pages are allowed only when every enabled way in hides
 IP addresses, so the holder never learns a publisher's address and the publisher
 never learns the holder's. Relay-only iroh, I2P and Tor hide addresses; a direct
-iroh peer ticket or a `noise+tcp://` hint does not and is refused with a message
-naming the offending entry. When using iroh, the publisher must be relay-only as
-well, or its device can still tell the holder its address through the relay. The
-relay sees both. See [`release-gateway`](../../crates/system/release-gateway/README.md)
-for what is served and who sees what.
+iroh peer ticket or a `noise+tcp://` hint does not. Direct `noise+tcp://` hints
+are refused whenever `web` is enabled, `relay_only` is on, or `iroh` is off,
+naming the offending entry in status and logging only its list index. When using
+iroh, the publisher must be relay-only as well, or its device can still tell the
+holder its address through the relay. The relay sees both. See
+[`release-gateway`](../../crates/system/release-gateway/README.md) for what is
+served and who sees what.
 
 In a build with the `tor` feature, `"onion": true` beside `logs` also serves
 them as a Tor onion service, and `listener` can then be left out. The address is
@@ -695,22 +698,38 @@ and serve web pages over I2P without any relay or iroh endpoint:
 }
 ```
 
+Turning on `"i2p": true` in `holder` leaves `"iroh": true` on by default unless
+you set `"iroh": false` beside it. When both `iroh` and `i2p` are on, Djinn
+keeps logs that were received or hinted over I2P alone out of iroh discovery
+topics and iroh refresh queries, yet holding the same log on both carriers still
+lets an observer match the two identities. Set `"iroh": false` (I2P only, as
+shown above) when hiding that link matters. `i2p:` hints in `logs` are followed
+only when `"i2p": true` is turned on for the holder; when `i2p` is off, `i2p:`
+hints are skipped, noted once in `--resident-status` (`holder_note`), and open
+zero I2P routers.
+
 The `i2p` block at the top level is optional and configures the single I2P
 router shared across Djinn. By default it runs an embedded Emissary router with
 transit traffic (`carry_traffic`) and router-address publishing
 (`publish_address`) both off, and restarts it with increasing backoff if it
-stops. Setting `external_sam` to a loopback SAMv3 bridge such as
-`"127.0.0.1:7656"` uses an external router such as `i2pd` instead. When I2P is
-slow or down, the lane waits and reports its router and destination reachability
-in `--resident-status` (`i2p`); it never falls back to a direct route or to iroh.
+stops (resetting the wait after ten minutes of healthy running). Setting
+`external_sam` to a loopback SAMv3 bridge such as `"127.0.0.1:7656"` uses an
+external router such as `i2pd` instead. When I2P is slow or down, I2P serving
+waits while refresh and publishing move on to any non-I2P work, reporting
+`"waiting for I2P"` and router or destination reachability in
+`--resident-status` (`i2p`) without falling back to a direct route or to iroh.
 
 The vault creates and signs with unassociated keys, yet never hands out their
 secret bytes, and I2P needs secret material to build a destination. The holder
-therefore keeps two separate sealed unassociated keys in
-`release-holder/<persona>/i2p/` with owner-only permissions: one for receiving
-and serving release logs (`mi2p1.` ticket) and a second for web pages (`.b32.i2p`
-address). Neither key is derived from or shared with any persona, device, Tor or
-iroh key, and both destinations stay the same across restarts.
+therefore keeps two separate unassociated keys in
+`release-holder/<persona>/i2p/`: one for receiving and serving release logs
+(`mi2p1.` ticket) and a second for web pages (`.b32.i2p` address). Each file
+stores the key that opens its seal beside the sealed keypair, so the only
+protection at rest is the `release-holder/<persona>/i2p/` folder's and files'
+owner-only access (checked by Unix file mode and Windows access list), readable
+by whoever can read that folder. Neither key is derived from or shared with any
+persona, device, Tor or iroh key, and both destinations stay the same across
+restarts.
 
 What I2P does not hide:
 

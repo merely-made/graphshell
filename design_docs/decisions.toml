@@ -1069,10 +1069,10 @@ title = "How a relay learns the chain"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-12-06_hosting_relay_plan.md"
 
 [decisions."i2p-release-holder D1"]
-title = "Receive, serve and publish releases over I2P beside Tor (Mark, 2026-12-30)"
+title = "Receive and serve releases over I2P, beside Tor (Mark, 2026-12-30)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-12-30_i2p_release_holder_plan.md"
 area = "The stack"
-summary = "Djinn receives, holds, serves and publishes signed releases over I2P beside Tor, using unassociated keys and either embedded Emissary or a loopback SAM bridge."
+summary = "Djinn's release keeper receives and serves signed releases over I2P, beside Tor, using unassociated keys and either embedded Emissary or a loopback SAM bridge."
 draws_on = ["mere:release-log D3", "mere:release-log D4", "mere:release-log D11"]
 plans = ["i2p-release-holder"]
 

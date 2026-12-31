@@ -125,10 +125,18 @@ impl ReleaseLane {
             Self::Off | Self::Unavailable(_) => Ok(()),
         }
     }
+
+    pub fn log_unavailable(&self) {
+        if let Self::Unavailable(reason) = self {
+            let reason = crate::resident_holder::redact_indexed_refusal(reason);
+            tracing::warn!(%reason, "release publisher unavailable");
+        }
+    }
 }
 
 pub struct ReleasePublisher {
     handle: ReleaseHandle,
+    iroh_binds: usize,
     stop: watch::Sender<bool>,
     worker: thread::JoinHandle<()>,
 }
@@ -193,17 +201,18 @@ impl ReleasePublisher {
                     },
                 };
                 tokio::task::LocalSet::new().block_on(&runtime, async move {
-                    let carriers =
-                        match PublisherCarriers::bind(&root, &holders, relay_only, policy, i2p)
-                            .await
-                        {
-                            Ok(carriers) => carriers,
-                            Err(error) => {
-                                let _ = ready.send(Err(error));
-                                return;
-                            },
-                        };
-                    let _ = ready.send(Ok(()));
+                    let carriers = match PublisherCarriers::bind(
+                        &root, &holders, relay_only, policy, i2p, &stopped,
+                    )
+                    .await
+                    {
+                        Ok(carriers) => carriers,
+                        Err(error) => {
+                            let _ = ready.send(Err(error));
+                            return;
+                        },
+                    };
+                    let _ = ready.send(Ok(carriers.iroh_binds()));
                     let lane = Lane {
                         replication: journal.replication(&holders),
                         journal,
@@ -216,7 +225,7 @@ impl ReleasePublisher {
                 });
             })
             .map_err(|error| error.to_string())?;
-        opened
+        let iroh_binds = opened
             .await
             .map_err(|_| "the release publisher stopped while opening".to_string())??;
         Ok(Self {
@@ -224,6 +233,7 @@ impl ReleasePublisher {
                 wanted: Arc::new(wanted),
                 status,
             },
+            iroh_binds,
             stop,
             worker,
         })
@@ -232,6 +242,11 @@ impl ReleasePublisher {
     #[must_use]
     pub fn handle(&self) -> ReleaseHandle {
         self.handle.clone()
+    }
+
+    #[must_use]
+    pub fn iroh_endpoints_opened(&self) -> usize {
+        self.iroh_binds
     }
 
     pub async fn close(self) -> Result<(), String> {
@@ -261,10 +276,35 @@ impl Lane {
         let mut retry = FIRST_RETRY;
         loop {
             let wanted = wants.borrow_and_update().clone();
-            let mut attempt_stop = stopped.clone();
-            let settled = tokio::select! {
-                _ = stopped.wait_for(|stop| *stop) => break,
-                settled = self.attempt(wanted, &mut attempt_stop) => settled,
+            let settled = match self.prepare(wanted.as_deref().map(Vec::as_slice)) {
+                Err(problem) => {
+                    tracing::warn!(%problem, "published site has no signed release yet");
+                    self.tell(Some(problem));
+                    false
+                },
+                Ok(()) => {
+                    self.tell(None);
+                    tokio::select! {
+                        _ = stopped.wait_for(|stop| *stop) => break,
+                        changed = wants.changed() => match changed {
+                            Ok(()) => {
+                                retry = FIRST_RETRY;
+                                continue;
+                            },
+                            Err(_) => break,
+                        },
+                        problem = self.send() => {
+                            let settled = !matches!(
+                                self.told.borrow().replication,
+                                ReplicationStatus::Pending { .. }
+                            );
+                            if !settled {
+                                self.tell(problem);
+                            }
+                            settled
+                        },
+                    }
+                },
             };
             let wait = async {
                 match settled {
@@ -278,33 +318,11 @@ impl Lane {
                     Ok(()) => retry = FIRST_RETRY,
                     Err(_) => break,
                 },
+                () = self.carriers.wait_i2p_ready(), if !settled => retry = FIRST_RETRY,
                 () = wait => retry = (retry * 2).min(LAST_RETRY),
             }
         }
         self.carriers.shutdown().await;
-    }
-
-    async fn attempt(
-        &mut self,
-        wanted: Option<Arc<Vec<u8>>>,
-        stopped: &mut watch::Receiver<bool>,
-    ) -> bool {
-        let prepared = self.prepare(wanted.as_deref().map(Vec::as_slice));
-        if let Err(problem) = prepared {
-            tracing::warn!(%problem, "published site has no signed release yet");
-            self.tell(Some(problem));
-            return false;
-        }
-        self.tell(None);
-        let problem = self.send(stopped).await;
-        let settled = !matches!(
-            self.told.borrow().replication,
-            ReplicationStatus::Pending { .. }
-        );
-        if !settled {
-            self.tell(problem);
-        }
-        settled
     }
 
     fn prepare(&mut self, wanted: Option<&[u8]>) -> Result<(), String> {
@@ -319,7 +337,7 @@ impl Lane {
         Ok(())
     }
 
-    async fn send(&mut self, stopped: &mut watch::Receiver<bool>) -> Option<String> {
+    async fn send(&mut self) -> Option<String> {
         let (Some(log), Some(chain), Some(snapshot), Some(replication)) = (
             self.journal.log,
             &self.journal.chain,
@@ -340,7 +358,7 @@ impl Lane {
             }
             let failed = match self
                 .carriers
-                .send_one(planned, log, chain, snapshot, replication, stopped)
+                .send_one(planned, log, chain, snapshot, replication)
                 .await
             {
                 Ok(rounds) => refusal(rounds, matches!(planned.route, HolderRoute::I2p { .. })),

@@ -133,6 +133,10 @@ pub struct ResidentStatusV1 {
     pub sync_stopped: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub i2p: Option<crate::resident_holder::HolderI2pStatusV1>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub holder_note: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_note: Option<String>,
 }
 
 mod connections;

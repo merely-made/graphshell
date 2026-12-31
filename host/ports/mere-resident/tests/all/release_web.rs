@@ -36,8 +36,8 @@ impl ContentSource for Pages {
 
 pub(super) struct Publisher {
     pub(super) log: [u8; 32],
-    hint: String,
-    ticket: String,
+    pub(super) hint: String,
+    pub(super) ticket: String,
     pub(super) serving: tokio::task::JoinHandle<()>,
 }
 
@@ -261,6 +261,27 @@ async fn a_held_release_opens_on_the_web_after_its_publisher_leaves() {
                 no_i2p_web.web.as_mut().unwrap().listener = None;
                 no_i2p_web.web.as_mut().unwrap().i2p = true;
                 assert!(open(no_i2p_web).await.err().unwrap().contains("no I2P"));
+
+                let mut pasted_i2p_hint = settings(&[&good]);
+                pasted_i2p_hint.logs[0].hints.insert(
+                    0,
+                    format!("i2p:mi2p1.{}.{}.b32.i2p", "a".repeat(64), "b".repeat(52)),
+                );
+                let holder_with_hint = open(pasted_i2p_hint).await.expect(
+                    "an i2p: hint with I2P off must be skipped rather than taking down the holder",
+                );
+                assert!(
+                    page(&holder_with_hint, &good.log, Duration::from_secs(20), "Still here.")
+                        .await
+                        .is_some()
+                );
+                assert!(
+                    holder_with_hint
+                        .status_note()
+                        .is_some_and(|note| note.contains("i2p")),
+                    "status must note skipped i2p: hints once"
+                );
+                holder_with_hint.close().await.unwrap();
             }
             let mut exposed = both.clone();
             exposed.relay_only = false;

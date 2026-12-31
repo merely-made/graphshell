@@ -3,6 +3,9 @@ use std::net::SocketAddr;
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
+#[cfg(feature = "i2p")]
+mod supervisor;
+
 pub const MISSING_FEATURE: &str = "this build has no I2P; build it with the `i2p` feature";
 
 const fn default_tunnel_length() -> u8 {
@@ -109,6 +112,8 @@ pub struct HolderI2pStatusV1 {
     pub receiving: Option<I2pEndpointStatusV1>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub web: Option<I2pEndpointStatusV1>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refresh: Option<String>,
 }
 
 #[derive(Clone)]
@@ -116,6 +121,7 @@ pub struct HolderI2pStatusHandle {
     router: I2pRouter,
     receiving: Option<(String, String, watch::Receiver<bool>)>,
     web: Option<(String, watch::Receiver<bool>)>,
+    refresh: Option<watch::Receiver<Option<String>>>,
 }
 
 impl HolderI2pStatusHandle {
@@ -123,11 +129,13 @@ impl HolderI2pStatusHandle {
         router: I2pRouter,
         receiving: Option<(String, String, watch::Receiver<bool>)>,
         web: Option<(String, watch::Receiver<bool>)>,
+        refresh: Option<watch::Receiver<Option<String>>>,
     ) -> Self {
         Self {
             router,
             receiving,
             web,
+            refresh,
         }
     }
 
@@ -147,6 +155,7 @@ impl HolderI2pStatusHandle {
                 ticket: None,
                 reachable: *reachable.borrow(),
             }),
+            refresh: self.refresh.as_ref().and_then(|rx| rx.borrow().clone()),
         }
     }
 }
@@ -158,21 +167,19 @@ mod router {
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::{Arc, Mutex};
     use std::thread;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
-    use murm_i2p::{EmbeddedRouter, RouterConfig, Transit};
-    use tokio::sync::watch;
+    use tokio::sync::{Notify, watch};
     use transport::i2p::{Bridge, I2pSession, Key, TunnelProfile};
 
+    use super::supervisor::run_supervisor;
     use super::{I2pRouterStateV1, I2pSettings};
 
-    const FIRST_ROUTER_BACKOFF: Duration = Duration::from_secs(1);
-    const MAX_ROUTER_BACKOFF: Duration = Duration::from_secs(300);
-    const FIRST_SESSION_RETRY: Duration = Duration::from_millis(250);
-    const MAX_SESSION_RETRY: Duration = Duration::from_secs(60);
+    pub(crate) const FIRST_SESSION_RETRY: Duration = Duration::from_millis(250);
+    pub(crate) const MAX_SESSION_RETRY: Duration = Duration::from_secs(60);
+    pub(crate) const HEALTHY_SESSION_RUN: Duration = Duration::from_secs(60);
     const EMBEDDED_SESSION_TIMEOUT: Duration = Duration::from_secs(300);
     const EXTERNAL_SESSION_TIMEOUT: Duration = Duration::from_secs(30);
-    const DEFAULT_TRANSIT_TUNNELS: usize = 256;
 
     struct Inner {
         settings: I2pSettings,
@@ -256,6 +263,66 @@ mod router {
                     retry_ms: FIRST_SESSION_RETRY.as_millis() as u64,
                     restarts,
                 });
+            }
+        }
+
+        pub(crate) fn spawn_transient_warmer(
+            &self,
+            mut stopped: watch::Receiver<bool>,
+        ) -> TransientWarmer {
+            let slot: Arc<Mutex<Option<I2pSession>>> = Arc::new(Mutex::new(None));
+            let invalidate = Arc::new(Notify::new());
+            let (ready_tx, ready_rx) = watch::channel(0u64);
+            let router = self.clone();
+            let slot_bg = slot.clone();
+            let invalidate_bg = invalidate.clone();
+            tokio::spawn(async move {
+                let mut wait = FIRST_SESSION_RETRY;
+                let mut epoch = 0u64;
+                loop {
+                    if *stopped.borrow() || *router.0.stop_tx.borrow() {
+                        return;
+                    }
+                    let Some(session) = router
+                        .acquire_session(Key::Transient, false, &mut stopped)
+                        .await
+                    else {
+                        return;
+                    };
+                    let opened_at = Instant::now();
+                    *slot_bg
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(session.clone());
+                    epoch = epoch.wrapping_add(1);
+                    let _ = ready_tx.send(epoch);
+                    tokio::select! {
+                        _ = stopped.wait_for(|stop| *stop) => return,
+                        () = session.closed() => {},
+                        () = invalidate_bg.notified() => {},
+                    }
+                    *slot_bg
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+                    if *stopped.borrow() || *router.0.stop_tx.borrow() {
+                        return;
+                    }
+                    if !session.is_alive() {
+                        router.note_session_closed();
+                    }
+                    if opened_at.elapsed() >= HEALTHY_SESSION_RUN {
+                        wait = FIRST_SESSION_RETRY;
+                    }
+                    tokio::select! {
+                        _ = stopped.wait_for(|stop| *stop) => return,
+                        () = tokio::time::sleep(wait) => {},
+                    }
+                    wait = (wait * 2).min(MAX_SESSION_RETRY);
+                }
+            });
+            TransientWarmer {
+                slot,
+                invalidate,
+                ready_rx,
             }
         }
 
@@ -351,83 +418,40 @@ mod router {
         }
     }
 
-    fn run_supervisor(
-        storage: PathBuf,
-        settings: I2pSettings,
-        state_tx: watch::Sender<I2pRouterStateV1>,
-        bridge_tx: watch::Sender<Option<Bridge>>,
-        mut stop_rx: watch::Receiver<bool>,
-    ) {
-        let runtime = match tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .enable_all()
-            .build()
-        {
-            Ok(runtime) => runtime,
-            Err(error) => {
-                state_tx.send_replace(I2pRouterStateV1::BackingOff {
-                    reason: error.to_string(),
-                    retry_ms: 0,
-                    restarts: 1,
-                });
-                return;
-            },
-        };
-        runtime.block_on(async move {
-            let mut backoff = FIRST_ROUTER_BACKOFF;
-            let mut restarts = 0u32;
-            let transit = if settings.carry_traffic {
-                Transit::On {
-                    max_tunnels: DEFAULT_TRANSIT_TUNNELS,
+    #[derive(Clone)]
+    pub(crate) struct TransientWarmer {
+        slot: Arc<Mutex<Option<I2pSession>>>,
+        invalidate: Arc<Notify>,
+        ready_rx: watch::Receiver<u64>,
+    }
+
+    impl TransientWarmer {
+        pub fn current(&self) -> Option<I2pSession> {
+            let mut guard = self
+                .slot
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some(session) = guard.as_ref() {
+                if session.is_alive() {
+                    return Some(session.clone());
                 }
-            } else {
-                Transit::Off
-            };
-            loop {
-                if *stop_rx.borrow() {
-                    bridge_tx.send_replace(None);
-                    state_tx.send_replace(I2pRouterStateV1::Stopped);
-                    return;
-                }
-                state_tx.send_replace(I2pRouterStateV1::Starting);
-                bridge_tx.send_replace(None);
-                let config = RouterConfig::new(&storage, transit, settings.publish_address);
-                let reason = match EmbeddedRouter::start(config).await {
-                    Ok(router) => {
-                        let sam = router.report().sam;
-                        bridge_tx.send_replace(Some(router.bridge()));
-                        state_tx.send_replace(I2pRouterStateV1::Running { sam, restarts });
-                        tokio::select! {
-                            _ = stop_rx.wait_for(|stop| *stop) => {
-                                bridge_tx.send_replace(None);
-                                state_tx.send_replace(I2pRouterStateV1::Stopped);
-                                router.shutdown().await;
-                                return;
-                            },
-                            ended = router.stopped() => format!("{ended:?}"),
-                        }
-                    },
-                    Err(error) => error.to_string(),
-                };
-                restarts = restarts.saturating_add(1);
-                let retry_ms = backoff.as_millis() as u64;
-                bridge_tx.send_replace(None);
-                state_tx.send_replace(I2pRouterStateV1::BackingOff {
-                    reason,
-                    retry_ms,
-                    restarts,
-                });
-                tracing::warn!(restarts, retry_ms, "I2P router stopped; waiting before restart");
-                tokio::select! {
-                    _ = stop_rx.wait_for(|stop| *stop) => {
-                        state_tx.send_replace(I2pRouterStateV1::Stopped);
-                        return;
-                    },
-                    () = tokio::time::sleep(backoff) => {},
-                }
-                backoff = (backoff * 2).min(MAX_ROUTER_BACKOFF);
+                *guard = None;
+                self.invalidate.notify_one();
             }
-        });
+            None
+        }
+
+        pub fn drop_session(&self) {
+            *self
+                .slot
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+            self.invalidate.notify_one();
+        }
+
+        pub fn watch_ready(&self) -> watch::Receiver<u64> {
+            self.ready_rx.clone()
+        }
     }
 }
 
@@ -470,4 +494,4 @@ mod router {
     }
 }
 
-pub use router::I2pRouter;
+pub use router::*;

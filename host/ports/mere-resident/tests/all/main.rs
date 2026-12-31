@@ -33,6 +33,10 @@ mod release_holder;
 #[cfg(feature = "i2p")]
 mod release_i2p;
 #[cfg(feature = "i2p")]
+mod release_i2p_fixes;
+#[cfg(feature = "i2p")]
+mod release_i2p_policy;
+#[cfg(feature = "i2p")]
 mod release_i2p_publish;
 #[cfg(feature = "tor")]
 mod release_onion;

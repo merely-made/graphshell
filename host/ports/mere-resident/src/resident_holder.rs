@@ -28,6 +28,8 @@ pub use i2p::{
     HolderI2pStatusHandle, HolderI2pStatusV1, I2pEndpointStatusV1, I2pRouter, I2pRouterStateV1,
     I2pSettings, MISSING_FEATURE as MISSING_I2P_FEATURE,
 };
+#[cfg(feature = "i2p")]
+pub(crate) use i2p::TransientWarmer;
 use lane::{Lane, Opened};
 pub use own_devices::{HeldHere, OwnDeviceSettings, PairedShelf, leave_with};
 
@@ -127,6 +129,17 @@ impl Default for HolderLaneSettings {
     }
 }
 
+pub(crate) fn redact_indexed_refusal(reason: &str) -> &str {
+    if (reason.starts_with("peer_tickets[")
+        || reason.starts_with("logs[")
+        || reason.starts_with("holders["))
+        && let Some((prefix, _)) = reason.split_once(": ")
+    {
+        return prefix;
+    }
+    reason
+}
+
 impl HolderLaneSettings {
     fn validate_carriers(&self) -> Result<(), String> {
         if !self.iroh && !self.i2p {
@@ -145,11 +158,17 @@ impl HolderLaneSettings {
     pub fn agreements(&self) -> Result<Vec<Agreement>, String> {
         self.logs
             .iter()
-            .map(|held| {
+            .enumerate()
+            .map(|(log_index, held)| {
                 let hints = held
                     .hints
                     .iter()
-                    .map(|hint| Hint::parse(hint).map_err(|error| format!("{error}: {hint}")))
+                    .enumerate()
+                    .map(|(hint_index, hint)| {
+                        Hint::parse(hint).map_err(|_| {
+                            format!("logs[{log_index}].hints[{hint_index}] is not a valid hint: {hint}")
+                        })
+                    })
                     .collect::<Result<_, _>>()?;
                 Ok(Agreement {
                     log: parse_hex32(&held.log).map_err(|error| error.to_string())?,
@@ -162,6 +181,33 @@ impl HolderLaneSettings {
                 })
             })
             .collect()
+    }
+
+    fn validate_address_hiding(&self) -> Result<(), String> {
+        if self.relay_only || self.web.is_some() {
+            for (index, ticket) in self.peer_tickets.iter().enumerate() {
+                let (_, addrs) = decode_peer_ticket(ticket).map_err(|_| {
+                    format!("peer_tickets[{index}] is not a valid peer ticket: {ticket}")
+                })?;
+                if addrs.iter().any(|addr| matches!(addr, PeerAddr::Direct(_))) {
+                    return Err(format!(
+                        "peer_tickets[{index}] gives a direct address; ask for one that hides addresses: {ticket}"
+                    ));
+                }
+            }
+        }
+        if !self.iroh || self.relay_only || self.web.is_some() {
+            for (log_index, entry) in self.logs.iter().enumerate() {
+                for (hint_index, raw_hint) in entry.hints.iter().enumerate() {
+                    if matches!(Hint::parse(raw_hint), Ok(Hint::NoiseTcp { .. })) {
+                        return Err(format!(
+                            "logs[{log_index}].hints[{hint_index}] is a direct address: {raw_hint}"
+                        ));
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     fn web(&self, held: &[Agreement]) -> Result<Option<Web>, String> {
@@ -182,25 +228,6 @@ impl HolderLaneSettings {
                 "web pages require every way in to hide addresses; turn on `relay_only` or turn off `iroh`"
                     .into(),
             );
-        }
-        for ticket in &self.peer_tickets {
-            let (_, addrs) =
-                decode_peer_ticket(ticket).map_err(|error| format!("{error}: {ticket}"))?;
-            if addrs.iter().any(|addr| matches!(addr, PeerAddr::Direct(_))) {
-                return Err(format!(
-                    "peer ticket {ticket} gives a direct address; ask for one that hides addresses"
-                ));
-            }
-        }
-        for entry in &self.logs {
-            for raw_hint in &entry.hints {
-                if matches!(Hint::parse(raw_hint), Ok(Hint::NoiseTcp { .. })) {
-                    return Err(format!(
-                        "held log {} has a hint that is a direct address: {raw_hint}",
-                        entry.log
-                    ));
-                }
-            }
         }
         let key = |text: &String| parse_hex32(text).map_err(|error| error.to_string());
         let logs = web.logs.iter().map(key).collect::<Result<Vec<_>, _>>()?;
@@ -277,6 +304,13 @@ impl HolderLane {
             Self::Off | Self::Unavailable(_) => Ok(()),
         }
     }
+
+    pub fn log_unavailable(&self) {
+        if let Self::Unavailable(reason) = self {
+            let reason = redact_indexed_refusal(reason);
+            tracing::warn!(%reason, "release holder unavailable");
+        }
+    }
 }
 
 pub struct ResidentHolder {
@@ -286,6 +320,8 @@ pub struct ResidentHolder {
     onion: Option<String>,
     i2p_web: Option<String>,
     i2p_status: Option<HolderI2pStatusHandle>,
+    status_note: Option<String>,
+    iroh_binds: usize,
     own: Option<mpsc::Sender<own_devices::Arrival>>,
     stop: watch::Sender<bool>,
     worker: thread::JoinHandle<()>,
@@ -310,6 +346,7 @@ impl ResidentHolder {
     ) -> Result<Self, String> {
         settings.validate_carriers()?;
         let agreements = settings.agreements()?;
+        settings.validate_address_hiding()?;
         let web = settings.web(&agreements)?;
         let settings = settings.clone();
         let (stop, stopped) = watch::channel(false);
@@ -352,6 +389,8 @@ impl ResidentHolder {
             onion,
             i2p_web,
             i2p_status,
+            status_note,
+            iroh_binds,
         } = opened
             .await
             .map_err(|_| "the release holder stopped while opening".to_string())??;
@@ -362,6 +401,8 @@ impl ResidentHolder {
             onion,
             i2p_web,
             i2p_status,
+            status_note,
+            iroh_binds,
             own,
             stop,
             worker,
@@ -394,6 +435,16 @@ impl ResidentHolder {
 
     pub fn i2p_status_handle(&self) -> Option<HolderI2pStatusHandle> {
         self.i2p_status.clone()
+    }
+
+    #[must_use]
+    pub fn status_note(&self) -> Option<&str> {
+        self.status_note.as_deref()
+    }
+
+    #[must_use]
+    pub fn iroh_endpoints_opened(&self) -> usize {
+        self.iroh_binds
     }
 
     /// Keeps logs that devices paired with `host` leave here. None when settings refuse it.
