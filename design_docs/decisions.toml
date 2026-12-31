@@ -634,6 +634,14 @@ draws_on = ["command-surfaces D18", "command-surfaces D29"]
 amends = ["command-surfaces D34"]
 plans = ["command-surfaces"]
 
+[decisions."command-surfaces D39"]
+title = "Composable interfaces (Mark, 2026-12-28)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Customize published parts with named properties and scoped CSS and edit layout and behavior through structured operations"
+draws_on = ["command-surfaces D12", "command-surfaces D18", "command-surfaces D19", "command-surfaces D25", "pane-workspace D5"]
+plans = ["command-surfaces"]
+
 [decisions."common-authoring D1"]
 title = "Separate package (Mark, 2026-12-29)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
@@ -2539,6 +2547,14 @@ source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_wo
 area = "The stack"
 summary = "Permit companion packages while keeping provider verification and native installation separate from the definition."
 draws_on = ["long-runs D90", "pane-workspace D6", "pane-workspace D11", "turnstone:release-hardening D3"]
+plans = ["pane-workspace"]
+
+[decisions."pane-workspace D13"]
+title = "Live readings between applications (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "The stack"
+summary = "Connect live readings across apps explicitly and authorize actions separately."
+draws_on = ["command-surfaces D11", "command-surfaces D15", "command-surfaces D16", "command-surfaces D39", "pane-workspace D3"]
 plans = ["pane-workspace"]
 
 [decisions."platform-qualification D1"]

@@ -1,6 +1,6 @@
 # Graphshell applications and the pane workspace
 
-**Status: in progress, 2026-12-21.** Platen supplies W1 outer pane placement and transfer. W7 now has a portable definition reader, entry preflight and typed workflow runner in Incipit. Host integration, editing, packaging and the combined workspace remain in progress. W0–W8 name capabilities and checks, not a build order.
+**Status: in progress, 2026-12-31.** W3a, W4a and W4b propose live connections and a reservoir canvas with permission inspection. Platen supplies W1 outer pane placement and transfer. W7 now has a portable definition reader, entry preflight and typed workflow runner in Incipit. Host integration, editing, packaging and the combined workspace remain in progress. W0–W8 name capabilities and checks, not a build order.
 
 A pane gives a person somewhere to work on a subject. It can show a
 document, arrange other panes, project data, or bring in an application.
@@ -122,6 +122,11 @@ editing the running application.
   it. Native installs stay with platform tools.”
 
   Links: area The stack · draws on pane-workspace D6, pane-workspace D11, long-runs D90, turnstone:release-hardening D3 · plans pane-workspace W7, pane-workspace W8 · summary Permit companion packages while keeping provider verification and native installation separate from the definition.
+
+- **D13. Live readings between applications (Mark, 2026-12-30).**
+  Refines D3. “Allow live readings across apps, with explicit connections and separate authorization for actions. (Recommended)”
+
+  Links: area The stack · draws on pane-workspace D3, command-surfaces D11, command-surfaces D15, command-surfaces D16, command-surfaces D39 · plans pane-workspace W3a, pane-workspace W4a · summary Connect live readings across apps explicitly and authorize actions separately.
 
 ## Boundaries
 
@@ -410,6 +415,96 @@ draft and late completion. Closing one of two publishers of the same
 verb leaves the other usable. Exercise keyboard, pointer, accessibility,
 automation and an admitted pack through the same resolution path.
 
+### W3a. Inspect relationships and wire panes
+
+**Proposed interaction for D13.** In Turnstone, select **Tides** on Map.
+In another pane, **Field notes** shows two passages. Open **Provenance** on a passage.
+Follow the citation to its source, or the query back to the selection
+driving it. Open **Connections** on Map to see the affected pane. Let the
+person pick a relationship itself from either end, a visible line, a
+mark or the accessible list. Show the smallest useful neighborhood first.
+
+| Inspect | What to show, when disclosed | Available edit |
+| --- | --- | --- |
+| A saved citation | Author or source, direction, kind and version. Identify observed, suggested and authored links separately when known | Open evidence or ask the owner to edit the assertion |
+| A result or aggregate | Input scope, path, filter, contributors, order and revision | Change the reading, pin a subject or save a query |
+| A scene occurrence | Underlying item or derived value, encoding, tier, arrangement and other occurrences | Change presentation or follow the source |
+| A position or glow | Anchor, pin, field contribution or temporary Focus rule and its lifetime | Inspect the rule, mute a preview or edit the arrangement |
+| A live wire | Publisher, receiver, channel, transform, disclosure, lifetime and current status | Pause, disconnect, rebind or follow the other end |
+| A control that can act | Target, effect, invocation policy and current availability | Customize the binding or invoke separately after leaving Inspect |
+
+Draw saved relations as solid strokes, derived paths as a trace, live
+connections as directional dashed lines and field coverage as a region.
+Pair each with a name and origin. Expose the same relationships as text.
+Never present a binding as a fact in the user's graph. Disconnecting a
+wire leaves citations intact. Removing a citation can change the result
+without changing the wire. Show an unavailable result without inventing
+a hidden neighbor or counting private paths.
+
+#### Connect a reading
+
+1. **Inspect → Connections** on the selected subject. In **Customize**,
+   drag **Selected subject** to **Field notes → About**, or choose
+   **Connect to…** and then the destination. Show compatible input roles
+   and explain disabled ones. For a separate app use the host picker.
+   Each window shows a labeled endpoint with **Reveal other end**.
+   A workspace diagram can bring both ends together.
+2. Preview the precise exchange. For example, **Turnstone Map → Knot,
+   one selected subject reference or none, until disconnect**. The
+   reference itself may be sensitive. Offer the least revealing adequate
+   value. Knot resolves its own permitted citations. No passage body,
+   browsing trail, private graph handle, signing key or grant travels
+   with the reference. If both sides have no common permitted reference,
+   refuse the binding. Never fall back to matching titles.
+3. Show which rows would change using already admitted examples or
+   placeholders. Inspect and preview cause no prompt, subscription, save
+   or command. **Apply** validates both ends and requests any necessary
+   disclosure approval through the trusted host. Show **Live** only
+   after both ends accept. A refusal leaves the old connection in place.
+4. Select **Dunes**. The notes change. Its editor, selection and scrolling
+   stay independent. **Pause** withdraws the input. **Pin Tides** requests
+   an independent, permitted binding instead of preserving a stale sample.
+   **Disconnect** restores the pane's independent source. Layout Undo
+   restores only the recipe and must resolve current authority afresh.
+
+Use [C6a](2026-12-14_command_surfaces_plan.md#c6a-compose-and-inspect-in-place)
+for saved links, live contributions, cardinality, transforms, conflicts
+and cycle checks. A selection reference can feed a query parameter. A
+percentage cannot feed a distance without a meaningful declared mapping.
+An action input requires the separate command path. A user can place
+**Save selection** next to a live preview without making a save run on
+every change. An authored automation still needs C8 and its own approval.
+Hest carries the command vocabulary. The host runs the binding.
+
+**Across processes.** Follow the admission and withdrawal pattern of
+[application projection offers](2026-10-30_app_projection_offers.md).
+Prove a narrow reading path before expanding that protocol. Check the
+actual publisher and recipient programs, their active profiles, source
+policy, disclosure scope and generations at subscription and on delivery.
+Constrain directions independently. A link to a helper cannot delegate
+that link onward. Saved layout describes the requested connection only.
+Pairing devices, opening the same mere, importing a layout or reopening
+a program under the same label supplies no approval. A different machine
+resolves and admits its own endpoints. Cross-app does not require or
+automatically enable a network feed.
+
+Bound the update rate and queue. Coalesce superseded selections, preserve
+withdrawals and discard late results from earlier generations. On lock of
+a protected source, denial, disconnect or removal, stop delivery, clear
+dependent previews, results and accessible names, and recompute only from
+remaining admitted inputs. Distinguish **No selection**, **No matches**,
+**Offline** and **Access ended** where disclosure permits. An app that
+already saw a value may have retained it. State the actual disclosure
+before approval.
+
+**Done when** the same example works between two panes, across windows,
+then between two real app processes. Verify the disclosed payload, the
+receiver's independent query and zero commands on preview or delivery.
+Reject an implicit feedback loop through a filtered selection. Replace
+a provider, revoke the recipient during a pending query, switch personas
+and replay an old result. No stale data or new write appears. Test an
+unrelated receiver and a separate authoring draft throughout.
+
 ### W4. Projections and configurable data tiers
 
 A source can support document, spatial, table or tiled views in different
@@ -438,6 +533,251 @@ source and independent state of other panes intact. Two occurrences may
 have different presentations. A scene pin follows the engine plan's
 occurrence and source rules. Neither re-projection nor an automatic tier
 change writes the domain graph.
+
+### W4a. The reservoir on canvas
+
+**Design study.** Open **Home** from Turnstone or Graphshell. Start with
+the local mere or the one chosen at pairing. Zoom out to the admitted
+meres in the reservoir. Open a project and see its saved views, related
+pages, notes and missing material where disclosed. A source chooser
+shows **Viewing** and **Saving to** separately. Browsing another mere,
+opening a second pane and moving a mark leave the save destination
+alone. **Use for storage…** goes to Mere's reviewed handoff under
+`mere/design_docs/mere_docs/implementation_strategy/2026-10-28_reservoir_plan.md`
+D2. An empty local app can link an existing local replica or create
+a mere. With work present it can keep the mere or review a fold.
+
+The canvas is one shared way to explore the data lake. Begin with a
+bounded catalog and fetch detail on demand under the current disclosure.
+Keep source-qualified addresses across boundaries. A cross-mere link
+does not import its target. Resolve only the admitted side if necessary.
+A list, outline, search, table and spatial orrery can open the same
+address. Hosts may offer a subset. No full graph load, forced layout,
+copy of all assets or common storage engine is required to begin.
+
+#### How a graph fills a pane
+
+**Illustrative recipe.** A person places a **Related notes** pane in the
+workspace and binds its subject through W3a. Follow the
+[projection stack](../research/2026-08-15_projection_grammar_catalog.md#the-projection-stack).
+
+| Step | Tides example |
+| --- | --- |
+| Authority | Admitted Map subject and scoped note references, with source identities and independent revisions |
+| Reading | Follow incoming citations by one hop. Keep notes, deduplicate by source and item, group by notebook and order by date with a stable tie break |
+| Encoding | One row per note with a source link. On Map use citation strokes and an aggregate mark per group |
+| Arrangement | A list in one pane, anchored groups in a Forme in another. Keep camera and placement per view |
+| Scene | Give each occurrence an identity and a path back to the reading. A count records its contributors within disclosure |
+| Realization and intent | Draw or speak the same results. A pick returns an occurrence and subject to W3. Editing content takes a separate owner request |
+
+Follow live selection, bind a fixed subject or pin a historical reading
+where the owner supports it. Name each input revision when a multi-source
+answer has no common snapshot. Preserve a partial result only where the
+query explicitly allows optional inputs. Bound traversal, deduplicate
+cycles and page results. Make **Provenance** explain an included note
+using evidence the person can still see.
+
+A graph can also shape the workspace. For example, let the user choose
+**One pane per active project**, with three visible slots and the rest in
+a list. Bind a reviewed template to a stable project key. Keep placement
+and drafts when rank changes. Pin a project to retain its place. If it
+disappears, protect its draft and offer recovery subject to access.
+Only the template names slots and operations. Adding a project can fill
+a slot, never install code, choose its own permissions or rewrite the
+workspace. Author structural changes in the unlocked Forme draft,
+preview the split and apply explicitly. See the Forme draft in
+`mere/design_docs/2026-08-23_projection_scenes_and_graph_native_platform.md` §9.11.
+
+#### Forme, tiles and fields
+
+**Design proposal.** A Forme can show the structure of a workbench on
+the canvas. Preserve the distinction between the document, a view of
+that document, the slot it occupies and any field acting in that area.
+Use the same arrangement draft from the workbench and the canvas.
+
+Consider **Tides** open twice, with the introduction on the left and
+the chart on the right. A graph query should find one document. The
+arrangement editor needs two handles. Switching focus can change which
+handle is highlighted without moving either tile or changing the
+document's graph position.
+
+| Projection | Identity and example | Effect of interaction |
+| --- | --- | --- |
+| Contents | Source and document. Tides appears once | Select the document and reveal its visible uses |
+| Layout | Forme, view and tile. Each split has a boundary. A stack has one active view and an ordered list of tabs | Select one occurrence. While unlocked, preview a split, stack or divider change in both views |
+| Field | Named region, coordinate frame, membership test and optional coupling | Inspect membership or influence. An explicitly bound tray can follow the result |
+
+Keep split axis, order, proportions and tab membership in the arrangement.
+Derive cell rectangles from that structure in each presentation. Use
+the stable view and tile IDs for an edit, with the current draft revision
+and target path. Never infer the tree by sorting graph coordinates. A
+narrow window may stack views temporarily without rewriting the saved
+split. If a cell is hidden, retain access through the group or tab list.
+
+A **Review** field can be attached to a slot or fixed in the surrounding
+canvas. In the first case moving a divider changes the sampled region.
+In the second it changes only the view onto that region. Make the frame
+inspectable. In a draft, preview changed membership separately from
+the live reading. A boundary passing over a stationary node is a layout
+change. It must not masquerade as a dragged item or invoke an entry
+action. Keep forces, membership, document writes and arrangement edits
+separately controlled. The field attachment is a proposal pending the
+[dynamics plan's membership work](2026-10-28_dynamics_grammar_plan.md#c2-field-membership-and-entry-action-policy).
+
+**Done when** both Tides views keep separate reading positions through
+a focus change. Drag the right handle to a new stack. Verify that
+Discard restores the layout while preserving document edits. Repeat
+and use Lock and apply, then undo the one layout change. Resize across
+a stationary clip in both coordinate frames. Compare the preview and
+the resulting tray, verify zero entry actions, and reject a stale drop
+after a concurrent split. No graph member is duplicated.
+
+#### Let a field feed a pane
+
+Draw a **Review** region in the canvas. Wire its **Members** to a tray,
+then compare three questions about a nearby clip.
+
+- **Membership.** Show the selected extent, coordinate space,
+  membership test, sample tick and declared cause. For a center-in-region
+  test, crossing the boundary changes a live result. Camera pan and zoom
+  do not. Distinguish a lasso snapshot from continuing membership.
+- **Motion.** Identify the active field, coupling, selector,
+  eligibility and measured contribution if available. A clip may be
+  attracted from outside. An inside clip may be pinned. Report missing
+  measurements honestly. Separate a scalar contour, a category boundary,
+  a Forme region and a force. They answer different questions.
+- **Focus.** Trace temporary Focus, semantic
+  magnification or afterglow to the view. Use source coordinates at the
+  declared tick for membership. Visual enlargement alone cannot admit
+  a neighbor or turn a faded mark into a current member.
+
+Offer **Keep following**, **Freeze this result** where retention is
+allowed, or **Add these items to a collection…** as a reviewed owner
+action over the shown IDs and revisions. Preview the difference before
+commit. Membership changes by themselves do not author tags or visits.
+For a spatial automation, D16 requires the chosen transition and cause
+(drag, physics or query change) to match before a separate action request.
+Keep simulation time inside the [dynamics owner](2026-10-28_dynamics_grammar_plan.md).
+Reject a wire that changes the very selector driving its own membership.
+
+**Done when** two apps present the same allowed source as rows and a
+scene. Explain a derived mark, a repeated item and a missing attachment.
+Change one citation and see both views update with no pane recreation.
+Test ten thousand projects against the slot bound, an unsaved draft on
+reorder, a frozen revision, a revoked source and a hidden cross-mere
+link. Test an outside attracted item and an inside pinned item, then
+pan, change Focus, pause dynamics and replay the sample. Only explicit
+collection acceptance writes data. See the
+[projection plan](2026-10-28_projection_grammar_plan.md) for the
+separate consumer proof for field and derived marks.
+
+### W4b. Inspect permissions on the canvas
+
+**Proposed owner experience.** From Turnstone's **Saving to Field
+research**, from a mere in Home or from a note's **Provenance**, choose
+**Access**. Keep the starting object and return path. Open a
+temporary projection in the trusted owner surface. A product that can
+only request this view receives acknowledgment. It cannot scrape the
+roster or administer the mere. Follow Mere reservoir D3, D4 and V4a in
+`mere/design_docs/mere_docs/implementation_strategy/2026-10-28_reservoir_plan.md`.
+
+#### Read in either direction
+
+Center **Field research** and show **Apps**, **Devices** and **People**
+as facets. A line names its operation and direction. Choose a line,
+a label or its list row to inspect the same evidence. From an app,
+open **Meres**. From a laptop, compare **Local copies** with **Remote access**.
+Keep graph invitations scoped to their actual graph. Never advertise a
+graph guest as a reader of every graph in a mere.
+
+For a busy reservoir, filter by operation, group by app and expand one
+device at a time. Offer a matrix with apps as rows and devices as
+columns. A cell opens the very same path. Include a way to inspect
+blocks, inherited defaults and expiring permissions. Distinguish a
+device with no applicable app from a missing report. Count only
+disclosed results and label incomplete coverage. Keep a denied rule
+selectable for the owner even when it removed the last live route.
+
+**Example with illustrative evidence**
+
+| Selected relationship | What the owner learns | Available review |
+| --- | --- | --- |
+| Turnstone on Desktop → Field research | Direct by first-party default. Ambient off. The clip owner accepts new clips. No share authority reported | Change this app's mere rule or inspect its local program approval |
+| Knot on Desktop → Field research | Named access in Restricted mode would preserve the open notebook. A wire also receives the current subject | Preview a restriction, stop ambient access or disconnect only the wire |
+| Knot on Laptop → Field research | Last reported yesterday. A sealed replica exists. Unlock and current program approval are unknown | See the last confirmation and any policy waiting to be enforced |
+| Guest → Tides graph | Read-only invitation via Desktop. A second path may survive withdrawal | Inspect the grantor, expiry, descendants and remaining paths with the invitation owner |
+
+Open **Rules** to see the authority for one operation or the condition
+blocking it where disclosed. Show **Dependencies** before editing a
+live relationship. The layout may
+highlight a path or dim unrelated marks. The underlying graph, position,
+Focus effects and field membership cannot add or revoke authority.
+A permission view is sensitive. Do not index its labels in the user's
+graph, include them in exported layouts or send them over W3a by default.
+
+#### Change one relationship
+
+1. Choose **Manage** on a path or drag an app to the mere to propose a
+   connection. The keyboard equivalent is **Add app…**. Dropping,
+   deleting a mark or hiding a layer cannot itself change access.
+   Separate **Stop showing in the background**, **Block access to this
+   mere**, **End invitation**, **Stop replication**, **Withdraw program
+   approval** and **Remove device**. Show only supported owner operations.
+2. For Knot, choose **This device** or **All devices**. Show the
+   exact device names and before/after answers before committing. Show
+   the effect on future devices if applicable. In **Restricted**, review
+   the named list, including apps which will lose access. Show whether
+   any wider approval still needs local confirmation. Removing an
+   exception can restore inherited access. Explain that before Apply.
+3. For a device removal, show who depends on its delegations. Dramatis
+   machine joining D13 permits a separate, equally narrow or narrower
+   grant from a remaining machine. Review that with its actual owner.
+   Do not silently preserve a dependent grant or widen one. If the
+   replacement fails, report that before continuing removal.
+4. Present the authoritative result per target. For example, **Desktop
+   blocked · Laptop offline, change pending · Tides invitation unchanged**.
+   Keep the line visible as a pending or blocked rule. On reconnect,
+   replace the old result only with a matching enforcement acknowledgment.
+   Offer **Review again** for a changed target. A new grant requires
+   current authority even if it reverses a previous decision.
+
+#### How it reaches the owner
+
+Preserve the [panel request](../../../host/ports/mere-resident/src/resident_status.rs)
+as a focus-only handoff. Resolve the stable mere ID, persona, optional
+graph and current owner again. Refuse an ambiguous domain hint for an
+edit. Route a product's request to Djinn's own window or an equivalently
+trusted embedded owner. Use a hosted canvas only where its owner can
+isolate the review and confirmation from guest content.
+
+Extend the private [owner window contract](../../../host/crates/views/mere-overmap/src/owner_window.rs).
+Proposed typed messages carry a scoped query, a bounded page of paths
+with evidence and coverage, a change preview, confirmation of that
+preview and an outcome. Bind page and preview keys to the owner session,
+viewer, target, policy revision, authority generations and expiry.
+Resolve descriptions in the trusted owner process. Never reconstruct
+an identity by parsing rendered names. Join fresh route decisions and
+stored exceptions with the responsible device, replica, invitation,
+domain and live reading providers. Preserve restrictions on each source.
+App-specific writes are answered by that domain. Device enrollment and
+approval belong to Dramatis. An absent provider leaves the corresponding
+question unanswered.
+
+Use W4's reading, encoding, arrangement and occurrence pipeline. Keep
+scene keys stable per disclosed path and operation. On a policy update,
+recompute the affected answers and invalidate stale picks, accessible
+names, searches and pending drafts. On lock or persona change, discard
+all private rows and links, including offscreen pages. Layout history
+may restore the viewpoint only. Reopening access requires a fresh read.
+
+**Done when** the map, matrix and keyboard list agree for two apps on
+two devices and a guest on one graph. Demonstrate direct use without
+ambient use, sealed replication without readability, an alternate grant
+surviving withdrawal and an app-specific block without device removal.
+Exercise a stale preview, an offline peer acknowledging later, lock
+during confirmation and an untrusted caller requesting the owner panel.
+Verify the actual affected routes against V4a. The caller receives no
+roster or authority. Inspection alone causes zero policy writes.
 
 ### W5. Shared views and extension hosts
 
@@ -655,7 +995,9 @@ the candidate graph. Keep undo and the host's disable/reset path available
 even if the edited tool disappears.
 
 [Command surfaces C3, C6a and C7](2026-12-14_command_surfaces_plan.md#c3-library-settings-and-binding-resolution)
-own scopes, editing and export. Preserve the owner of every definition.
+own scopes, editing and export. [Composable interfaces](2026-12-14_command_surfaces_plan.md#c6e-composable-interfaces)
+specifies how a person inspects and customizes the parts in a pane.
+Preserve the owner of every definition.
 Reopening a project changed elsewhere surfaces a conflict instead of
 overwriting it. A release carries selected definitions and dependency
 references. Review local slots, missing providers and authority requests
@@ -780,6 +1122,44 @@ Verify a project-only change works with the same executable.
 
 ## Findings
 
+- 2026-12-31, W4a. Platen's [geometry](../../../host/crates/platen/platen/src/workspace/model.rs)
+  emits the active view of each stack. Its [document region](../../../host/crates/platen/platen/src/workspace/model/views.rs)
+  chooses one visible cell per document, favoring the focused view.
+  The [repeated reading test](../../../host/crates/platen/platen/src/workspace/model/tests.rs)
+  checks two visible cells and one source cell after a split. The
+  [drop proposal](../../../host/crates/platen/platen/src/workspace/session/preview.rs)
+  uses view geometry. Cartography's [Forme region](../../../host/crates/canvas/cartography/src/canvas/forme_region.rs)
+  rejects duplicate member keys. Keep a view's handle separate from
+  the document key when projecting the editing overlay.
+
+- 2026-12-31, W4b. The [resident panel query](../../../host/ports/mere-resident/src/resident_mere/owner_panel.rs)
+  lists currently permitted direct and ambient routes and can read the
+  selected graph's co-op guest. It filters out a fully blocked app.
+  [Djinn](../../../host/ports/mere-resident/src/bin/djinn/owner_window.rs)
+  formats rows as strings for the [panel host](../../../host/ports/mere-panel/src/main.rs)
+  and [access panel](../../../host/crates/views/mere-view/src/access_panel.rs).
+  Available and unavailable lists already differ. The panel needs
+  structured, scoped answers for editing. [MereRoutes](../../../host/ports/mere-resident/src/resident_mere.rs)
+  records and publishes a decision for a mere and app. Its denial covers
+  both routes. It cannot express a machine exception. The
+  [replication path](../../../host/ports/mere-resident/src/resident_mere/domain_replication.rs)
+  uses a separate protected replica and scoped place. A device holding
+  material cannot stand in for a program's current permission.
+
+- 2026-12-30, W3a. `turnstone/src/pane_binding.rs` has active, named
+  pane and pinned subjects. The [provider](../../../host/crates/graphshell/graphshell-door/src/projection_provider.rs)
+  and [viewer tests](../../../host/ports/mere-resident/tests/all/app_projection_offers.rs)
+  separate offering, viewer permission and withdrawal. They do not by
+  themselves publish arbitrary controls between apps.
+- 2026-12-30, W4a. [Live views](../../../host/crates/graphshell/graphshell-host/src/live_view.rs)
+  keep scope and cursor. The [overmap](../../../host/crates/views/mere-overmap/src/lib.rs)
+  checks the session and acknowledged position. [Field inspection](../../../host/crates/graphshell/graphshell-host/src/field_inspection.rs)
+  distinguishes selector membership and rebuild eligibility. Cartography's
+  [similarity field](../../../host/crates/canvas/cartography/src/canvas/field_bridge.rs)
+  and [camera test](../../../host/crates/canvas/cartography/src/canvas/field_runtime_tests.rs)
+  give the first comparison for the tray. A selector alone cannot prove
+  that a particular force moved an item.
+
 - 2026-12-20: [Incipit's application tests](../../../host/crates/incipit/src/application/tests.rs)
   cover incompatible roles, provider replacement and pending completion.
   The caller supplies the invocation number. The definition's numeric
@@ -842,6 +1222,13 @@ Checked on 2026-12-19 against Turnstone `a733a05b` and Graphshell `4e46e03a`.
 
 ## Progress
 
+- 2026-12-31: aligned W3a and W4 with Cambium inspect-customize D1.
+  Added the Forme correspondence study under W4a. No new field behavior
+  is implied by the existing two-view layout support.
+- 2026-12-31: added W4b, the owner canvas, evidence paths, scoped change
+  preview and enforcement checks. The existing app list remains read-only.
+- 2026-12-30: recorded D13. Added W3a and W4a for relationship inspection,
+  cross-app readings, the reservoir and field-driven panes. Design only.
 - 2026-12-21: W1, W2, W6. Platen [binds repeated views to one document](../../../host/crates/platen/platen/src/workbench/views.rs)
   and [stages personal saves separately from draft edits](../../../host/crates/platen/platen/src/workspace/session.rs).
   [Shared limits](../../../host/crates/platen/platen/src/limits.rs) cover edits,
