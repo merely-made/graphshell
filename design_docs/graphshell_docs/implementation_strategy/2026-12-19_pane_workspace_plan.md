@@ -1,6 +1,6 @@
 # Graphshell applications and the pane workspace
 
-**Status: in progress, 2026-12-31.** W3a, W3b, W4a and W4b propose live connections, influence trails and a reservoir canvas with permission inspection. Platen supplies W1 outer pane placement and transfer. W7 now has a portable definition reader, entry preflight and typed workflow runner in Incipit. Host integration, editing, packaging and the combined workspace remain in progress. W0a sets out the inspectable application graph. W8a proposes authoring an application on the canvas. W0–W8 group capabilities and checks.
+**Status: in progress, 2026-12-31.** W3a, W3b, W4a and W4b propose live connections, influence trails and a reservoir canvas with permission inspection. Platen supplies W1 outer pane placement and transfer. W7 now has a portable definition reader, entry preflight and typed workflow runner in Incipit. Host integration, editing, packaging and the combined workspace remain in progress. W0a sets out the inspectable application graph. W4c proposes deriving whole tools and navigation from relationships in user data. W8a proposes authoring an application on the canvas. W0–W8 group capabilities and checks.
 
 **[The application is an inspectable graph](#w0a-the-application-is-an-inspectable-graph).**
 Follow a part of the running interface to the rule that supplies it.
@@ -142,6 +142,11 @@ editing the running application.
   Refines D5, D7 and D14. On “application itself becomes an inspectable graph.” Mark answered “Yesss” and asked to “flesh that out as a foundational principle in graphshell.”
 
   Links: area The stack · draws on pane-workspace D5, pane-workspace D7, pane-workspace D14, command-surfaces D26, command-surfaces D39 · plans pane-workspace W0a, pane-workspace W8a · summary Let a person follow working parts to their definitions and use the same parts to author an application on the canvas.
+
+- **D16. Let user data shape the application (Mark, 2026-12-31).**
+  Refines D15. “i'm especially interested in the graph of user data determining the structure of the application itself.”
+
+  Links: area The stack · draws on pane-workspace D3, pane-workspace D14, pane-workspace D15, command-surfaces D37, command-surfaces D38 · plans pane-workspace W4c · summary Let graph relationships determine which working parts exist and how they connect under an authored rule.
 
 ## Boundaries
 
@@ -852,10 +857,12 @@ A graph can also shape the workspace. For example, let the user choose
 a list. Bind a reviewed template to a stable project key. Keep placement
 and drafts when rank changes. Pin a project to retain its place. If it
 disappears, protect its draft and offer recovery subject to access.
-Only the template names slots and operations. Adding a project can fill
-a slot, never install code, choose its own permissions or rewrite the
-workspace. Author structural changes in the unlocked Forme draft,
-preview the split and apply explicitly. See the Forme draft in
+Only the template names slots and operations. An arriving project can
+realize the reviewed template inside its assigned region. [W4c](#w4c-let-the-graph-shape-the-application)
+extends this to whole tools, bindings and navigation. Data cannot
+install code, grant access or rewrite the saved workspace. Author
+changes to the region itself in the unlocked Forme draft, preview the
+split and apply explicitly. See the Forme draft in
 `mere/design_docs/2026-08-23_projection_scenes_and_graph_native_platform.md` §9.11.
 
 #### Forme, tiles and fields
@@ -1060,6 +1067,217 @@ Exercise a stale preview, an offline peer acknowledging later, lock
 during confirmation and an untrusted caller requesting the owner panel.
 Verify the actual affected routes against V4a. The caller receives no
 roster or authority. Inspection alone causes zero policy writes.
+
+### W4c. Let the graph shape the application
+
+**D16, design.** A reading can determine which parts of the application
+exist, how they fit together and what they follow. In W4a a new project
+can fill a pane. Here a *relationship* can make a whole activity useful
+for the first time. Losing that relationship can retire it. The project
+definition stays small while different collections give it different
+shapes.
+
+#### From a citation to a comparison desk
+
+Take [Citation Desk](#w8a-author-an-application-on-the-canvas) in
+Turnstone. Keep the reader open on Almanac. Put a region beside it under
+a rule for comparing passages. Keep Tides, Pilot and Harbor in scope.
+Run this trial from an empty set of matching citations. Change the tag
+on one citation or add or remove that citation. Leave the reader, lens,
+provider and application version alone.
+
+| Change in the graph | What the reader gets |
+| --- | --- |
+| Tides cites Almanac with **verify** | One margin reference. No comparison yet |
+| A second passage of Tides cites Almanac with **verify** | Two reasons under one source. Still one margin group |
+| Pilot also cites Almanac with **verify** | **Compare** appears for Almanac with Tides and Pilot side by side. A local navigation item opens it |
+| Harbor cites Almanac with **verify** | The same desk gains a third source in its switcher. The chosen pair and reading anchors stay put |
+| A Pilot passage also cites Beacon with **verify** | A single reference under Beacon. No second desk yet |
+| Tides also cites Beacon with **verify** | A Beacon desk becomes available. A compact **Comparisons** list now connects both destinations |
+| Pilot withdraws its Almanac citation | Tides and Harbor still qualify. Keep the Almanac desk. Offer a replacement for the missing side without silently changing an active comparison |
+| The last qualifying Harbor citation to Almanac leaves | Almanac returns to margin references. Its desk can retire. Beacon and the main reader stay where they were |
+
+The comparison rule counts **distinct citing pages per target**, after
+scope and disclosure checks. Reasons count individual assertion keys.
+The two readings can change independently. Two tabs showing Pilot, two
+links from Tides, or two paths to the same assertion do not supply two
+pages. Distinct pages also do not establish independent testimony.
+
+Open Inspect on **Compare**. Follow the target, the rule requiring two
+sources, the qualifying groups and the exact citations. Preview removing
+one contribution in isolation. Show which link would take a pane away
+and which would only change its evidence. Use [W3b](#w3b-follow-an-influence-across-owners)
+to follow a contribution all the way to its source. Removing a pane
+never edits the citation.
+
+#### Author the rule from an example
+
+Arrange one comparison by hand. Select its readers, shared target,
+source switcher and navigation item. Choose **Repeat for…** and point
+at the citations feeding it. The draft shows what stays fixed and what
+varies. Replace Almanac with **each cited page**, keep the link tag,
+and make the two readers take distinct source groups. Keep a control
+for choosing the passages within each group.
+
+Preview the proposed structure on the current collection, a single
+source, a second target and an empty collection. Highlight every added,
+retained, moved and retiring part, including anything outside the chosen
+region. Adjust the rule or exclude a result. Saving the rule follows the
+personal or project edit path in W8. An application can ship the same
+rule. Using the application needs no open authoring session.
+
+| Decision in the example | What the definition specifies |
+| --- | --- |
+| Input | Current scoped scene, outgoing citation selector, **verify** on the assertion, target and source keys |
+| Repeat | One comparison per qualifying target. Within it one source choice per distinct citing page, with passage choices keyed by assertion |
+| Condition | At least two source groups for a desk. At least two eligible desks for the index. Never count the index itself |
+| Connections | Both readers follow the shared target and their own source selector. Selecting a reason highlights its passage. Navigation addresses the desk by key |
+| Layout | A named region in the Forme. Wide shows a pair. Narrow keeps both selections in one switchable reader |
+| Limits | At most two mounted readers in the active desk in this example. Other desks can be destinations before a reader is constructed |
+| Absence | Ordinary loss of a match, missing evidence, a lost provider and withdrawal of access have different outcomes |
+
+These are choices in a reviewed template. Data can supply parameters
+and select among declared alternatives. A document title, tag or
+script result cannot nominate arbitrary code, CSS, command IDs or
+trusted controls. Readings alone cannot authorize a new cross-app
+exchange, grant, checkout, fetch, visit or write. Creating a navigation
+destination and navigating there are separate events.
+
+#### Structure can follow the shape of the graph
+
+- **Branch.** One continuation gets an ordinary Next action. Two
+  successors give that same place a branch chooser with a preview of
+  each next passage. A later merge can offer one shared destination.
+  Keep the path used for Back. A cycle offers a return to the existing
+  stop instead of recursively opening readers.
+- **Join.** Two notebooks acquire their first shared subject. A
+  comparison view can appear even though neither notebook gained an
+  item. Bind the views through that subject and keep each notebook's
+  filters local. The shared subject can result from two new links between existing
+  items.
+- **Change of kind.** An item gains a dated observation and a location.
+  A timeline and a map can now share a selection, provided the required
+  readings and viewers are available. Missing coordinates leave the
+  timeline usable. A field can present the common subset.
+- **Nesting.** Each active project can supply a workspace. Its unresolved
+  questions supply trays, and each tray offers only the tools supported
+  by its evidence. Open the same definition on a different collection
+  and it can have a different set of destinations, tools and connections.
+
+These examples change navigation, layout and behavior without requiring
+a different binary or a saved pane per match. The structure itself can
+be a reading. For example, list every available comparison on Home.
+Read the eligible desk keys, including offscreen desks. Counting painted
+tiles would make resizing the window change the underlying answer.
+
+#### Reconcile a change
+
+The following is a proposed host operation. Keep the authored template,
+current matches, personal overrides and mounted views distinct.
+
+1. Read a bounded, disclosed change set at a known revision. Use the
+   source, incarnation and assertion identity to update its contributions.
+   A retargeted citation affects both its old and new groups. Keep
+   support from other assertions when one is removed. Apply a complete
+   batch before testing thresholds. A remove and reinsert in one batch
+   must not close and reopen a desk. Handle a duplicate event once.
+   A change to a source label can update the title without changing
+   membership.
+2. Derive the desired parts and their typed connections. Start with
+   facts and query results. Derive desks, then the index, in dependency
+   order. Use the same rules for the initial read and subsequent changes.
+   A partial page can prove a positive threshold with enough distinct
+   witnesses. It cannot prove absence. Obtain a scoped total or complete
+   the relevant group before retiring it. Keep the last permitted result
+   visibly stale only while the owner allows that use.
+3. Match by stable key. For example, within a workspace use the rule
+   identity, role, parent key and source-qualified target for a desk.
+   A source choice adds the citing page key. A left or right reader
+   keeps its own slot identity and records the chosen subject separately.
+   Qualify concrete mounts by instance and generation. Keep definition
+   revision and evidence cursors as checks, outside the durable identity.
+   A rename, re-sort or compatible revision preserves the part. A change
+   of grouping key needs an explicit migration or a new match.
+4. Merge applicable overrides and manual placements. Validate the
+   candidate against the region, Forme constraints, disclosure, current
+   offers and budgets. Compute additions, updates, rebindings, moves,
+   holds and retirements against the last accepted structure. A compact
+   list is an alternative realization of the same eligible destinations.
+   If the region is full, offer overflow or a layout preview. Never
+   evict unrelated manual work to fit an inferred result.
+5. Publish a coherent change to Map, Roster, navigation, keyboard order
+   and the accessible tree. Use a placement path that neither focuses a
+   reader nor records a visit. Keep scroll, camera, editor composition,
+   active selection and pending operations with surviving keys. Release
+   obsolete subscriptions and invalidate obsolete picks. Fence late
+   replies and callbacks by the actual binding generation. On a gap,
+   rebuild from a fresh authorized reading before accepting more deltas.
+
+Use per-origin and global limits for fan-out, depth, evaluation work
+and mounted views. Project large groups lazily. A burst of new references
+may add many destinations but should not open a window, load a document
+or allocate a live reader for every target. Preserve access to omitted
+results through bounded navigation. Never report a partial list as a
+complete total.
+
+A recipe can combine graphs, but each source keeps its own cursor and
+permission checks. A disconnected source is not evidence that its set
+became empty. Keep incomplete joins explicit. Reject structural cycles
+through nested templates, including one where a pane's existence moves
+a field, changing the condition that created the pane. A declared field
+sample may drive a rule. Do not write the generated panes back into the
+domain query as new members. A person can explicitly author a different
+definition using [W8a](#w8a-author-an-application-on-the-canvas).
+
+#### Keep a changing workspace usable
+
+**Proposed defaults.** A rule enabled in a named region can introduce
+whole tools, local navigation and bindings there. Authoring the region,
+changing its boundary or replacing other placements requires the unlocked
+Forme draft and an explicit review. A locked arrangement can realize
+the alternatives it already declares. The user can choose suggestions
+only for a rule, inspect the proposed difference, or suspend it. A
+repeated pattern of personal edits may suggest a template for review
+where permitted. A single example must suffice without recording
+activity in the background.
+
+| User choice | When a match leaves and later returns |
+| --- | --- |
+| Leave it automatic | Remove the idle generated part. Recreate it from the current template when eligible |
+| Customize this desk | Keep compatible, permitted changes against its stable key while absent. Restore them for that target only |
+| Pin | Keep a place even below the threshold. Show available evidence or an empty state. Do not preserve inaccessible content |
+| Exclude here | Suppress the match for this rule and scope until restored. Do not change the source or a second workspace |
+| Make independent | Create a manual placement with reviewed bindings. Offer to exclude this match to prevent a duplicate. Later template changes leave the copy alone |
+| Edit the template | Preview every affected use, including dormant overrides that require repair. Apply a new revision explicitly |
+
+Follow [command surfaces D37 and D38](2026-12-14_command_surfaces_plan.md#c6d-block-based-panes-and-saved-queries)
+when a match leaves during work. Hold an authorized active view in place
+until focus has left **and** the edit has settled, in either order. The
+index counts eligible, unsuppressed desks. A pin or held shell alone
+cannot qualify a target.
+If the match returns during a hold, update that instance once. A refused
+save leaves its draft available while permitted. Reopening a retained
+placement resolves the current subject and provider afresh.
+
+**Revocation takes precedence.** Immediately withdraw disallowed content
+and dependent labels, counts, controls, highlights, accessible text and
+derived relationships. Cancel pending reads. Recompute from what is
+still admitted. A pin, a draft, a cached suggestion and Undo cannot
+reveal a withdrawn subject. Only independently authorized recovery may
+retain user work. Restore focus to a safe surviving control when needed.
+An unrelated record with a familiar title never picks up old edits.
+
+**Done when** reproduce every row of the citation example in both
+entries of W8a. Compare incremental and fresh results after additions,
+removals, retargeting, replay of a batch and an interrupted subscription.
+Verify identical eligible keys and connections for the same admitted
+inputs on two devices despite different layouts. Test a repeated source,
+two Meres with equal local IDs, an incomplete page, replacement of a
+provider and withdrawal during editing. Exercise both orders of focus
+and acknowledgment, a return during a hold, an exclusion, an independent
+copy and a pinned desk. Confirm no phantom visits, activation, automatic
+writes, leaked labels or changes to unrelated panes. Check a graph larger
+than the mounting budget and a feedback cycle through a field.
 
 ### W5. Shared views and extension hosts
 
@@ -1495,7 +1713,8 @@ counts the qualifying assertion keys for that target. A new citation
 can create a row without adding a node to the project definition. Bind
 the reader to the selected target, never the row number. Reordering
 the list keeps the same subject. An explicit action on a reason must
-resolve that citation again before writing.
+resolve that citation again before writing. [W4c](#w4c-let-the-graph-shape-the-application)
+uses the same groups to decide when a comparison desk should exist.
 
 From the template, use **Show uses** to see which occurrences would
 change. Edit the template once to change every row, or detach a local
@@ -1666,6 +1885,16 @@ depends on the original window or includes private fixtures fails.
 
 ## Findings
 
+- 2026-12-31, W4c. [Incipit's link rows](../../../host/crates/incipit/src/roster.rs)
+  keep assertion IDs alongside source and target. Platen's
+  [workspace reconciliation](../../../host/crates/platen/platen/src/workspace/model.rs)
+  prunes views of absent graph members. Its
+  [placement path](../../../host/crates/platen/platen/src/workspace/model/views.rs)
+  sets reading focus and can record a visit. Calling that path on each
+  match would turn a background change into navigation. Reuse
+  [repeated view and limit checks](../../../host/crates/platen/platen/src/workspace/model/tests.rs)
+  and [Incipit's pressure policy](../../../host/crates/incipit/src/forme/pressure.rs).
+  The keyed rule evaluation and passive placement above remain design work.
 - 2026-12-31, W0a and W8a. [Incipit's reader and runner](../../../host/crates/incipit/src/application.rs)
   accept named entries sharing a workspace. Each entry has a nonempty
   linear list of steps. The root and those steps must bind. A missing
@@ -1783,6 +2012,8 @@ Checked on 2026-12-19 against Turnstone `a733a05b` and Graphshell `4e46e03a`.
 
 ## Progress
 
+- 2026-12-31, W4c. Recorded D16 and designed how related records can
+  create, change and retire tools while preserving independent work.
 - 2026-12-31, W0a and W8a. Recorded D15 and designed the path from
   a working part in Turnstone to a reusable tool and a launchable app.
   The canvas editor and portable graph remain design work.

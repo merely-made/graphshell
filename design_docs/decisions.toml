@@ -2637,6 +2637,14 @@ summary = "Let a person follow working parts to their definitions and use the sa
 draws_on = ["command-surfaces D26", "command-surfaces D39", "pane-workspace D5", "pane-workspace D7", "pane-workspace D14"]
 plans = ["pane-workspace"]
 
+[decisions."pane-workspace D16"]
+title = "Let user data shape the application (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "The stack"
+summary = "Let graph relationships determine which working parts exist and how they connect under an authored rule."
+draws_on = ["command-surfaces D37", "command-surfaces D38", "pane-workspace D3", "pane-workspace D14", "pane-workspace D15"]
+plans = ["pane-workspace"]
+
 [decisions."platform-qualification D1"]
 title = "Contextual navigation keeps every visit and branch (Mark, 2026-12-03)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_platform_qualification_plan.md"
