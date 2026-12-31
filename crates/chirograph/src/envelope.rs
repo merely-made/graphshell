@@ -1,6 +1,9 @@
 use std::fmt;
 
-use cbor_core::{DecodeOptions, Value, serde::DeserializeError};
+use cbor_core::{
+    DecodeOptions, Value,
+    serde::{DeserializeError, from_slice},
+};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -232,12 +235,11 @@ impl<'a> Envelope<'a> {
         if self.kind != P::KIND {
             return Err(EnvelopeError::Kind(self.kind.name().to_string()));
         }
-        let payload: P = DecodeOptions::new()
-            .deserialize_classified(self.payload)
-            .map_err(|error| match error {
-                DeserializeError::Decode(error) => decode_error(error),
-                DeserializeError::Value(error) => EnvelopeError::Payload(error.to_string()),
-            })?;
+        let payload: P = from_slice(self.payload).map_err(|error| match error {
+            DeserializeError::Decode(error) => decode_error(error),
+            DeserializeError::Value(error) => EnvelopeError::Payload(error.to_string()),
+            other => EnvelopeError::Malformed(other.to_string()),
+        })?;
         if payload.identity()? != self.identity {
             return Err(EnvelopeError::IdentityMismatch);
         }

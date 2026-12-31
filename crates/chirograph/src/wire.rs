@@ -1,6 +1,9 @@
 use std::fmt;
 
-use cbor_core::{DecodeOptions, Value, serde::DeserializeError};
+use cbor_core::{
+    Value,
+    serde::{DeserializeError, from_slice},
+};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -39,12 +42,11 @@ pub fn encode<T: Serialize>(value: &T) -> Result<Vec<u8>, WireError> {
 /// Invalid bytes give [`WireError::Malformed`] even if the type rejects
 /// an earlier field. [`WireError::Value`] means the CBOR itself was valid.
 pub fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, WireError> {
-    DecodeOptions::new()
-        .deserialize_classified(bytes)
-        .map_err(|error| match error {
-            DeserializeError::Decode(error) => WireError::Malformed(error.to_string()),
-            DeserializeError::Value(error) => WireError::Value(error.to_string()),
-        })
+    from_slice(bytes).map_err(|error| match error {
+        // Only Value establishes that the entire item was valid CBOR.
+        DeserializeError::Value(error) => WireError::Value(error.to_string()),
+        other => WireError::Malformed(other.to_string()),
+    })
 }
 
 #[derive(Debug)]

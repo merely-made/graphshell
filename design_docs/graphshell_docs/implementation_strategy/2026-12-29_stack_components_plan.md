@@ -227,9 +227,13 @@ and the [retirement ledger](#retirement-ledger).
   bytes even on a schema error, keep byte errors first, and use it at
   both sites.” The sites are a typed envelope payload and an ordinary
   wire item. Check the outer digest over the unsigned fields, including
-  the exact payload bytes, before decoding the typed payload.
+  the exact payload bytes, before decoding the typed payload. Both
+  `serde::from_slice` and `DecodeOptions::deserialize` return the
+  non-exhaustive `DeserializeError` directly.
 
-  Links: area The stack · draws on stack-components D8, stack-components D23 · plans stack-components P6 · stack · summary Decode typed Chirograph items directly while preserving structural error precedence and the sealed format.
+  Links: area The stack · draws on stack-components D8, stack-components D23 · plans stack-components P6 · stack · summary Decode typed Chirograph items directly. Keep errors classified by default and preserve structural error precedence and the sealed format.
+
+  *Refined 2026-12-31, Mark, on the [upstream API review](https://github.com/mrothNET/cbor-core/pull/18#issuecomment-8256399675): “1 and 2 make good sense” and “wise to keep it non exhaustive.”*
 
 - **D27. Simple values are not integers (Mark, 2026-12-30).** Applies
   D26. “Accept main’s correction at both sites. Keep actual integers,
@@ -768,9 +772,14 @@ lengths. Keep the allocation control until those guarantees are testable.
 
 **Opening a staged item (D26 and D27).** Use the
 [cbor-core fork](https://github.com/mark-ik/cbor-core) for the
-[classified reader](../../../crates/chirograph/src/wire.rs) and the
-[typed payload](../../../crates/chirograph/src/envelope.rs). Require
-one complete strict item, including skipped values. A malformed item
+[wire reader](../../../crates/chirograph/src/wire.rs) and the
+[typed payload](../../../crates/chirograph/src/envelope.rs). Both use
+`serde::from_slice` with the default strict limits. Only an explicit
+`DeserializeError::Value` establishes that the item was valid but the
+type rejected it. Preserve the diagnostic for an unknown error and
+reject the input as malformed.
+
+Require one complete strict item, including skipped values. A malformed item
 wins over a type error even after an early visitor return. Keep the
 outer header map for its exact field, identity and digest checks. A
 visitor may see unverified fields; only return a successfully checked
@@ -913,6 +922,12 @@ copy counts as less maintenance, not as eliminating the underlying work.
 | Chirograph, Incipit, OS admission, custody, scheduling, domain semantics, real-time and shared-device paths | Retain. They solve different problems from a component ABI. | P3 to P8; host and domain invariants survive every binding. |
 
 ## Findings
+
+- **2026-12-31, D26.** The [slice reader](https://github.com/mark-ik/cbor-core/blob/main/src/ext/serde/slice.rs)
+  already distinguished structural errors from visitor errors. Converting
+  the result to `SerdeError` discarded that distinction. Keeping it at
+  both entry points removes the need for a separate classified method.
+  Callers that need a message can still convert the error.
 
 - **2026-12-30, D26 and D27.** A type can reject a prefix before
   a later byte violates canonical encoding. The [fork's classified
@@ -1241,3 +1256,6 @@ copy counts as less maintenance, not as eliminating the underlying work.
   to the strict slice reader. Neither the deterministic encoder nor
   item framing changed. P6 still needs production budgets for input,
   staging and the typed result, plus negotiation and a shipping world.
+- **2026-12-31:** D26 moved both Chirograph readers to the default
+  typed API in [cbor-core PR #18](https://github.com/mrothNET/cbor-core/pull/18).
+  This adopts the fork's API, not a published upstream release.
