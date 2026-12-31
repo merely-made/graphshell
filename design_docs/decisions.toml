@@ -1058,6 +1058,14 @@ summary = "Allow stateful moving entities with separate grants and explore a pur
 draws_on = ["command-surfaces D15", "dynamics-grammar D2"]
 plans = ["dynamics-grammar"]
 
+[decisions."dynamics-grammar D8"]
+title = "Generate temporary layers for incompatible layouts (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Generate temporary layers for incompatible exact arrangements and offer to keep them."
+draws_on = ["dynamics-grammar D5"]
+plans = ["dynamics-grammar"]
+
 [decisions."engine-binding D1"]
 title = "The host reports the Resource digest through an accessor, not in the snapshot (Mark, 2026-11-23)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-19_engine_binding_plan.md"

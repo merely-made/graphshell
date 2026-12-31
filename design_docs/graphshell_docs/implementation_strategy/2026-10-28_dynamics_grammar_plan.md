@@ -1,8 +1,7 @@
 # Dynamics grammar
 
-**Status, 2026-12-31.** C2a records automatic overlap, placement alternatives,
-citation scope and scripted entities (D4–D7). The implementation gates below remain
-open. The design work does not resume the paused physics work.
+**Status, 2026-12-31.** C2a records automatic overlap, temporary layers,
+citation scope and scripted entities (D4–D8). Implementation is open. The design work does not resume the paused physics work.
 
 **Background, 2026-10-28.** Cut from `2026-10-02_dynamics_grammar_plan.md`, `2026-06-13_scriptable_field_regions_plan.md` and `2026-06-24_meaningful_physics_signals_plan.md`, archived in `archive_docs/2026-10-28/`. Built: declarations and instruments (G1), one channel registry with the cartography disclosures and the physics channels (G2, G2b, G2c), combinators and currencies (G3), the portable `DynamicsSpec` and its binding (G4a, G4b1), arrangement roles (G7), permitted actions (G9), the `state-witness` crate (G8a), rapier 0.36 with enhanced determinism, and the field clock, membership and applied-effect tracing runtime. Open: composition pickers and cheap runners (G4b2), raw terms, realizations (G5), satisfaction reports (G6), the rest of determinism (G8), input record and replay (G10), the visible explanation and acceptance of coupling and field effects, field authoring (P2 to P4, per-field response, general editing), the meaningful-physics slices, and the link model's deferred dynamics. The last recorded pace is F199's pause.
 
@@ -56,8 +55,8 @@ Meaningful physics and links
 
 ## Decisions
 
-The F rulings above retain their original numbering. D4–D7 refine
-the field design. C2a identifies which placement choices remain open.
+The F rulings above retain their original numbering. D4–D8 refine
+the field design. C2a describes automatic layer generation under D8.
 
 - **D1. Compose spatial operations (Mark, 2026-12-31).**
   “i like the idea of fields as composable spatial operators.”
@@ -97,7 +96,7 @@ the field design. C2a identifies which placement choices remain open.
   “isn't physics essentially a priority ordering through relative strength? i also might wonder if their product can't be produced in such a way that harmonizes the axes, or if not, then you could put each on a different layer? (like if these things can't occupy the same space, let there be a layer between them. then the user can view the presentation of all mere layers, or specific layers, with specific data and filters either crossing layers or not.”
   Outcome: refines D1 and D4. Explore weighted influences, compatible
   axes and independent layer occurrences with selectable crossings.
-  The question leaves the policy for an unresolved hard conflict open.
+  D8 below resolves the hard placement question.
 
   Links: area Surfaces · draws on dynamics-grammar D4, primitive-representations D49 · plans dynamics-grammar C2a · summary Reconcile placement by strength or compatible axes and support distinct layer projections.
 
@@ -116,6 +115,13 @@ the field design. C2a identifies which placement choices remain open.
   possible narrower profile for an entity that only maps inputs to outputs.
 
   Links: area Surfaces · draws on dynamics-grammar D2, command-surfaces D15 · plans dynamics-grammar C2a · summary Allow stateful moving entities with separate grants and explore a pure transform profile.
+
+- **D8. Generate temporary layers for incompatible layouts (Mark, 2026-12-31).**
+  “i'd say automatically generate temporary layers, with the option to keep them.”
+  Outcome: refines D5. Incompatible exact arrangements produce temporary
+  layers automatically. Keeping a layer is an explicit owner edit.
+
+  Links: area Surfaces · draws on dynamics-grammar D5 · plans dynamics-grammar C2a · summary Generate temporary layers for incompatible exact arrangements and offer to keep them.
 
 ## Phases
 
@@ -346,7 +352,7 @@ result cannot authorize an absence test, exit or destructive action.
 
 #### Harmonizing placement
 
-**D5, proposed resolution.** Convert every target into the recipient's
+**D5 and D8.** Convert every target into the recipient's
 frame and units. Separate hard constraints from preferences. Preserve
 pins, Forme holds and the axes each field actually controls.
 
@@ -374,22 +380,85 @@ pins, Forme holds and the axes each field actually controls.
    mappings permit axis reassignment, preview one on x and one on y.
    Show changed labels, scale and units. Never rotate a geographic axis
    or convert a pin to a weak spring implicitly.
-4. **Preserve incompatible placements in distinct layers.** Preview one
-   showing per arrangement, each backed by the same source, its own
-   position and its own constraints. Key this pair by the source
-   occurrence, rule revisions and layer roles. Reuse the pair on the
-   next tick. Projected children cannot recursively create more pairs.
-   On leaving the overlap retire temporary showings without deleting a
-   page or a separately kept view. A continuing split requires a chosen
-   policy or a reviewed layer edit. Layer separation is independent of
-   screen depth, drawing order and whether the two marks are visible.
+4. **Separate incompatible exact maps automatically (D8).** When the
+   same occurrence qualifies for two valid exact arrangements and
+   their hard placements cannot coexist, generate temporary layers at
+   the accepted sample. Preserve the common subject. Give each mapping
+   its own showing and local coordinates. A selection, open inspector,
+   explicit wire or saved layer is unnecessary.
 
-Two different exact values on the same axis cannot be met by averaging.
-Until a feasible policy is chosen, report both demands and preserve the
-last admitted arrangement on the disputed axis where possible. With no
-prior solution leave that axis unresolved. Keep other axes live.
-This fallback and automatic creation of temporary layers remain design
-options. A permission failure always supersedes a held result.
+#### Temporary layers
+
+**D8.** A conflict between valid maps has a spatial answer. A missing
+transform, a revoked source or an invalid mapping is an error. Report
+that condition instead of manufacturing a layer. A user pin, Forme
+hold or active drag retains its ordinary authority. Never evade one by
+cloning the constrained body. Apply the split to incompatible mappings,
+not to every overlap, collision, soft residual or paint occlusion.
+
+Proposed runtime identities, illustrative only.
+
+```text
+Group   = (scene instance, source scope, parent layer, canonical mapping IDs)
+Branch  = (group, mapping role)
+Showing = (branch, original occurrence key)
+Sample  = (binding generation, input revisions, epoch, tick)
+```
+
+- Group by the conflicting mapping definitions and their frames. Reuse
+  each branch for every qualifying occurrence under the same rules.
+  Three pages governed by Date and Source produce two temporary layers
+  with three showings apiece. Two instances of one page can still be
+  distinguished. Never key a layer by a tick, displayed name or row
+  number. Invalidate stale samples when inputs change. Reuse an identity
+  across revisions only while the role and mapping remain compatible.
+- Use the authored arrangement boundaries. Combine mutually compatible
+  demands. Where several exact arrangements cannot be combined, keep
+  the declared maps and their common constraints. Do not enumerate every
+  possible grouping or let iteration order pick a favored axis. Bound
+  branches, bodies and inspector paths against the scene budget. If an
+  exact representation cannot be admitted, show the unsatisfied mapping
+  and retain the last safe placement where permitted.
+- Determine eligibility from the original accepted sample. A projected
+  position outside the parent region must not erase its own cause.
+  Hold the parent's source identity and return position. Replace its
+  contested presentation once, without a third contact body or duplicate
+  forces. New showings are excluded from the generating selector.
+  Share one page session or script instance unless explicitly duplicated.
+  Projected membership cannot emit a synthetic entry or a second action.
+- Retire only the departing showing when its conflict clears. Remove an
+  empty temporary branch once the transition is accepted. Return the
+  original to its surviving placement under its existing pins. Restore
+  its prior pose if there is no remaining placement. Invalidate stale
+  picks, drag targets and pending effects. Reconcile selection, active
+  input and drafts through the surviving owner. Never silently discard
+  unsaved edits. Revoke protected material immediately on access loss.
+- **Keep** promotes the chosen mapping and its live source binding.
+  Drop the transient conflict condition. Revalidate the named sources,
+  rule revisions, grants and destination. After the owner commits, bind
+  the retained role to the durable ID. Reconcile any continuing overlap
+  against that binding before allocating another temporary copy. An
+  independently saved snapshot cannot silently satisfy a live mapping.
+  See Turnstone synthesis D131 and D132 for retention and navigation.
+
+#### Inspect a crossing
+
+Expose two directions from one record. From a receiver follow the input
+to the sending layer. From a sender list the affected receivers within
+the inspection scope. Include stable binding and endpoint identities,
+layer roles, source revisions, channel, direction, key or transform,
+validity, frame, epoch, tick and coverage. For a selected showing, expose
+the contributing source rows and the exact receiving occurrence where
+permitted. A count of matched rows is not a measured force.
+
+Join observations only within the accepted binding generation and
+sample. Distinguish the configured response, eligible targets, sampled
+value, applied effect and observed body motion. A counteracting force,
+pin or constraint may explain a stationary recipient. Trace an indirect
+path one hop at a time with a visited set and a depth limit. Mark delayed
+edges with their originating sample. If the trace is missing or
+truncated, stop there. Inspection cannot tick the simulation or recover
+an inaccessible source through a hidden trace.
 
 **Checks.** Move a body through A, A+B, A+B+C, A+C and C without any
 wire. Change a falloff inside A+B and observe a new force without a new
@@ -507,7 +576,7 @@ P2 scopes an `EdgeProjectionSpec` to a region's nodes (`show_edges`, `hide_edges
 Edit, Preview, Apply and Discard for a general field's authored values, in the sections Members, Extent, Placement, Influence, Projection, Actions and Appearance. Preview reports added and removed members and affected placements without invoking applets or mutating source; Apply validates the whole draft before any durable write and addresses the existing Field and Coupling or workbench owner; a field and its changed couplings need one coherent owner edit that graph deltas do not by themselves provide. Exact-coupling strength editing (draft, acknowledged host transaction, saved undo) is implemented; nothing else here is. The proposed membership model keeps eligible subjects, occurrence-local spatial tests and influence weight separate, to be mapped onto the Scope, selector and arrangement owners rather than serialized as a new selector. The design pass was assigned to the projection grammar agent; visible dynamics explanation and script or motion authoring stay with the dynamics lane.
 - Done when: two overlapping fields are inspected without hash-order-dependent edits; one named coupling is tuned without changing another; matched and unsupported effects are shown; field identity and authored values save and reopen through the owning host; scoped apply, discard and undo lose no content; the agreed forme draft is qualified against the existing bridge; runtime tests cover repeated appearances, conflicting placement, an empty or limited query result and a failed apply. Entry-action execution is a separate dynamics-owned case (C2).
 - Needs: FR1; the conflicting-placement and attachment forks below; `2026-10-28_graph_semantics_plan.md`; `2026-10-28_scenograph_editor_plan.md` for the primitive editor draft
-- Rulings: F204, F205, D4–D7. See C2a for placement and the open attachment question.
+- Rulings: F204, F205, D4–D8. See C2a for placement and the open attachment question.
 - From: `archive_docs/2026-10-28/2026-06-13_scriptable_field_regions_plan.md:43-55, 152-293`.
 
 ### FR4. Field inspection residue
@@ -566,12 +635,17 @@ The link model defers to this plan: a weighted strength policy, one aggregated s
 - Where meaningful-physics slices 1 and 2 get their inputs: Turnstone's `ContentStates` and stickleback's `SyncStatus`, or a host that exposes fetch, sync and operations metrics. From: `archive_docs/2026-10-28/2026-06-24_meaningful_physics_signals_plan.md:164-166`.
 - Who owns the scene-wide arrangement choice, also called the arrangement axis; the node-representation plan that held it was superseded on 2026-06-23 and the graph signals layer plan it went to was archived on 2026-08-20. From: `archive_docs/2026-10-28/2026-06-13_scriptable_field_regions_plan.md:30-32`; `archive_docs/2026-10-28/2026-07-03_archived_plan_tails_plan.md:596-597`.
 - The field plan's open decisions: where the rule script is edited (an inspector pane is likely), selector semantics (F204 answers the spatial part), the recompute trigger, and the persistence home for the script. From: `archive_docs/2026-10-28/2026-06-13_scriptable_field_regions_plan.md:637-653`.
-- Field forks still unruled: whether incompatible hard placements should automatically create temporary layer showings or wait for a choice (D5), and how a forme representation, a Numen force field and arbitrary authored attributes associate before persistence changes. From: `archive_docs/2026-10-28/2026-06-13_scriptable_field_regions_plan.md:270-271, 281-285`.
+- Field attachment remains open: how a forme representation, a Numen force field and arbitrary authored attributes associate before persistence changes. From: `archive_docs/2026-10-28/2026-06-13_scriptable_field_regions_plan.md:270-271, 281-285`.
 - Field research left open: spatial inclusion against declared membership, qualification of C2a overlap and nesting in the workbench, entry and exit under movement and boundary jitter, whether a layout lock affects local dynamics, the feed-overflow example (an action must say whether it changes appearance, attention, residency, keeping or source truth), and how fields are represented beside nodes and links (address, owned attributes, membership, behaviour, scene representation). From: `archive_docs/2026-10-28/2026-06-13_scriptable_field_regions_plan.md:71-95, 109-114, 126-137`.
 - Contradiction: the field inspection handoff says neither `p4_tree_field_inspection*.scn` scenario has run, while the Chrome continuation records both tracked pages passing on Chrome 154 with IndexedDB reopen. Which holds, and what remains to run. From: `archive_docs/2026-10-28/2026-06-13_scriptable_field_regions_plan.md:487-500, 518`.
 
 ## Findings
 
+- 2026-12-31, D8. [Observation rows](../../../host/crates/canvas/cartography/src/canvas/dynamics_inspection/observations.rs)
+  include the member, coupling and target indices, binding generation,
+  sample position and applied response. Reuse this evidence with an
+  explicit layer and occurrence key. A row index alone cannot identify
+  a temporary showing or survive a rebind.
 - 2026-12-31, D4–D5. [Dynamics inspection](../../../host/crates/canvas/cartography/src/canvas/dynamics_inspection.rs)
   resolves the member and distinguishes pins, arrangement role, anchor
   stiffness, axis locks, a Forme hold and drag state.
@@ -601,6 +675,8 @@ The link model defers to this plan: a weighted strength policy, one aggregated s
 
 ## Progress
 
+- 2026-12-31: D8 settles automatic generation. Specified the temporary
+  layer lifecycle and crossing inspection. Runtime work remains open.
 - 2026-12-31: D4–D7 refine C2a. Automatic local products, soft and
   exact placements, layer alternatives, tag scope and script profiles
   are specified. Runtime implementation remains open.
