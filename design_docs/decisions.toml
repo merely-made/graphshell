@@ -1026,6 +1026,38 @@ summary = "Select relationships by tags independently of their endpoints."
 draws_on = ["primitive-representations D48"]
 plans = ["dynamics-grammar"]
 
+[decisions."dynamics-grammar D4"]
+title = "Calculate the overlap where a body is (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Compute overlapping effects at each appearance without requiring a wire."
+draws_on = ["command-surfaces D16", "dynamics-grammar D1"]
+plans = ["dynamics-grammar"]
+
+[decisions."dynamics-grammar D5"]
+title = "Reconcile placement through strength, axes and layers (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Reconcile placement by strength or compatible axes and support distinct layer projections."
+draws_on = ["dynamics-grammar D4", "primitive-representations D49"]
+plans = ["dynamics-grammar"]
+
+[decisions."dynamics-grammar D6"]
+title = "Default to one citation (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Apply link tags to one assertion by default and offer the whole relationship explicitly."
+draws_on = ["dynamics-grammar D3"]
+plans = ["dynamics-grammar"]
+
+[decisions."dynamics-grammar D7"]
+title = "Scripted entities and pure transformations (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Allow stateful moving entities with separate grants and explore a pure transform profile."
+draws_on = ["command-surfaces D15", "dynamics-grammar D2"]
+plans = ["dynamics-grammar"]
+
 [decisions."engine-binding D1"]
 title = "The host reports the Resource digest through an accessor, not in the snapshot (Mark, 2026-11-23)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-19_engine_binding_plan.md"

@@ -1,7 +1,7 @@
 # Dynamics grammar
 
-**Status, 2026-12-31.** C2a proposes field composition, link tags and
-scripted entities for Turnstone. The implementation gates below remain
+**Status, 2026-12-31.** C2a records automatic overlap, placement alternatives,
+citation scope and scripted entities (D4–D7). The implementation gates below remain
 open. The design work does not resume the paused physics work.
 
 **Background, 2026-10-28.** Cut from `2026-10-02_dynamics_grammar_plan.md`, `2026-06-13_scriptable_field_regions_plan.md` and `2026-06-24_meaningful_physics_signals_plan.md`, archived in `archive_docs/2026-10-28/`. Built: declarations and instruments (G1), one channel registry with the cartography disclosures and the physics channels (G2, G2b, G2c), combinators and currencies (G3), the portable `DynamicsSpec` and its binding (G4a, G4b1), arrangement roles (G7), permitted actions (G9), the `state-witness` crate (G8a), rapier 0.36 with enhanced determinism, and the field clock, membership and applied-effect tracing runtime. Open: composition pickers and cheap runners (G4b2), raw terms, realizations (G5), satisfaction reports (G6), the rest of determinism (G8), input record and replay (G10), the visible explanation and acceptance of coupling and field effects, field authoring (P2 to P4, per-field response, general editing), the meaningful-physics slices, and the link model's deferred dynamics. The last recorded pace is F199's pause.
@@ -56,10 +56,8 @@ Meaningful physics and links
 
 ## Decisions
 
-The existing F rulings above retain their original numbering. These
-decisions record the direction of the design. The specific defaults
-for overlap, competing writers, tag scope and entity powers in C2a are
-proposals pending a ruling.
+The F rulings above retain their original numbering. D4–D7 refine
+the field design. C2a identifies which placement choices remain open.
 
 - **D1. Compose spatial operations (Mark, 2026-12-31).**
   “i like the idea of fields as composable spatial operators.”
@@ -83,6 +81,41 @@ proposals pending a ruling.
   independently of tags on the connected resources.
 
   Links: area Surfaces · draws on primitive-representations D48 · plans dynamics-grammar C2a · summary Select relationships by tags independently of their endpoints.
+
+- **D4. Calculate the overlap where a body is (Mark, 2026-12-31).**
+  Asked whether moving two fields together should create a result. The
+  first option kept each field active and made the overlap selectable,
+  previewable and available to wire.
+  “1, but the overlap product and the result is automatically calculated for those within multiple fields. hence, position matters”
+  Outcome: refines D1. Calculate the local product automatically for
+  each eligible appearance. Wiring a consumer is a separate choice.
+
+  Links: area Surfaces · draws on dynamics-grammar D1, command-surfaces D16 · plans dynamics-grammar C2a · summary Compute overlapping effects at each appearance without requiring a wire.
+
+- **D5. Reconcile placement through strength, axes and layers (Mark, 2026-12-31).**
+  Asked about incompatible exact positions on one axis.
+  “isn't physics essentially a priority ordering through relative strength? i also might wonder if their product can't be produced in such a way that harmonizes the axes, or if not, then you could put each on a different layer? (like if these things can't occupy the same space, let there be a layer between them. then the user can view the presentation of all mere layers, or specific layers, with specific data and filters either crossing layers or not.”
+  Outcome: refines D1 and D4. Explore weighted influences, compatible
+  axes and independent layer occurrences with selectable crossings.
+  The question leaves the policy for an unresolved hard conflict open.
+
+  Links: area Surfaces · draws on dynamics-grammar D4, primitive-representations D49 · plans dynamics-grammar C2a · summary Reconcile placement by strength or compatible axes and support distinct layer projections.
+
+- **D6. Default to one citation (Mark, 2026-12-31).**
+  “On the specific citation by default, with an explicit option to tag the relationship as a whole. (Recommended)”
+  Outcome: refines D3. Changing scope is an explicit operation.
+
+  Links: area Surfaces · draws on dynamics-grammar D3 · plans dynamics-grammar C2a · summary Apply link tags to one assertion by default and offer the whole relationship explicitly.
+
+- **D7. Scripted entities and pure transformations (Mark, 2026-12-31).**
+  Asked how far scripts can go in a field. Option 1 allowed local state,
+  movement and emitted readings with separate action grants. Option 2
+  allowed transformations and readings without memory or independent motion.
+  “1, potentially 2”
+  Outcome: refines D2. Allow the first model. Retain the second as a
+  possible narrower profile for an entity that only maps inputs to outputs.
+
+  Links: area Surfaces · draws on dynamics-grammar D2, command-surfaces D15 · plans dynamics-grammar C2a · summary Allow stateful moving entities with separate grants and explore a pure transform profile.
 
 ## Phases
 
@@ -184,9 +217,38 @@ live observations nor the author's grants.
 
 #### What overlaps
 
-Keep both fields active. Offer the overlap as a selectable preview.
-Only an explicit connection creates a continuing derived result. Moving
-fields together does not author a saved query or choose a winner.
+**Automatic product (D4).** Every accepted sample computes what acts
+together at each eligible occurrence, even with the inspector closed
+and nothing connected. Position contributes twice. It determines which
+fields reach the occurrence and, for spatially varying effects, how
+strongly each acts there. Moving inside a shared region can change the
+answer while the list of contributing fields stays the same.
+
+Use one transient result per occurrence and evaluation scope. Key it by
+the scene, layer, occurrence and binding generation. Stamp it with the
+epoch, tick and input revisions. Keep each contributing field and
+coupling, sample point in its own frame, value, units, weight, response
+and any reason an effect was suppressed. Recompute on a changed position,
+extent, clock-dependent value, selector, rule, scope or admission. Remove
+a departed contribution before publishing the next result. A single
+remaining contributor resumes its ordinary effect without a stale blend.
+
+The product is a **composition by channel**. Two declared masks can
+multiply. Compatible forces can add. A filter can narrow a set. An
+outline and a highlight can coexist. Preserve independent readings when
+there is no defined joint operation. Report a conflict for incompatible
+writers. Do not multiply arbitrary values, invent an effect on a passive
+region or turn every geometric intersection into a saved object.
+
+Select an overlap to inspect the actual result, see the contributors
+or connect a downstream reader. For three overlapping fields, retain
+one contributor list per affected occurrence and calculate the joint
+response from that list. A request for A and B still includes a point
+also in C unless the user selects **Only these fields**. Derive requested
+subsets on demand. An empty patch can preview a probe value, but has
+no member to move. A page in two different places can match a join by
+page identity without either body receiving the other's local influences.
+
 Sample active bindings from the same accepted input state. The query
 supplies candidates. F204 tests the reference point of each appearance
 against the declared extent, including the boundary. Two adjacent closed
@@ -272,13 +334,8 @@ result cannot authorize an absence test, exit or destructive action.
   constraints. An absolute velocity assignment is a writer, not another
   force vector. Preserve explicit pins and the Forme's layout ownership.
   Report a sampled vector separately from an applied contribution.
-- **Exact placement.** Resolve axes independently in one frame. A year
-  column can own x while a source row owns y. Equal demands agree. For
-  incompatible demands on the same axis, retain its last valid value,
-  identify the two writers and require a choice of owner. With no
-  previous value, leave the axis unbound and expose the conflict.
-  Never let the last hit, newest frame or map iteration choose. Do not
-  integrate a hidden velocity to release later. Other axes stay live.
+- **Placement.** Use the joint response below. Neither paint order nor
+  picking order chooses which placement wins.
 - **Actions.** Use command-surfaces D16. Compare the final transition
   with its complete cause, preserve the initiating gesture or solver
   evidence, deduplicate and recheck the exact target and grant. A layout
@@ -286,6 +343,61 @@ result cannot authorize an absence test, exit or destructive action.
   a dragged entry. A preview never dispatches. Entry and exit debounce
   belong to a named trigger, leaving the raw membership inspectable.
   Apply dwell on simulation time. Reset pending dwell after a gap.
+
+#### Harmonizing placement
+
+**D5, proposed resolution.** Convert every target into the recipient's
+frame and units. Separate hard constraints from preferences. Preserve
+pins, Forme holds and the axes each field actually controls.
+
+1. **Combine compatible axes.** A date column prescribes x and a source
+   row prescribes y. Their intersection satisfies both. Two allowed
+   bands on one axis can share their intersection. Project a preference
+   into the feasible interval. Two independent oblique guides can meet
+   at one point. A shared guide leaves its tangent free. Test feasibility
+   against all hard conditions together. Parallel disjoint guides and
+   contradictory assignments have no such point.
+2. **Balance soft pulls.** For linear springs on a free axis, accumulate
+   each force `k_i × (target_i − x)` from the same position. With no
+   other forces the equilibrium is `sum(k_i × target_i) / sum(k_i)`
+   for nonnegative constant stiffnesses with positive sum. At targets
+   20 and 80 with strengths 3 and 1 the balance is 35. Swapping the
+   strengths moves it to 65. Equal pulls balance at 50. Two zero weights
+   give no pull. Integrate the total once, keeping mass, damping and
+   contact in the solver. Do not teleport to the equilibrium. A stronger
+   spring biases the result while a weaker one still contributes.
+   Distance-dependent weights, walls and nonlinear laws can yield other
+   outcomes. Report each applied contribution and remaining error.
+3. **Find an honest joint arrangement.** If both rules specify order
+   rather than exact coordinates, preserve compatible order constraints
+   together. For example, sort by date within source bands. If both
+   mappings permit axis reassignment, preview one on x and one on y.
+   Show changed labels, scale and units. Never rotate a geographic axis
+   or convert a pin to a weak spring implicitly.
+4. **Preserve incompatible placements in distinct layers.** Preview one
+   showing per arrangement, each backed by the same source, its own
+   position and its own constraints. Key this pair by the source
+   occurrence, rule revisions and layer roles. Reuse the pair on the
+   next tick. Projected children cannot recursively create more pairs.
+   On leaving the overlap retire temporary showings without deleting a
+   page or a separately kept view. A continuing split requires a chosen
+   policy or a reviewed layer edit. Layer separation is independent of
+   screen depth, drawing order and whether the two marks are visible.
+
+Two different exact values on the same axis cannot be met by averaging.
+Until a feasible policy is chosen, report both demands and preserve the
+last admitted arrangement on the disputed axis where possible. With no
+prior solution leave that axis unresolved. Keep other axes live.
+This fallback and automatic creation of temporary layers remain design
+options. A permission failure always supersedes a held result.
+
+**Checks.** Move a body through A, A+B, A+B+C, A+C and C without any
+wire. Change a falloff inside A+B and observe a new force without a new
+entry. Sample at a hard pin and compare requested with applied motion.
+Reverse the enumeration of the three fields. Run the spring example
+above, compatible bands and disjoint exact targets. Verify two layers
+can display the two exact targets at once, using two body keys, one
+source and at most one runner for a shared entity.
 
 #### Entities and links as inputs
 
@@ -296,6 +408,13 @@ key distinct. A second view of the same instrument can display its last
 reading without creating a second runner. A deliberate independent copy
 needs its own instance, scope and state. Viewing an entity or encountering
 a script in page content cannot install it.
+
+**D7.** The admitted stateful profile can retain local history, emit
+readings and request bounded motion. Also consider a pure profile that
+receives an immutable sample and returns a value. It has no persistent
+memory, independent movement or action port. For example, convert a
+local count into a normalized intensity. Declare and check the profile
+before binding. A pure transform must never silently gain more imports.
 
 A moving **probe** is a useful example. It reads the permitted citation
 density at its position, remembers the previous sample and emits the
@@ -315,7 +434,7 @@ actions. Reset local history at an incompatible revision or epoch.
 Drop state derived from revoked inputs. Retention across sessions needs
 an admitted checkpoint. The design does not require a new script engine.
 
-Offer the individual citation first. Show the scope and affected
+**D6.** Tag the selected citation by default. Show the scope and affected
 statements before applying a relationship-wide tag.
 
 | Target | Example and stability |
@@ -388,7 +507,7 @@ P2 scopes an `EdgeProjectionSpec` to a region's nodes (`show_edges`, `hide_edges
 Edit, Preview, Apply and Discard for a general field's authored values, in the sections Members, Extent, Placement, Influence, Projection, Actions and Appearance. Preview reports added and removed members and affected placements without invoking applets or mutating source; Apply validates the whole draft before any durable write and addresses the existing Field and Coupling or workbench owner; a field and its changed couplings need one coherent owner edit that graph deltas do not by themselves provide. Exact-coupling strength editing (draft, acknowledged host transaction, saved undo) is implemented; nothing else here is. The proposed membership model keeps eligible subjects, occurrence-local spatial tests and influence weight separate, to be mapped onto the Scope, selector and arrangement owners rather than serialized as a new selector. The design pass was assigned to the projection grammar agent; visible dynamics explanation and script or motion authoring stay with the dynamics lane.
 - Done when: two overlapping fields are inspected without hash-order-dependent edits; one named coupling is tuned without changing another; matched and unsupported effects are shown; field identity and authored values save and reopen through the owning host; scoped apply, discard and undo lose no content; the agreed forme draft is qualified against the existing bridge; runtime tests cover repeated appearances, conflicting placement, an empty or limited query result and a failed apply. Entry-action execution is a separate dynamics-owned case (C2).
 - Needs: FR1; the conflicting-placement and attachment forks below; `2026-10-28_graph_semantics_plan.md`; `2026-10-28_scenograph_editor_plan.md` for the primitive editor draft
-- Rulings: F204, F205 (forks 2 and 4 are unruled)
+- Rulings: F204, F205, D4–D7. See C2a for placement and the open attachment question.
 - From: `archive_docs/2026-10-28/2026-06-13_scriptable_field_regions_plan.md:43-55, 152-293`.
 
 ### FR4. Field inspection residue
@@ -447,12 +566,18 @@ The link model defers to this plan: a weighted strength policy, one aggregated s
 - Where meaningful-physics slices 1 and 2 get their inputs: Turnstone's `ContentStates` and stickleback's `SyncStatus`, or a host that exposes fetch, sync and operations metrics. From: `archive_docs/2026-10-28/2026-06-24_meaningful_physics_signals_plan.md:164-166`.
 - Who owns the scene-wide arrangement choice, also called the arrangement axis; the node-representation plan that held it was superseded on 2026-06-23 and the graph signals layer plan it went to was archived on 2026-08-20. From: `archive_docs/2026-10-28/2026-06-13_scriptable_field_regions_plan.md:30-32`; `archive_docs/2026-10-28/2026-07-03_archived_plan_tails_plan.md:596-597`.
 - The field plan's open decisions: where the rule script is edited (an inspector pane is likely), selector semantics (F204 answers the spatial part), the recompute trigger, and the persistence home for the script. From: `archive_docs/2026-10-28/2026-06-13_scriptable_field_regions_plan.md:637-653`.
-- Field forks still unruled: conflicting exact placements (C2a proposes retaining the last valid position on the disputed axis until an owner is chosen), and how a forme representation, a Numen force field and arbitrary authored attributes associate before persistence changes. From: `archive_docs/2026-10-28/2026-06-13_scriptable_field_regions_plan.md:270-271, 281-285`.
+- Field forks still unruled: whether incompatible hard placements should automatically create temporary layer showings or wait for a choice (D5), and how a forme representation, a Numen force field and arbitrary authored attributes associate before persistence changes. From: `archive_docs/2026-10-28/2026-06-13_scriptable_field_regions_plan.md:270-271, 281-285`.
 - Field research left open: spatial inclusion against declared membership, qualification of C2a overlap and nesting in the workbench, entry and exit under movement and boundary jitter, whether a layout lock affects local dynamics, the feed-overflow example (an action must say whether it changes appearance, attention, residency, keeping or source truth), and how fields are represented beside nodes and links (address, owned attributes, membership, behaviour, scene representation). From: `archive_docs/2026-10-28/2026-06-13_scriptable_field_regions_plan.md:71-95, 109-114, 126-137`.
 - Contradiction: the field inspection handoff says neither `p4_tree_field_inspection*.scn` scenario has run, while the Chrome continuation records both tracked pages passing on Chrome 154 with IndexedDB reopen. Which holds, and what remains to run. From: `archive_docs/2026-10-28/2026-06-13_scriptable_field_regions_plan.md:487-500, 518`.
 
 ## Findings
 
+- 2026-12-31, D4–D5. [Dynamics inspection](../../../host/crates/canvas/cartography/src/canvas/dynamics_inspection.rs)
+  resolves the member and distinguishes pins, arrangement role, anchor
+  stiffness, axis locks, a Forme hold and drag state.
+  [Coupling reports](../../../host/crates/canvas/cartography/src/canvas/coupling_trace.rs)
+  expose membership and applied traces separately. A position-dependent
+  product needs the occurrence key and the same sample for both.
 - 2026-12-31, C2a. [Region inspection](../../../host/crates/graphshell/graphshell-host/src/field_inspection.rs)
   sorts candidates and reports selector members per coupling. The
   [single hit](../../../host/crates/canvas/cartography/src/canvas/fields.rs)
@@ -476,6 +601,9 @@ The link model defers to this plan: a weighted strength policy, one aggregated s
 
 ## Progress
 
+- 2026-12-31: D4–D7 refine C2a. Automatic local products, soft and
+  exact placements, layer alternatives, tag scope and script profiles
+  are specified. Runtime implementation remains open.
 - 2026-12-31: added C2a for field composition, tag scope, entity behavior
   and checks against the Turnstone citation desk. Design only.
 - 2026-10-28: cut from `2026-10-02_dynamics_grammar_plan.md`, `2026-06-13_scriptable_field_regions_plan.md` and `2026-06-24_meaningful_physics_signals_plan.md`; nothing new landed.
