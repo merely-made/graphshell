@@ -148,6 +148,11 @@ editing the running application.
 
   Links: area The stack · draws on pane-workspace D3, pane-workspace D14, pane-workspace D15, command-surfaces D37, command-surfaces D38 · plans pane-workspace W4c · summary Let graph relationships determine which working parts exist and how they connect under an authored rule.
 
+- **D17. Automatic growth stays in a chosen region (Mark, 2026-12-31).**
+  Refines D16. “Let a rule I enabled add whole tools, panes and navigation within a part of the workspace I choose. Preview changes outside it. (Recommended)”
+
+  Links: area The stack · draws on pane-workspace D16, pane-workspace D5 · plans pane-workspace W4c · summary Let enabled rules realize tools, panes and navigation inside the chosen region and preview changes beyond it.
+
 ## Boundaries
 
 This work belongs in the **host** workspace. Extend the existing owners
@@ -1070,7 +1075,7 @@ roster or authority. Inspection alone causes zero policy writes.
 
 ### W4c. Let the graph shape the application
 
-**D16, design.** A reading can determine which parts of the application
+**D16 and D17, design.** A reading can determine which parts of the application
 exist, how they fit together and what they follow. In W4a a new project
 can fill a pane. Here a *relationship* can make a whole activity useful
 for the first time. Losing that relationship can retire it. The project
@@ -1153,8 +1158,8 @@ destination and navigating there are separate events.
 - **Join.** Two notebooks acquire their first shared subject. A
   comparison view can appear even though neither notebook gained an
   item. Bind the views through that subject and keep each notebook's
-  filters local. The shared subject can result from two new links between existing
-  items.
+  filters local. Two new links between existing items can supply the
+  shared subject.
 - **Change of kind.** An item gains a dated observation and a location.
   A timeline and a map can now share a selection, provided the required
   readings and viewers are available. Missing coordinates leave the
@@ -1231,15 +1236,33 @@ definition using [W8a](#w8a-author-an-application-on-the-canvas).
 
 #### Keep a changing workspace usable
 
-**Proposed defaults.** A rule enabled in a named region can introduce
-whole tools, local navigation and bindings there. Authoring the region,
-changing its boundary or replacing other placements requires the unlocked
-Forme draft and an explicit review. A locked arrangement can realize
-the alternatives it already declares. The user can choose suggestions
-only for a rule, inspect the proposed difference, or suspend it. A
-repeated pattern of personal edits may suggest a template for review
-where permitted. A single example must suffice without recording
-activity in the background.
+**D17.** Enable the comparison rule on **Desk**. Its tools, panes,
+bindings and local navigation can appear and retire there automatically.
+Bind this permission to the chosen workspace, region identity and
+reviewed rule. An overlap on Map, a copied region or a same-name
+replacement cannot extend the boundary. Show the region and the rule
+together in Inspect. Offer **Suspend** without deleting the definition.
+
+Check the whole placement change, including indirect effects. A third
+source can add a switcher inside Desk. A split that would shrink the
+main reader, a shortcut in the global bar or a new window goes to
+preview. Offer an in-region stack if the template allows it. If a change
+cannot be separated safely, preview the whole change. An enabled rule
+cannot enlarge its own region. A locked Forme can realize its declared
+alternatives. Editing the arrangement itself still needs the unlocked
+draft and explicit Apply.
+
+Show the proposed layout beside the current one, with the originating
+relationship and affected placements. Discard leaves current work
+untouched. Before Apply, check that the match, region, layout revision
+and access still hold. A one-off acceptance does not expand the rule's
+future scope. Test the same incoming citation with a roomy Desk, a
+narrow Desk and a replaced region. Only the first two can update in
+place, and only if the chosen alternative fits.
+
+**Further proposals.** A repeated pattern of personal edits may suggest
+a template for review where permitted. One example should suffice
+without recording activity in the background.
 
 | User choice | When a match leaves and later returns |
 | --- | --- |
@@ -2012,6 +2035,8 @@ Checked on 2026-12-19 against Turnstone `a733a05b` and Graphshell `4e46e03a`.
 
 ## Progress
 
+- 2026-12-31, W4c. Recorded D17 and specified how to preview changes
+  outside the region chosen for an enabled rule.
 - 2026-12-31, W4c. Recorded D16 and designed how related records can
   create, change and retire tools while preserving independent work.
 - 2026-12-31, W0a and W8a. Recorded D15 and designed the path from
