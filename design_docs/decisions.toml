@@ -634,6 +634,14 @@ draws_on = ["command-surfaces D18", "command-surfaces D29"]
 amends = ["command-surfaces D34"]
 plans = ["command-surfaces"]
 
+[decisions."command-surfaces D39"]
+title = "Composable interfaces (Mark, 2026-12-28)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Customize published parts with named properties and scoped CSS and edit layout and behavior through structured operations"
+draws_on = ["command-surfaces D12", "command-surfaces D18", "command-surfaces D19", "command-surfaces D25", "pane-workspace D5"]
+plans = ["command-surfaces"]
+
 [decisions."common-authoring D1"]
 title = "Separate package (Mark, 2026-12-29)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
@@ -993,6 +1001,70 @@ area = "The stack"
 summary = "Store a private default and permit local overrides per Map."
 amends = ["document-parts D30"]
 plans = ["document-parts"]
+
+[decisions."dynamics-grammar D1"]
+title = "Compose spatial operations (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Compose spatial readings through typed field inputs and outputs."
+draws_on = ["command-surfaces D15", "command-surfaces D16"]
+plans = ["dynamics-grammar"]
+
+[decisions."dynamics-grammar D2"]
+title = "Represent entities on the canvas (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Include entities and potentially scripted behavior in field composition."
+draws_on = ["command-surfaces D15", "primitive-representations D48"]
+plans = ["dynamics-grammar"]
+
+[decisions."dynamics-grammar D3"]
+title = "Tags on links (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Select relationships by tags independently of their endpoints."
+draws_on = ["primitive-representations D48"]
+plans = ["dynamics-grammar"]
+
+[decisions."dynamics-grammar D4"]
+title = "Calculate the overlap where a body is (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Compute overlapping effects at each appearance without requiring a wire."
+draws_on = ["command-surfaces D16", "dynamics-grammar D1"]
+plans = ["dynamics-grammar"]
+
+[decisions."dynamics-grammar D5"]
+title = "Reconcile placement through strength, axes and layers (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Reconcile placement by strength or compatible axes and support distinct layer projections."
+draws_on = ["dynamics-grammar D4", "primitive-representations D49"]
+plans = ["dynamics-grammar"]
+
+[decisions."dynamics-grammar D6"]
+title = "Default to one citation (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Apply link tags to one assertion by default and offer the whole relationship explicitly."
+draws_on = ["dynamics-grammar D3"]
+plans = ["dynamics-grammar"]
+
+[decisions."dynamics-grammar D7"]
+title = "Scripted entities and pure transformations (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Allow stateful moving entities with separate grants and explore a pure transform profile."
+draws_on = ["command-surfaces D15", "dynamics-grammar D2"]
+plans = ["dynamics-grammar"]
+
+[decisions."dynamics-grammar D8"]
+title = "Generate temporary layers for incompatible layouts (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_dynamics_grammar_plan.md"
+area = "Surfaces"
+summary = "Generate temporary layers for incompatible exact arrangements and offer to keep them."
+draws_on = ["dynamics-grammar D5"]
+plans = ["dynamics-grammar"]
 
 [decisions."engine-binding D1"]
 title = "The host reports the Resource digest through an accessor, not in the snapshot (Mark, 2026-11-23)"
@@ -2541,6 +2613,14 @@ summary = "Permit companion packages while keeping provider verification and nat
 draws_on = ["long-runs D90", "pane-workspace D6", "pane-workspace D11", "turnstone:release-hardening D3"]
 plans = ["pane-workspace"]
 
+[decisions."pane-workspace D13"]
+title = "Live readings between applications (Mark, 2026-12-30)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "The stack"
+summary = "Connect live readings across apps explicitly and authorize actions separately."
+draws_on = ["command-surfaces D11", "command-surfaces D15", "command-surfaces D16", "command-surfaces D39", "pane-workspace D3"]
+plans = ["pane-workspace"]
+
 [decisions."platform-qualification D1"]
 title = "Contextual navigation keeps every visit and branch (Mark, 2026-12-03)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_platform_qualification_plan.md"
@@ -2781,6 +2861,22 @@ title = "The served-snapshot ladder test is D30's fifth pin move (Mark, 2026-11-
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-14_primitive_representations_plan.md"
 summary = "The served-snapshot ladder test pins a non-document node as a glyph and checks recency on document-tagged nodes."
 draws_on = ["primitive-representations D30", "primitive-representations D41"]
+
+[decisions."primitive-representations D48"]
+title = "Choose and hold a representation per occurrence (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-14_primitive_representations_plan.md"
+area = "Surfaces"
+summary = "Choose forms by context and let a person hold a form for one occurrence."
+draws_on = ["pane-workspace D2", "primitive-representations D30", "primitive-representations D46"]
+plans = ["primitive-representations"]
+
+[decisions."primitive-representations D49"]
+title = "Separate temporary detail from physical edits (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-14_primitive_representations_plan.md"
+area = "Surfaces"
+summary = "Keep preview geometry out of the solver and control collision shape, mass and forces separately."
+draws_on = ["primitive-representations D33", "primitive-representations D44", "primitive-representations D48"]
+plans = ["primitive-representations"]
 
 [decisions."resident-split D1"]
 title = "Device conditions go to mesh-host (Mark, 2026-11-05)"
