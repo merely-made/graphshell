@@ -1,6 +1,6 @@
 # Graphshell applications and the pane workspace
 
-**Status: in progress, 2026-12-31.** W3a, W4a and W4b propose live connections and a reservoir canvas with permission inspection. Platen supplies W1 outer pane placement and transfer. W7 now has a portable definition reader, entry preflight and typed workflow runner in Incipit. Host integration, editing, packaging and the combined workspace remain in progress. W0–W8 name capabilities and checks, not a build order.
+**Status: in progress, 2026-12-31.** W3a, W3b, W4a and W4b propose live connections, influence trails and a reservoir canvas with permission inspection. Platen supplies W1 outer pane placement and transfer. W7 now has a portable definition reader, entry preflight and typed workflow runner in Incipit. Host integration, editing, packaging and the combined workspace remain in progress. W0–W8 name capabilities and checks, not a build order.
 
 A pane gives a person somewhere to work on a subject. It can show a
 document, arrange other panes, project data, or bring in an application.
@@ -127,6 +127,11 @@ editing the running application.
   Refines D3. “Allow live readings across apps, with explicit connections and separate authorization for actions. (Recommended)”
 
   Links: area The stack · draws on pane-workspace D3, command-surfaces D11, command-surfaces D15, command-surfaces D16, command-surfaces D39 · plans pane-workspace W3a, pane-workspace W4a · summary Connect live readings across apps explicitly and authorize actions separately.
+
+- **D14. Navigate by influence (Mark, 2026-12-31).**
+  Refines D13. “i like the idea of following influence as a form of navigation.”
+
+  Links: area The stack · draws on pane-workspace D13, command-surfaces D5, command-surfaces D12 · plans pane-workspace W3b · summary Follow a contribution from a result to its inputs or onward to its uses.
 
 ## Boundaries
 
@@ -504,6 +509,191 @@ Reject an implicit feedback loop through a filtered selection. Replace
 a provider, revoke the recipient during a pending query, switch personas
 and replay an old result. No stale data or new write appears. Test an
 unrelated receiver and a separate authoring draft throughout.
+
+### W3b. Follow an influence across owners
+
+**Proposed workspace contract for D14.** Start from a showing, a control, an
+observed value, a missing result or one of the connections in W3a.
+Offer **Inputs** for the reasons it has this value, and **Uses** for
+the disclosed receivers that consumed it. Show a branch at a join and
+let the person choose which contribution to follow. Read the path in
+either direction. Keep the original direction of delivery on each edge.
+
+Distinguish three kinds of evidence. The graph route finder can establish a
+relationship between two subjects. An authored binding explains what
+could flow. An observation records what one computation used. A short
+path between pages, coincident timestamps, a shared URL or an available
+subscription cannot establish that a particular delivery caused a row.
+
+#### What an owner publishes
+
+Reuse the [command surface readings](2026-12-14_command_surfaces_plan.md#c1a-readings-and-context-bindings),
+[program instances](2026-12-14_command_surfaces_plan.md#c8-nested-programs-and-their-spaces),
+[field observations](2026-10-28_dynamics_grammar_plan.md#inspect-a-crossing)
+and W3a's endpoint leases. The following is an illustrative host model.
+It describes the information needed for a step. It is neither a public
+record of private activity nor a requirement to serialize all fields.
+
+| Part | Identity and provenance |
+| --- | --- |
+| Stop | Owner, session-scoped subject handle, occurrence or part, instance path, port, reference to the exact observation, return target |
+| Hop | Stable relationship or binding within its owner, revision, typed endpoints, original direction, effect kind, scope, disclosure and coverage |
+| Evidence | Consumed input references, output reference, transform or predicate revision, source revision, frame, clock and local cursor where relevant |
+| Crossing | Publisher and receiver generations, channel, acknowledged delivery correlation and a scoped continuation for the allowed direction |
+| Edit offer | Owning provider, operation and schema, editable scope, expected revision, affected uses, preview support and expiry |
+| Trail | Root stop, chosen branches, local return stack, sample policy and independently versioned drafts |
+
+Use source-specific evidence. An assertion names a statement and basis.
+A query row names the input keys that survived its filter. A physics
+step distinguishes requested, sampled and applied responses. A click
+or explicit selection is its own cause. A scripted entity can expose a
+typed output with its definition revision and the inputs it used. If
+the script supplies only an output, the explanation ends there. An
+action has an invocation, effect and outcome. Inspection never replays
+it. A user can inspect a selection that followed a movement without
+claiming the force selected the page. Preserve necessary co-inputs
+at joins. If support is partial, show the proven portion only.
+A disclosed exclusion can explain a missing row. A missing row alone
+cannot establish that a private row exists.
+
+#### Traversal and disclosure
+
+1. Resolve the presented object under the current persona, view and
+   generation. Ask its owner for one bounded page of disclosed inputs
+   or consumers. Apply disclosure before sorting, counting, paging or
+   producing labels. An observer may have the result without its inputs.
+2. Join steps through the actual computation. A local owner relates an
+   output to the input versions it consumed. For a cross-app hop, match
+   publish, receive and use through an owner-approved correlation for that
+   binding generation. **Offered**, **delivered** and **used** differ.
+   A coalesced selection can be delivered and never used. A declaration
+   without evidence belongs under **Configured**.
+3. Each Mere resolves its own scoped handles and reference permissions.
+   Opening one Mere grants no access to the next. A shared application
+   can use two Meres. Two applications can use the same Mere. Check the
+   source and destination independently at every crossing. W3a permits
+   one approved exchange, never transitive forwarding. If A sends a
+   reference to B and B emits a count to C, C cannot thereby inspect
+   A's reference or infer any undisclosed branch.
+4. Ask for the next disclosed hop through the supplying host. A scoped,
+   expiring continuation is bound to the viewer, endpoint generations,
+   sample, direction and purpose. It conveys no write authority. Reveal
+   a destination by a separate handoff. Check disclosure of the fact
+   of a relationship as well as the content. Suppress unauthorized
+   nodes, identifiers, values, names, markers, totals and accessible
+   text. Where even the existence of a boundary is private, end the
+   path at the last disclosed result without a stub.
+5. Keep clocks local. Record which sample and revision fed each output.
+   A renderer frame, a solver tick and a remote notice cursor are
+   incomparable without a recorded bridge. Stop at missing correlation
+   rather than stitching in the nearest event. Bound depth, fan-out,
+   bytes, time and lookup rate. Detect a repeated owner, port, instance
+   and sample on the active path. Link back to the existing stop.
+   A previous tick can be a distinct input. Repeated visits elsewhere
+   in a diamond should share the same evidence without losing either reason.
+
+A saved recipe is a possible path through W3a. An inspector request may
+read its permitted description. It cannot install a provider, acquire
+a fresh reading, activate a script, open a Mere, start a subscription
+or invoke an action as a side effect. Do not send the entire trail to
+the next owner. A provider unable to return structured evidence can
+offer a local explanation or a permitted handoff. Missing capabilities
+stay unavailable under the [portable application contract](../technical_architecture/2026-12-31_portable_application_components.md).
+Hest names operations. Cambium displays a disclosed trail. The host
+correlates evidence and routes edits. No new mandatory guest import or
+shared cross-app event log is implied.
+
+For example, suppose Review publishes Pilot, then Tides. The receiver
+acknowledges both but samples only Tides before recomputing. Following
+**Uses** from that Pilot delivery shows a receipt but no use. Following
+**Inputs** from the new row leads to Tides. If both publications were of Pilot,
+the matching names would still be insufficient to choose one. Use the
+receiver's exact delivery reference or end the explanation at its input.
+
+#### Inspect a sample and edit the connection
+
+The proposed defaults keep one trail in the initiating inspector, hold
+the selected sample, and review related edits together with separate
+outcomes by owner. These interaction choices remain open.
+
+Hold the picked observation by reference while navigating. A held
+explanation is a bounded, revocable view over evidence already available
+under command-surfaces D5. Detailed capture and replay require their
+own authorization. New material does not silently replace earlier
+steps. Mark newer input where disclosed. **Live** resolves the current
+root and walks the same valid choices while their identities still
+match. Stop at a changed branch. Keep the focused control and edit
+base stable. An expired sample can be unavailable even though the
+definition still exists.
+
+Use an explicit **Customize** at a chosen hop. Resolve a fresh edit
+offer for the current definition. The selected observation explains a
+past value and cannot be mutated. Show a difference if the definition
+changed. Distinguish an occurrence override, a workspace wire, a shared
+query, a source assertion and a permission change. Do not silently
+widen the chosen scope. When a rule is shared, disclose affected uses
+and offer a local override or copy only where supported.
+
+| Target | Owner operation | Leave intact |
+| --- | --- | --- |
+| Layer influence | Change the exact directed coupling, strength or target set | Peer couplings, the layer and its sources |
+| Pane input | Change a published source or the rule selecting one value | Page positions, navigation history and citations |
+| Cross-app wire | Pause, disconnect or rebind the typed channel with both endpoints' acceptance | Unrelated subscriptions, application admission and stored facts |
+| Query in another Mere | Request an owner-scoped predicate edit or enter that owner's editor | Original notes and assertions |
+| Citation or grant | Use the appropriate source operation or W4b's trusted permission review | This trail supplies neither authority nor consent |
+
+**Preview.** Validate schemas, units, selection cardinality, source
+and recipient disclosure, dependency cycles and the actual owner scope.
+Compile the proposed changes in isolation. Compare affected outputs
+using admitted examples or a bounded dry run from the owner. Indicate
+which values are exact for the chosen sample, estimated or unavailable.
+A new disclosure cannot be tested by first delivering it. Use placeholders
+when necessary. Do not prompt, send, subscribe, advance physics, execute
+an effectful guest or persist a draft in another app during preview.
+A protected owner can display its part locally without returning the
+underlying values.
+
+**Review.** Group pending edits by actual write owner and base revision.
+Name any dependencies and intermediate disclosures. An input change
+that exposes more rows must be safe on its own before committing it.
+If only the combined change would be safe, require an owner's atomic
+operation or refuse that combination. Never claim atomicity across
+independent owners. Two endpoints accepting a new binding under W3a
+are one connection operation, distinct from saving an independent query.
+
+**Apply.** Route each reviewed operation with its own correlation,
+generation and precondition. Recheck the target, purpose, scope, current
+access and both endpoint generations. Await owner acknowledgment.
+After each acceptance invalidate affected previews, re-evaluate dependent
+drafts and require renewed review when the effect changed. Refusal leaves
+unaccepted edits pending where allowed. Preserve prior successes. Show
+the exact outcome for each owner. On timeout distinguish unknown outcome
+from refusal, reconcile against the owner before retrying, and never
+replay a write on reconnect. Undo is a new validated operation by the
+same owner. It cannot recall delivered data or restore authority.
+
+**Lifecycle.** On pause or disconnect withdraw that live input according
+to W3a. On loss of admission cancel pending requests and scrub dependent
+evidence, drafts, history labels, counts, highlights, clipboard offers
+and accessible descriptions. Retain only independently permitted
+inputs. Do not count a withdrawn source as a negative result. Preserve
+a draft across a transient outage only within its disclosure lifetime.
+A same-name replacement is a new endpoint. An inspection path that
+breaks during editing must not retarget the draft.
+
+**Done when** the [field crossing](2026-10-28_dynamics_grammar_plan.md#inspect-a-crossing)
+and a typed reading are traceable through two panes, two separately
+admitted Meres and two real app processes. Walk from one used result
+in both directions. Test a declared but unused wire, a dropped sample,
+fan-in, fan-out, a delayed loop, a missing owner, a disallowed intermediate,
+a replacement provider, a stale acknowledgment and a partially accepted
+review. Prove the allowed origin and receiver see only their permitted
+details. Compare normal, keyboard and accessible traces. Inspect, preview,
+cancel and return must leave live state intact and issue no domain
+commands or grants.
+Turnstone synthesis P5d supplies the example. See
+`cambium/design_docs/cambium_docs/implementation_strategy/2026-12-30_inspect_customize_plan.md`
+for the shared inspector.
 
 ### W4. Projections and configurable data tiers
 
@@ -1134,6 +1324,14 @@ Verify a project-only change works with the same executable.
 
 ## Findings
 
+- 2026-12-31, W3b. [Connection answers](../../../host/crates/graphshell/graphshell-host/src/connection_answer/mod.rs)
+  use graph routes. [Projection work](../../../host/crates/graphshell/graphshell-door/src/projection_offer.rs)
+  carries a viewer, session and work ID. The [resident](../../../host/ports/mere-resident/src/door/projection_offers.rs)
+  checks permitted viewers and tracks withdrawal and generation.
+  [Hest outcomes](../../../crates/hest/src/invocation.rs) distinguish
+  success, refusal and stale input. None of these alone proves which
+  delivered value another owner consumed. A disclosure-aware trace
+  and scoped edit offers remain design work.
 - 2026-12-31, W4a. Platen's [geometry](../../../host/crates/platen/platen/src/workspace/model.rs)
   emits the active view of each stack. Its [document region](../../../host/crates/platen/platen/src/workspace/model/views.rs)
   chooses one visible cell per document, favoring the focused view.
@@ -1234,6 +1432,8 @@ Checked on 2026-12-19 against Turnstone `a733a05b` and Graphshell `4e46e03a`.
 
 ## Progress
 
+- 2026-12-31: W3b specifies tracing used inputs across layers, panes,
+  Meres and apps, with separate review and owner outcomes. Design only.
 - 2026-12-31: connected W4a to Turnstone D130 and primitive
   representations B5. Distinguished personal edits from named drafts.
 - 2026-12-31: aligned W3a and W4 with Cambium inspect-customize D1.
