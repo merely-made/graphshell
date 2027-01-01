@@ -706,6 +706,22 @@ amends = ["command-surfaces D43"]
 plans = ["command-surfaces"]
 stack = true
 
+[decisions."command-surfaces D47"]
+title = "Select from History or record an example (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Build a draft from permitted history or explicitly record an example in chosen panes and apps."
+draws_on = ["command-surfaces D5", "command-surfaces D42", "pane-workspace D18"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D48"]
+title = "Keep the selection and offer its inputs (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Preserve the selected operations and let the author include proven producers or replace them with typed inputs."
+draws_on = ["command-surfaces D43", "command-surfaces D47", "pane-workspace D14"]
+plans = ["command-surfaces"]
+
 [decisions."common-authoring D1"]
 title = "Separate package (Mark, 2026-12-29)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
