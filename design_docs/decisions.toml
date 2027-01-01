@@ -667,6 +667,45 @@ summary = "Edit workflows in an independently placeable pane"
 amends = ["command-surfaces D26"]
 plans = ["command-surfaces"]
 
+[decisions."command-surfaces D43"]
+title = "Publish meaning (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Publish versioned owner declarations for commands and readings as inspectable data, separately from live providers."
+draws_on = ["stack-components D10", "stack-components D12", "wasm-components D6"]
+amends = ["command-surfaces D1", "command-surfaces D24"]
+plans = ["command-surfaces"]
+stack = true
+
+[decisions."command-surfaces D44"]
+title = "Following an operation (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Follow compatible meaning within one major after checking the saved contract; migrate incompatible changes explicitly."
+draws_on = ["command-surfaces D1"]
+amends = ["command-surfaces D43"]
+plans = ["command-surfaces"]
+stack = true
+
+[decisions."command-surfaces D45"]
+title = "Sharing an operation (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Owners can implement one qualified operation by explicit agreement on meaning, never by matching labels or schemas."
+draws_on = ["command-surfaces D1", "command-surfaces D43"]
+plans = ["command-surfaces"]
+stack = true
+
+[decisions."command-surfaces D46"]
+title = "Offline explanation (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Retain only permitted explanatory metadata when a provider goes away; a saved binding cannot grant access."
+draws_on = ["command-surfaces D41"]
+amends = ["command-surfaces D43"]
+plans = ["command-surfaces"]
+stack = true
+
 [decisions."common-authoring D1"]
 title = "Separate package (Mark, 2026-12-29)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
@@ -3506,6 +3545,85 @@ source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_c
 area = "The stack"
 summary = "Scope stack component execution to Wasmtime (Cranelift / .cwasm and Pulley) and browser jco, citing Genet separately for page WebAssembly."
 draws_on = ["guest-runtime D12", "guest-runtime D13", "stack-components D1"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D31"]
+title = "Vocabulary lifetime (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Share definitions inside each sealed message; persist owner-published meanings separately from local references and live authority."
+draws_on = ["command-surfaces D43"]
+amends = ["stack-components D6", "stack-components D10"]
+plans = ["command-surfaces", "stack-components"]
+stack = true
+
+[decisions."stack-components D32"]
+title = "Peer agreement (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Negotiate projection 1.4 before sealing; keep envelope v1 and the established payload on older sessions."
+draws_on = ["stack-components D24", "stack-components D26"]
+amends = ["stack-components D31"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D33"]
+title = "Compact representation (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Use complete actions and ordered profiles in one local table format, or inline by deterministic size."
+draws_on = ["stack-components D32"]
+amends = ["stack-components D31"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D34"]
+title = "Unfamiliar actions (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "A disclosed action can work live without a catalog; saving requires a verified explicit semantic link."
+draws_on = ["command-surfaces D43", "command-surfaces D44", "command-surfaces D45", "stack-components D31"]
+plans = ["command-surfaces", "stack-components"]
+stack = true
+
+[decisions."stack-components D35"]
+title = "Other data (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Apply typed tables to projections and separately versioned readings while preserving resource independence and capture formats."
+draws_on = ["stack-components D32"]
+amends = ["stack-components D31"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D36"]
+title = "Shared representation (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Share definitions from construction to mounted views and index validated bindings rather than expanding every offer."
+draws_on = ["stack-components D33"]
+amends = ["stack-components D31"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D37"]
+title = "Host memory (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Reserve within host budgets using checked sizes and measured headroom, with a low-memory path and atomic refusal."
+draws_on = ["stack-components D23", "stack-components D25"]
+amends = ["stack-components D8"]
+plans = ["guest-runtime", "stack-components"]
+stack = true
+
+[decisions."stack-components D38"]
+title = "Producer cost (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Account for production and resume sizing as well as decoding; reuse encoder work without introducing a second CBOR implementation."
+draws_on = ["stack-components D26", "stack-components D36"]
+amends = ["stack-components D33"]
 plans = ["stack-components"]
 stack = true
 

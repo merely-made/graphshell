@@ -1,6 +1,6 @@
 # Common authoring components
 
-**Status: in progress, 2026-12-31.** Native owners and the offline
+**Status: in progress, 2027-01-01.** Native owners and the offline
 browser runtime have exercised the five roles. See the qualification boundaries below.
 The native decisions are in
 `eidetic/design_docs/eidetic_docs/implementation_strategy/2026-12-29_authoring_plan.md`.
@@ -153,6 +153,24 @@ C6c and C7 and [stack components](2026-12-29_stack_components_plan.md) D2–D4,
 D10 and D12. A command can ask for a proposal or for a change. A successful
 proposal completes the former. Only the owner can confirm the latter.
 
+**Binding a published operation.** Use [command surfaces C1b](2026-12-14_command_surfaces_plan.md#c1b-publish-meaning-once)
+for durable definitions and [stack components P6a](2026-12-29_stack_components_plan.md#p6a-self-contained-projection-vocabulary)
+for a projected offer. The owner may publish the kind of input or
+receipt a tool can use. Even the existence of a restricted item stays
+private. An operation's name grants neither discovery nor correlation.
+Keep the [local draft handoff](2027-01-01_personal_meres_plan.md#decisions)
+on its admitted connection. The draft offer, selection contents,
+presence, consent and provisional references do not enter a catalog,
+saved command or reusable definition.
+
+In the [joint world](../../../crates/graphshell-endpoint/joint-authoring-wit/world.wit)
+a grant slot, port number or term index belongs to one invocation.
+Those numbers are unrelated to Chirograph table positions. A workflow
+may name a declared result such as a passage from an earlier step.
+Resolve the value only from its confirmed owner receipt, recheck the
+dependent target and apply D8–D11 each run. Reopening a projection
+cannot revive a pending review.
+
 | Boundary | What crosses it | What stays behind |
 | --- | --- | --- |
 | Control to command | Reference to a named command, argument sources and independent source and destination rules | Placement, shortcut and appearance. Saving a script through C7 edits the definition, not a document. |
@@ -160,7 +178,13 @@ proposal completes the former. Only the owner can confirm the latter.
 | Host to tool, when used | A fresh invocation with scoped handles and relative values; a typed proposal or refusal comes back | The host correlates the reply to the call. Real addresses, owner revisions, durable part IDs and permission checks stay private. |
 | Host to owner | For a reviewed proposal, Eidetic's `Request` binds request ID, author, owner, target, expected version, schema and typed operations | The owner rechecks authority and base at use, validates the change and reports its own outcome. A native domain command can go directly to its owner. |
 
-**Done when:** exercise both paths from a named command:
+**Done when:** exercise both paths from a named command. Restore it on
+native and packaged web with new projection numbers. Show a document
+twice and change one showing. Keep the exact source selector, the
+original showing and session, and a separate destination owner and
+base revision. Reject a replaced showing or note even when labels
+match. Moving keyboard focus alone must not retarget a prompt.
+Test an expired draft and a provisional result that cannot feed a write.
 
 - **Review an edit.** Run a scoped text tool. Show the proposal privately.
   Cancel without writing. Change the source before applying and reject the
@@ -210,6 +234,13 @@ starts after the editor resolves composition and selection.
 
 ## Findings
 
+- 2027-01-01. The [command adapter](../../../host/crates/script/authoring-host/src/command.rs)
+  keeps the operation, one-use offer and pending ticket separate.
+  [Joint review](../../../host/crates/script/authoring-host/src/command/joint.rs)
+  also checks generation, component digest and call. Reuse these checks
+  rather than treating a durable definition as the current provider.
+  `turnstone/src/app/notebook.rs` and `turnstone/src/shell/notebook.rs`
+  distinguish a captured source showing from a separately resolved note.
 - 2026-12-29. `crates/graphshell-endpoint/build.rs` originally published a
   single package directory. Separate `wit` and `authoring_wit` Cargo metadata
   keys preserve directory consumers.
@@ -280,3 +311,6 @@ starts after the editor resolves composition and selection.
   passage or a disk save. Browser tests exercised raw and prebuilt tools
   offline. The standalone page writes page-local drafts. Persistent browser
   writes require owner callbacks. Existing product command IDs are unchanged.
+- 2027-01-01. Linked the C1b and P6a acceptance checks to private review
+  and typed owner results. The integration tests above remain distinct
+  from earlier standalone guest checks.

@@ -1,8 +1,10 @@
 # Component contracts across the stack
 
-**Status: in progress, 2026-12-31.** The fourth commitment is adopted. This is the
+**Status: in progress, 2027-01-01.** The fourth commitment is adopted. This is the
 family plan for deciding which service contracts, adapters and protocols
 survive it. A retirement below is a target, not a claim that code has gone.
+The [projection vocabulary and host memory plan](#p6a-self-contained-projection-vocabulary)
+is ruled, not shipped. See also [owner declarations](2026-12-14_command_surfaces_plan.md#c1b-publish-meaning-once).
 
 Transport and protocol independence lets us change the connection. Data
 orientation and projections let us change the view. One wgpu device lets
@@ -277,6 +279,50 @@ and the [retirement ledger](#retirement-ledger).
 
   Links: area The stack · draws on stack-components D1, guest-runtime D12, guest-runtime D13 · plans stack-components P7 · stack · summary Scope stack component execution to Wasmtime (Cranelift / .cwasm and Pulley) and browser jco, citing Genet separately for page WebAssembly.
 
+- **D31. Vocabulary lifetime (Mark, 2027-01-01).** Refines D6 and D10.
+  “yeah, 1 for the wire, persistent owner-published semantic definitions across the stack.”
+  Option 1 was a self-contained vocabulary in each keyframe or diff
+  with immutable definitions shared in the mounted client. See
+  [command surfaces C1b](2026-12-14_command_surfaces_plan.md#c1b-publish-meaning-once)
+  for persistent declarations.
+
+  Links: area The stack · draws on command-surfaces D43 · amends stack-components D6, stack-components D10 · plans stack-components P6a, command-surfaces C1b · stack · summary Share definitions inside each sealed message; persist owner-published meanings separately from local references and live authority.
+
+- **D32. Peer agreement (Mark, 2027-01-01).** Refines D31.
+  “(Recommended) Negotiate projection 1.4 end to end, retaining envelope v1. Only agreed 1.4 sessions get the new payload. Serve existing bytes on older sessions, including through mixed relays.”
+
+  Links: area The stack · draws on stack-components D24, stack-components D26 · amends stack-components D31 · plans stack-components P6a · stack · summary Negotiate projection 1.4 before sealing; keep envelope v1 and the established payload on older sessions.
+
+- **D33. Compact representation (Mark, 2027-01-01).** Refines D31.
+  “(Recommended) Define one table format with individually shared complete actions and ordered profiles, plus inline for small or unique batches. Choose deterministically by size and keep the presentation key once per keyframe.”
+
+  Links: area The stack · draws on stack-components D32 · amends stack-components D31 · plans stack-components P6a · stack · summary Use complete actions and ordered profiles in one local table format, or inline by deterministic size.
+
+- **D34. Unfamiliar actions (Mark, 2027-01-01).** Applies D31 and
+  command-surfaces D43. “(Recommended) Keep the complete disclosed live offer usable without a catalog; allow a durable semantic link only when explicitly published and checked. Unknown or incompatible links cannot become saved bindings.”
+
+  Links: area The stack · draws on stack-components D31, command-surfaces D43, command-surfaces D44, command-surfaces D45 · plans stack-components P6a, command-surfaces C1b · stack · summary A disclosed action can work live without a catalog; saving requires a verified explicit semantic link.
+
+- **D35. Other data (Mark, 2027-01-01).** Refines D31.
+  “(Recommended) Cover projections, diffs and separately versioned document readings. Keep independent resources self-contained, preserve existing capture bytes and verify replay of both generations.”
+
+  Links: area The stack · draws on stack-components D32 · amends stack-components D31 · plans stack-components P6a · stack · summary Apply typed tables to projections and separately versioned readings while preserving resource independence and capture formats.
+
+- **D36. Shared representation (Mark, 2027-01-01).** Refines D31.
+  “(Recommended) Make shared immutable definitions and indexed bindings the normal producer and mounted model. Coordinate the Rust API change across consumers. Materialize owned copies only at boundaries that require them.”
+
+  Links: area The stack · draws on stack-components D33 · amends stack-components D31 · plans stack-components P6a, stack-components P8 · stack · summary Share definitions from construction to mounted views and index validated bindings rather than expanding every offer.
+
+- **D37. Host memory (Mark, 2027-01-01).** Refines D8.
+  “(Recommended) Let each host reserve within its configured, shared budget using checked table sizes and current headroom. Keep a measured low-memory path and refuse over-budget work before publication.”
+
+  Links: area The stack · draws on stack-components D23, stack-components D25 · amends stack-components D8 · plans stack-components P6a, guest-runtime P7 · stack · summary Reserve within host budgets using checked sizes and measured headroom, with a low-memory path and atomic refusal.
+
+- **D38. Producer cost (Mark, 2027-01-01).** Refines D33.
+  “(Recommended) Include producer construction, sizing and sealing. Reuse measured or sealed work and pursue upstream counting or writing support if needed. Require byte parity; keep one CBOR codec.”
+
+  Links: area The stack · draws on stack-components D26, stack-components D36 · amends stack-components D33 · plans stack-components P6a · stack · summary Account for production and resume sizing as well as decoding; reuse encoder work without introducing a second CBOR implementation.
+
 ## Scope and related plans
 
 This plan owns the cross-repository decisions, consumer cuts and deletion
@@ -325,7 +371,8 @@ criteria. The detailed work has one home per subject:
 P1 to P8 are responsibilities with acceptance criteria, not a build order.
 P1 supplies the contracts. P2, P3 and P5 bind them. P4 names the consumer
 cuts that depend on those bindings. P6 applies wherever a result can be
-large. P7 covers loading and assembly. P8 closes the work in the products.
+large. P6a covers projection representation, publication and mounting.
+P7 covers loading and assembly. P8 closes the work in the products.
 
 ### P1. Publish the owner's contract
 
@@ -710,7 +757,9 @@ streams and futures. Use the pattern of a byte stream and a separate
 completion result, including in bindings whose implementation is native.
 The proposed shape for a result that can be large is an inline sealed
 value **or** a bounded byte stream with terminal `result<_, failure>`.
-Version the affected world. Do not change the sealed format. A logical
+Version the affected world. Transport must preserve the exact sealed
+bytes. Only the producer selects a negotiated payload under
+[P6a](#p6a-self-contained-projection-vocabulary); the envelope stays v1. A logical
 stream can use bounded native chunks where a binding lacks native streams;
 advertise the supported binding rather than pretending a whole vector
 streams. Existing range reads stay useful for actual random access.
@@ -799,6 +848,215 @@ Check a stable memory bound and zero visibility on failure. Retire the
 whole-value ceiling as a reason to reject an otherwise admissible large
 projection, without raising the allowance for every ordinary call.
 
+### P6a. Self-contained projection vocabulary
+
+**Plan, 2027-01-01. D31–D38.** A graph with a hundred thousand links can
+offer the same two commands on every link. Describe the two commands
+once. Preserve which link was shown, which actions it actually offered
+and which revision a person acted on. A client can inspect a new
+endpoint without installing the endpoint's catalog.
+
+Three identities must survive different events:
+
+| Identity | Survives | Example |
+| --- | --- | --- |
+| Owner declaration, [C1b](2026-12-14_command_surfaces_plan.md#c1b-publish-meaning-once) | Compatible updates, a provider swap or reopening a saved surface | Qualified operation, semantic revision and versioned type references |
+| Local table reference | Only decoding this sealed item | Action 0 in a profile, or a key slot in a binding. A diff defines its own numbers. |
+| Current offer | Only this admitted showing and revision | Provider generation, session, instance, observed epoch/revision, eligible actions and fields |
+
+An explicit semantic link on an advertised action identifies a declaration
+to check. It never supplies authority, replaces the complete action or
+requires resolving a package to open a frame. Unrecognized links stay
+live-only, subject to the usual host and owner checks. Do not infer durable
+meaning from an intent string, schema, menu position, display label or
+matching table contents. An invalid local reference is a malformed
+presentation, not an unfamiliar command.
+
+#### Agreement and replay
+
+Bind the agreed projection version to the admitted session at
+[Open](../../../crates/chirograph/src/carrier.rs). Carry it into
+discovery, the projection request, the producer's answer, resume and
+client validation. Check what both ends actually accepted. A major-only
+check, an echoed request or a rendering capability cannot prove support.
+Without affirmative agreement on 1.4, use a mutually supported older
+version or refuse. Reject a response outside the agreement before
+mounting. A change of negotiated version needs fresh agreement and a
+keyframe. Within 1.4 each message may independently use inline records
+or tables, including an inline diff after a table-based keyframe.
+
+Take the common supported version through every
+[relay leg](../../../crates/graphshell-endpoint/src/relay_shared.rs)
+before the producer builds the response. D24 still applies. For an older
+leg the producer emits the existing payload. A relay that cannot obtain
+the agreed version refuses; it cannot transcode a sealed response.
+Retain envelope v1, its exact unsigned fields, digest domain, identity
+checks and strict byte-error precedence. Specify a distinguishable payload
+shape in [CDDL](../../../crates/chirograph/wire/projection.cddl), including
+offline decoding; never retry a damaged new payload as an older one.
+The [projection WIT](../../../crates/graphshell-endpoint/wit/world.wit) already
+carries sealed bytes. Format selection is independent of inline versus
+stream delivery under P6. Compact graphs can still require streaming.
+
+**Done when:** direct, native carrier, component and mixed relay pairs
+agree in both directions with supported older peers. Check 1.4 to 1.4,
+older capture/replay, reconnect, stale bases, incompatible majors, false
+agreement and version substitution. Preserve old vectors byte-for-byte;
+add independent 1.4 inline and table vectors for keyframes and diffs.
+Require the same sealed bytes at each hop of a run.
+
+#### Tables and changes
+
+**Proposed records for the 1.4 specification, not Rust APIs.** Apply
+disclosure, filtering and redaction before collecting any definitions.
+Collect only what the disclosed records use. Keep local numbers scoped
+to each keyframe or individual diff, even in a multi-diff reply.
+
+| Record | Data and invariants |
+| --- | --- |
+| Action | The complete [advertisement](../../../crates/chirograph/src/lib.rs): intent, label, explanation, payload schema, optional form including ordered fields and choices, effect, icon and optional declaration reference. Share only exact matches, including the link. |
+| Profile | Codec including parameters, required capability, role, bounds and ordered action references. Preserve action order and multiplicity. |
+| Offer row | Profile reference, this item's accessible label, resource hash and byte size. Preserve fallback order. Inline rows carry the full description instead of table references. |
+| Key slot | One presentation key and optional ordered offers. Distinguish a bound key without offers, an empty list and a key with offers but no current binding. Multiple instances can share a key. |
+| Binding | Scene instance and key slot, preserving binding order. Never use a slot as a scene instance. |
+
+Specify a deterministic traversal and size comparison. For example,
+sort the union of keyframe keys by key bytes, visit their offers and
+actions in order, number unique definitions by first use and retain
+the ordered binding list. Compare complete encoded alternatives including
+tags, tables and index widths. Use tables when smaller, inline otherwise.
+Keep the key once in either 1.4 keyframe shape. Exercise exact ties and
+integer-width transitions in shared vectors. An encoder's hash iteration
+order, machine word size or available RAM must not change the bytes.
+
+Keep [changes](../../../crates/chirograph/src/presentation.rs) addressed
+by the original semantic keys and instances. Process operations in order.
+Only the changed descriptions need a local vocabulary. A diff still
+requires its scene base, never an earlier dictionary. Resolve references
+to immutable definitions before comparing, retaining or applying offers.
+Renumbering alone produces no changes. Changing one shared description
+must not mutate unmentioned rows or historical revisions. Keep removals,
+last-use resource invalidation, label updates and terminal status changes
+atomic with the scene. Compute [resume selection](../../../crates/chirograph/src/resume.rs)
+from the actual agreed representation.
+
+**Done when:** compare expanded logical fields against the original for
+shared, mixed, unique and empty lists. Include the same intent with a
+different effect, form, choice, link, locale or order. Reject ambiguous
+or unreachable definitions, dangling or overflowing references, duplicate
+bindings, tombstoned targets and codec mismatches. Preserve label-only
+changes, unchanged resources, and removal of the last resource user.
+Reject a bad final change without advancing any part of the last good view.
+
+#### Document readings and captures
+
+Give [document readings](../../../crates/chirograph/src/document.rs)
+their own negotiated/versioned representation with independent tests.
+Share repeated part kinds and exact action sets; share role or edge
+descriptions only when their evidence and disclosure match. Preserve
+edition, occurrence paths, IDs, text, native identity, roles, selectors,
+assets, order, roots and limitations. A scoped reading builds a fresh
+table from its authorized parts. Remove all clues to unapproved siblings
+and private labels, role evidence or selectors. Keep paging bounded.
+Document action strings are not implicit declarations.
+
+Leave [capture V1 and V2](../../../crates/chirograph/src/capture.rs)
+and independently hashed cards and resources readable in isolation.
+Keep their original byte contracts. Adapt at the boundary; never make an
+old capture depend on a session dictionary or silently discard new
+semantics on export. Do not intern arbitrary strings across disclosures.
+Query pages already name columns once. Scenograph owns scene layout.
+
+**Done when:** round-trip old and new readings, including wide and sparse
+ones, reordered occurrences and scoped selections. Prove hidden values
+absent from the entire output. Replay existing capture fixtures without
+an installed provider and check projections from either generation against
+representable capture fields. Refuse a lossy export explicitly.
+
+#### Shared model from producer to client
+
+Use one immutable logical model behind old payload adapters, 1.4,
+direct calls and mounted views. Construct shared definitions at the
+[producer](../../../host/crates/graphshell/graphshell-host/src/mere_host.rs),
+not by first cloning every offer. Keep immutable data distinct from a
+session's mutable eligibility and grants. Supply borrowed iteration,
+lookup and explicit owned export where an API must outlive a mount.
+Coordinate Rust callers of `PresentationManifest`, `PresentationOffer`,
+`PresentationSemantics` and `AdvertisedAction` across both workspaces,
+Turnstone native and web, and other consuming owners before removal.
+Check stable ordering and logical equality independent of pointer identity.
+
+Build the forward instance lookup from validated scene slots, not a
+maximum untrusted ID. Keep it consistent with the reverse
+[label index](../../../crates/graphshell-client/src/accepted_labels.rs).
+Share unchanged definitions across staged updates without mutating the
+last accepted state. Commit indexes, labels, resources and acknowledgement
+together. Invalidate on replacement, tombstone, expiry or revocation;
+preserve editable-text memory-only and purge rules.
+
+[Accessible views](../../../crates/graphshell-client/src/lib.rs) should
+borrow or share actions. Preserve fold names, hidden targets, local
+actions, ordering and the accessible fallback when no codec is supported.
+[Opening one form](../../../crates/graphshell-client/src/core.rs) needs a
+targeted lookup, not the entire tree. A readable fallback is not proof
+that the action can run. Submission still checks the complete current
+advertisement, observed target and revision. Recheck live owner authority.
+
+**Done when:** all shipping producers and mounts use shared definitions;
+neither reading an item nor drafting its form expands the graph. Check
+replacement, reorder, folds and local actions against the existing visible
+tree, including accessible names. Count lookups and retained definitions
+on growing scenes. One pass over a dense view cannot scan every binding
+per visible item. Test a document displayed twice and a stale gesture
+after a session change under [C1b](2026-12-14_command_surfaces_plan.md#c1b-publish-meaning-once).
+
+#### Production, staging and verification budgets
+
+Measure construction, candidate sizing, [sealing](../../../crates/chirograph/src/envelope.rs),
+transfer, verification, mount, retention and release separately. Count
+the exact canonical bytes or reuse a bounded encoder result; do not build
+two complete candidate trees just to pick the smaller one. Reuse sizing
+or sealed work for the identical version, session, disclosure, identity
+and immutable content only. Compare with the established encoder for
+each shape. Seek counting or writing support in the upstream codec
+where needed. Do not add a parallel CBOR writer or change a WIT decoder
+to account for a projection's heap.
+
+The host owns one shared accounting limit across concurrent work.
+Charge resident input, private staging, tables, nested values, indexes,
+transient copies, retention and rollback state. Bound aggregate decoded
+work and logical fan-out even when repeated references are cheap.
+Check counts, products and additions before fallible reservation. Treat
+a length hint as untrusted. Grow incrementally where the host cannot
+justify a larger reservation. Track allocator requests and available
+linear capacity separately; reusing free capacity is different from
+growing Wasm memory. Reserve early only within configured headroom,
+including other active calls. Measure constrained hosts and first use
+separately from warm reuse. The bench's fixed reserve is not a default.
+
+When the host already owns private immutable input, use a single backing
+allocation only if it can verify each returned chunk against that exact
+range, progress, total, completion and all P6 checks. A true incoming
+stream still needs a bounded private destination. Keep D25's transport
+guard and D26's strict reader. Staging, a valid digest and a decoded
+value are each insufficient for publication. Recheck grant and session
+at commit. Release reservations and private data on every failure.
+
+**Done when:** run the [large graph comparison](../../../host/testing/service-carrier/README.md#large-graph-comparison)
+on native direct and carrier paths, through a relay, compiled and Pulley
+guests, and [Chromium P7](2026-11-21_guest_runtime_plan.md#p7-a-guest-on-wasmtime-in-a-page-d9).
+Compare the same generated graph within each run at 1k, 10k and 100k.
+Include unique-heavy and mixed actions, singleton updates and highly
+shared tables. Report wire bytes, live and peak requested bytes, growth
+calls and capacity, guest peak, phase timings, retained mount and release.
+Require a smaller repeated graph and lower host peak without dropping
+actions or raising the ordinary guest allowance. Test below, at and above
+configured budgets, concurrent requests, forged counts, exhausted
+headroom, late refusal, cancellation, corruption and revocation. Require
+bounded refusal, zero partial visibility and a usable last accepted state
+subject to revocation. A private verification run does not qualify a
+shipping carrier, real app mount, accessibility pass or drawing.
+
 ### P7. Assemble, inspect and run
 
 **Structural checks.** Replace duplicated export-name tables as proof
@@ -865,6 +1123,15 @@ The same rejected case must stay rejected through every adapter.
 
 ### P8. Qualify the stack, not just the runtime
 
+For [P6a](#p6a-self-contained-projection-vocabulary), inventory producers,
+readers, stored values and host adapters for these owners. Include the
+headless contract workspace and `host/` separately. Check native and
+packaged-web Turnstone with two showings of a document, a changed
+provider and a restored command. Check owner review and the correlated
+result under [common authoring](2026-12-29_common_authoring_plan.md#from-a-command-to-an-owner-result).
+Exercise a host that knows only the live offer. Do not require a new
+catalog deployment to inspect an older or unfamiliar endpoint.
+
 The inventory below assigns the work to the implementation that owns it.
 These are service boundaries to account for, not assertions that the
 corresponding WIT packages or product ports exist today.
@@ -910,6 +1177,8 @@ copy counts as less maintenance, not as eliminating the underlying work.
 
 | Target | Disposition | Gate |
 | --- | --- | --- |
+| Repeated descriptions in new payloads; owned copies per target; full scans and building the entire accessibility tree to open one form | Replace with P6a size selection, shared immutable definitions, indexed lookups and scoped action resolution. Keep old bytes for older peers and independent captures. | P6a, P8; field parity, accessible fallbacks and stale checks across all consumers. |
+| Duplicate local staging of already private identical input and redundant serialization for sizing | Remove only when exact range checks or identical encoder work replace them. Keep private receipt of incoming streams and final verification. | P6, P6a; byte vectors, memory accounting and negative controls. |
 | Copies of unrelated worlds, whole-file build scripts, duplicate public shape definitions | Delete where owner packages and generated bindings supply them. | P1, P2; clean builds and changed-type control. |
 | First-party `app-connect/v1` | Retire at the coordinated client and resident cutover. | P3, P4; refuse both stale pairs, recover after update or restart, preserve verified data and grants. |
 | Export-name lists as contract checks, repeated ABI glue for known schemas | Replace with structural validation and generated types. Keep user-facing diagnostics and domain checks. | P1, P7; same name, wrong type fails before execution. |
@@ -922,6 +1191,24 @@ copy counts as less maintenance, not as eliminating the underlying work.
 | Chirograph, Incipit, OS admission, custody, scheduling, domain semantics, real-time and shared-device paths | Retain. They solve different problems from a component ABI. | P3 to P8; host and domain invariants survive every binding. |
 
 ## Findings
+
+- **2027-01-01, D31–D38.** [Projection 1.3](../../../crates/chirograph/src/lib.rs)
+  and [envelope v1](../../../crates/chirograph/src/envelope.rs) have
+  different versions. [MereHost](../../../host/crates/graphshell/graphshell-host/src/mere_host.rs)
+  checks the major on request; client diff handling does likewise.
+  Joining relay minors by itself does not establish end-to-end support.
+  The encoder materializes a CBOR value, and the default
+  [wire size callbacks](../../../crates/chirograph/src/resume.rs) seal
+  the values they size. Strict direct decoding did not remove these costs.
+- **2027-01-01.** [Local P6a comparisons](../../archive_docs/receipts/2026-12-29_stack_components_plan_receipts.md#2027-01-01-projection-vocabulary-and-host-costs)
+  found repeated action descriptions, vector slack and duplicate staging
+  in the E3 fixture. Tightening vectors alone can increase Wasm growth
+  calls. Unique actions and one-change diffs can be smaller inline. The
+  [current tree](../../../crates/graphshell-client/src/lib.rs) looks up
+  offers by scanning bindings for each item, then clones the semantics.
+  This is additional to P7 verification. The full graph experiment used
+  whole profiles; individual action references were tested on updates.
+  Neither experiment implemented a negotiated protocol.
 
 - **2026-12-31, D26.** The [slice reader](https://github.com/mark-ik/cbor-core/blob/main/src/ext/serde/slice.rs)
   already distinguished structural errors from visitor errors. Converting
@@ -1259,3 +1546,7 @@ copy counts as less maintenance, not as eliminating the underlying work.
 - **2026-12-31:** D26 moved both Chirograph readers to the default
   typed API in [cbor-core PR #18](https://github.com/mrothNET/cbor-core/pull/18).
   This adopts the fork's API, not a published upstream release.
+- **2027-01-01:** D31–D38 and P6a record the vocabulary, compatibility
+  and host budget decisions. Product migration and qualification remain
+  open. Guest-runtime P7 is the browser test host, distinct from this
+  plan's P7 application assembly.
