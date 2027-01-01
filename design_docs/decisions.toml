@@ -2718,6 +2718,134 @@ summary = "Restore compatible changes when the subject returns and offer pinning
 draws_on = ["command-surfaces D37", "command-surfaces D38", "pane-workspace D16"]
 plans = ["pane-workspace"]
 
+[decisions."personal-meres D1"]
+title = "Applications (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Integrate current data owners without inventing new stores."
+draws_on = ["mere:domain-adoption D8"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D2"]
+title = "Opening and creating (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "A remembered address wins over later changes to the default."
+draws_on = ["mere:reservoir D8"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D3"]
+title = "Permitted graph (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Project what this app may read."
+draws_on = ["mere:reservoir D6", "mere:reservoir D7"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D4"]
+title = "Explicit access (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Following an address and being allowed to view it are different operations."
+draws_on = ["personal-meres D3"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D5"]
+title = "Live owners (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Coordinate the participating applications without claiming a distributed commit."
+draws_on = ["common-authoring D12"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D6"]
+title = "Presence (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Live presence is optional, ephemeral and separate from following."
+draws_on = ["personal-meres D4"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D7"]
+title = "Shared material (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "An invitation alone never grants guest access."
+draws_on = ["common-authoring D8", "personal-meres D4"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D8"]
+title = "Draft authority (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Only the receiving owner may change the offered draft."
+draws_on = ["personal-meres D5"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D9"]
+title = "Portable reading (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Keep native editor ability independent from readability."
+draws_on = ["personal-meres D3"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D10"]
+title = "Hocket (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Browsing never retargets an existing save."
+draws_on = ["personal-meres D2"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D11"]
+title = "Offline recall (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Scope offline material to the original address."
+draws_on = ["personal-meres D2"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D12"]
+title = "Cross-domain reading (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "A domain-wide read requires an explicit grant."
+draws_on = ["personal-meres D4"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D13"]
+title = "Local handoff (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Discover only offers made by local owners."
+draws_on = ["personal-meres D5"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D14"]
+title = "Use together and import (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Browse without moving records, or explicitly import with each owner."
+draws_on = ["personal-meres D3", "mere:reservoir D2"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D15"]
+title = "Import audience (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Block uncertain disclosure and require separate review of new readers."
+draws_on = ["personal-meres D14"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D16"]
+title = "Offers (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Local discovery reveals the available offer, not other drafts."
+draws_on = ["personal-meres D13"]
+plans = ["personal-meres"]
+
 [decisions."platform-qualification D1"]
 title = "Contextual navigation keeps every visit and branch (Mark, 2026-12-03)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_platform_qualification_plan.md"

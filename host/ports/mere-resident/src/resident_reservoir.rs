@@ -40,6 +40,8 @@ pub(crate) mod homes;
 pub(crate) mod mesh;
 pub mod common;
 pub mod client;
+pub mod choices;
+pub mod live;
 pub mod creation;
 mod transport;
 
@@ -110,6 +112,7 @@ impl ReservoirLane {
 }
 
 struct Shared {
+    desk: live::desk::Desk,
     changed: Arc<tokio::sync::Notify>,
     catalog: homes::Catalog,
     persona: PersonaId,
@@ -143,6 +146,7 @@ impl ResidentReservoir {
         catalog.refresh(&store);
         Ok(Self {
             shared: Arc::new(Shared {
+                desk: Default::default(),
                 changed: Arc::default(),
                 catalog,
                 persona,
@@ -237,6 +241,8 @@ impl ResidentReservoir {
                 application: context.application().map(AppId::new),
                 declaration: context.declaration().cloned(),
                 created: None,
+                connection: uuid::Uuid::new_v4(),
+                response: None,
             })
         })
     }
@@ -248,11 +254,19 @@ impl ResidentReservoir {
 }
 
 struct ReservoirEndpoint {
+    connection:uuid::Uuid,
+    response: Option<CardValueV1>,
     shared: Arc<Shared>,
     routes: Option<MereRoutes>,
     application: Option<AppId>,
     declaration: Option<ostiary::declaration::AppDeclaration>,
     created: Option<(uuid::Uuid, catchment::HomeId)>,
+}
+
+impl Drop for ReservoirEndpoint {
+    fn drop(&mut self) {
+        self.shared.desk.release(self.connection);
+    }
 }
 
 struct ServedCard {
@@ -328,6 +342,7 @@ impl ReservoirEndpoint {
             media: Vec::new(),
         };
         reservoir.values.extend(created);
+        reservoir.values.extend(self.response.clone());
         cards.push(ServedCard {
             source: "reservoir".into(),
             label: "Reservoir".into(),
@@ -471,6 +486,10 @@ impl IntentSink for ReservoirEndpoint {
             return Ok(result);
         }
         match intent.intent.as_str() {
+            live::INTENT => Ok(match self.exchange(&intent.payload) {
+                Ok(()) => IntentResult::Accepted,
+                Err(reason) => IntentResult::Rejected { reason },
+            }),
             creation::CREATE_INTENT => Ok(match self.create_local(&intent.payload) {
                 Ok(()) => IntentResult::Accepted,
                 Err(reason) => IntentResult::Rejected { reason },

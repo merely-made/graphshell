@@ -32,6 +32,7 @@ This is the canonical index of this repository's active design documents (`DOC_P
 
 ### Implementation strategy (`graphshell_docs/implementation_strategy/`)
 
+- [Personal Meres in applications](graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md): physical mesh verification, app selection, links and joint tools.
 - [Common authoring components](graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md): typed authoring worlds, scoped proposals and owner outcomes.
 
 - [Checking what a save changes](graphshell_docs/implementation_strategy/2026-12-25_domain_change_check_plan.md): **C1, C2 and C4 built, 2026-12-25**. An application's validator is given the records a save changes and those they name, instead of the whole domain, so a shared domain has no 16 MB limit.

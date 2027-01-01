@@ -12,7 +12,7 @@ use std::{path::Path, sync::Arc, time::Duration};
 
 mod endpoint;
 #[cfg(test)]
-mod tests;
+pub(in crate::sync) mod tests;
 
 const LANE: Purpose = Purpose {
     context: "mere/private-history/v1",

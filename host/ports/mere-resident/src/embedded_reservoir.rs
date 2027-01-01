@@ -19,7 +19,8 @@ use personae::{PersonaId, ProfileId};
 use sceno::InstanceId;
 use tokio::sync::oneshot;
 
-use crate::resident_mere::{MereRoutes, mere_route_id};
+use crate::resident_reservoir::choices::{self, Location, Opening};
+use crate::resident_mere::MereRoutes;
 use crate::resident_reservoir::{
     EnsureMereV1, RESERVOIR_ENSURE_MERE_INTENT, RESIDENT_RESERVOIR_ROUTE, ResidentReservoir,
 };
@@ -81,14 +82,44 @@ pub enum ReservoirAttachmentError {
 
 pub struct ReservoirAttachment {
     client: Option<AppBrokerClient>,
-    embedded: Option<EmbeddedOwner>,
+    embedded: Option<Arc<EmbeddedOwner>>,
+    address: Location,
+    app: AppId,
 }
+
+mod workspace;
+use workspace::{Choice,resolve,ensure};
 
 impl ReservoirAttachment {
     pub async fn open_application<C, CFut>(
         options: ApplicationReservoirOptions,
         prompt: &mut dyn dramatis_resident::startup_vault::Prompt,
         configure: C,
+    ) -> Result<Self, ReservoirAttachmentError>
+    where
+        C: FnOnce(MereRoutes) -> CFut,
+        CFut: Future<Output = Result<MereRoutes, String>>,
+    {
+        Self::open_application_at(options,prompt,configure, None).await
+    }
+    pub async fn open_application_workspace<C, CFut>(
+        options: ApplicationReservoirOptions,
+        prompt: &mut dyn dramatis_resident::startup_vault::Prompt,
+        configure: C,
+        workspace:&str,
+        selected:Option<Location>,
+    ) -> Result<Self, ReservoirAttachmentError>
+    where
+        C: FnOnce(MereRoutes) -> CFut,
+        CFut: Future<Output = Result<MereRoutes, String>>,
+    {
+        Self::open_application_at(options,prompt,configure,Some((workspace,selected))).await
+    }
+    async fn open_application_at<C, CFut>(
+        options: ApplicationReservoirOptions,
+        prompt: &mut dyn dramatis_resident::startup_vault::Prompt,
+        configure: C,
+        choice: Choice<'_>,
     ) -> Result<Self, ReservoirAttachmentError>
     where
         C: FnOnce(MereRoutes) -> CFut,
@@ -118,22 +149,23 @@ impl ReservoirAttachment {
                             });
                         }
                     }
-                    ensure(&mut reservoir, &options.domain).await?;
-                    let route = AppRouteId::new(mere_route_id(options.domain.as_str()))
-                        .map_err(|e| ReservoirAttachmentError::Embedded(e.to_string()))?;
-                    AppBrokerClient::open_declared_route_at(
+                    let address=resolve(choice,&options.application,persona)?;
+                    let route=ensure(&mut reservoir,&options.domain,address,&options.declaration).await?;
+                    let client=AppBrokerClient::open_declared_route_at(
                         &options.endpoint,
                         options.application.clone(),
                         route,
                         options.declaration.clone(),
                     )
                     .await
-                    .map_err(Into::into)
+                    .map_err(ReservoirAttachmentError::from)?;
+                    Ok((client,address))
                 })
                 .await
                 .unwrap_or(Err(ReservoirAttachmentError::Timeout));
                 let _ = tokio::time::timeout(ATTACH_TIMEOUT, reservoir.close()).await;
-                attach.map(|client| Self {
+                attach.map(|(client,address)| Self {
+                    address, app:options.application,
                     client: Some(client),
                     embedded: None,
                 })
@@ -183,7 +215,7 @@ impl ReservoirAttachment {
                     domain: options.domain,
                     session_duration: options.session_duration,
                 };
-                Self::open_with(attached, || async { Ok(host) }, configure).await
+                Self::open_with_at(attached, || async { Ok(host) }, configure,choice).await
             },
             Err(error) => Err(error.into()),
         }
@@ -206,6 +238,20 @@ impl ReservoirAttachment {
         options: ReservoirAttachmentOptions,
         identity: F,
         configure: C,
+    ) -> Result<Self, ReservoirAttachmentError>
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = Result<Arc<dyn ResidentCustody>, String>>,
+        C: FnOnce(MereRoutes) -> CFut,
+        CFut: Future<Output = Result<MereRoutes, String>>,
+    {
+        Self::open_with_at(options,identity,configure, None).await
+    }
+    async fn open_with_at<F, Fut, C, CFut>(
+        options: ReservoirAttachmentOptions,
+        identity: F,
+        configure: C,
+        choice: Choice<'_>,
     ) -> Result<Self, ReservoirAttachmentError>
     where
         F: FnOnce() -> Fut,
@@ -253,18 +299,18 @@ impl ReservoirAttachment {
         };
         let attach = tokio::time::timeout(OPEN_MERE_TIMEOUT, async {
             check_persona(&mut reservoir, options.persona).await?;
-            ensure(&mut reservoir, &options.domain).await?;
-            let route = AppRouteId::new(mere_route_id(options.domain.as_str()))
-                .map_err(|error| ReservoirAttachmentError::Embedded(error.to_string()))?;
-            connect(&options, route, OPEN_MERE_TIMEOUT).await
+            let address=resolve(choice,&options.application,options.persona)?;
+            let route=ensure(&mut reservoir,&options.domain,address,&options.declaration).await?;
+            Ok((connect(&options, route, OPEN_MERE_TIMEOUT).await?,address))
         })
         .await
         .unwrap_or(Err(ReservoirAttachmentError::Timeout));
         let _ = tokio::time::timeout(ATTACH_TIMEOUT, reservoir.close()).await;
         match attach {
-            Ok(client) => Ok(Self {
+            Ok((client,address)) => Ok(Self {
                 client: Some(client),
-                embedded,
+                address,app:options.application,
+                embedded:embedded.map(Arc::new),
             }),
             Err(error) => {
                 if let Some(owner) = embedded {
@@ -289,7 +335,7 @@ impl ReservoirAttachment {
             self.client.take().expect("open client").close(),
         )
         .await;
-        if let Some(owner) = self.embedded.take() {
+        if let Some(owner) = self.embedded.take().and_then(Arc::into_inner) {
             owner.close().await?;
         }
         client_result
@@ -344,35 +390,7 @@ async fn disclosed_persona(
     Ok(PersonaId::from_uuid(id))
 }
 
-async fn ensure(
-    client: &mut AppBrokerClient,
-    domain: &DomainId,
-) -> Result<(), ReservoirAttachmentError> {
-    let opened = client.open_session().await?;
-    let request = opened
-        .descriptor
-        .projections
-        .first()
-        .ok_or_else(|| ReservoirAttachmentError::Ensure("no reservoir projection".into()))?
-        .request
-        .clone();
-    let snapshot = client.snapshot(request).await?;
-    let response = client
-        .request_body(CarrierRequestBody::Intent(IntentInvocation {
-            session: snapshot.session,
-            target: InstanceId(0),
-            observed_epoch: snapshot.scene.epoch,
-            observed_revision: snapshot.scene.revision,
-            intent: RESERVOIR_ENSURE_MERE_INTENT.into(),
-            payload: chirograph::wire::encode(&EnsureMereV1::new(domain.as_str()))
-                .expect("ensure payload serializes"),
-        }))
-        .await?;
-    match response {
-        CarrierResponseBody::Intent(IntentResult::Accepted) => Ok(()),
-        other => Err(ReservoirAttachmentError::Ensure(format!("{other:?}"))),
-    }
-}
+
 
 mod domain_transport;
 use domain_transport::DomainTransport;

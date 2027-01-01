@@ -31,6 +31,26 @@ impl PersonalFactsClient {
         declaration: AppDeclaration,
     ) -> Result<Self, String> {
         let persona = ensure_domain(endpoint, &app, &declaration, personal_facts::DOMAIN).await?;
+        let client = DomainClient::open(endpoint, app.clone(), declaration.clone(), personal_facts::DOMAIN).await?;
+        Self::from_open(endpoint,app,declaration,client,persona).await
+    }
+    pub async fn open_in(
+        endpoint: &str,
+        app: AppId,
+        declaration: AppDeclaration,
+        location: crate::resident_reservoir::choices::Location,
+    ) -> Result<Self,String> {
+        let client=DomainClient::open_in(endpoint,app.clone(),declaration.clone(),
+            personal_facts::DOMAIN,location.persona,location.home).await?;
+        Self::from_open(endpoint,app,declaration,client,location.persona.as_uuid().to_string()).await
+    }
+    async fn from_open(
+        endpoint:&str,
+        app:AppId,
+        declaration: AppDeclaration,
+        client: DomainClient<AppBrokerClient>,
+        persona:String,
+    ) -> Result<Self,String> {
         let profiles = match AppBrokerClient::open_declared_route_at(
             endpoint,
             app.clone(),
@@ -70,7 +90,6 @@ impl PersonalFactsClient {
             },
             Err(_) => Vec::new(),
         };
-        let client = DomainClient::open(endpoint, app, declaration, personal_facts::DOMAIN).await?;
         let mut this = Self {
             client,
             persona,

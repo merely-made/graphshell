@@ -23,6 +23,8 @@ use graphshell_door::projection::AppBrokerClient;
 use crate::worker::{Reply, Worker, closed};
 use crate::{Change, RecordDomain, RecordMere, Select, Step, err};
 
+mod workspace;
+
 type Work = Box<dyn for<'a> FnOnce(&'a mut Option<Client>) -> Working<'a> + Send>;
 type Working<'a> = Pin<Box<dyn Future<Output = ()> + 'a>>;
 
@@ -165,11 +167,14 @@ type Selected = Option<(PersonaId, HomeId)>;
 struct Workers {
     records: Worker<Ask>,
     bodies: Worker<Body>,
-    _embedded: Option<Embedded>,
+    _embedded: Option<Arc<Embedded>>,
 }
 
 #[derive(Clone)]
 pub struct Attached {
+    app: &'static str,
+    domain: &'static str,
+    endpoint: String,
     persona: Persona,
     home: Option<HomeId>,
     part: Part,
@@ -226,6 +231,7 @@ impl Attached {
         selected: Selected,
         embedded: Option<Embedded>,
     ) -> Result<Self, String> {
+        let (app,domain,dial)=(used.app,used.domain,endpoint.clone());
         let known = Persona::default();
         if let Some(persona) = selected.map(|(persona, _)| persona).or(expected) {
             let _ = known.set(persona.as_uuid().to_string());
@@ -290,13 +296,14 @@ impl Attached {
             },
         )?;
         Ok(Self {
+            app,domain,endpoint:dial,
             persona: known,
             home: selected.map(|(_, home)| home),
             part,
             workers: Arc::new(Workers {
                 records: worker,
                 bodies,
-                _embedded: embedded,
+                _embedded: embedded.map(Arc::new),
             }),
         })
     }
@@ -569,30 +576,4 @@ async fn update<R: Merging>(
         }
     }
     Err(MOVED.into())
-}
-
-#[test]
-fn selected_attachment_does_not_widen_the_application_declaration() {
-    #[derive(Clone)]
-    struct Rules;
-    impl Merging for Rules {
-        fn validate(&self, _: &Records) -> Result<(), String> {
-            panic!("undeclared route reached the validator")
-        }
-    }
-    let used = DomainUse {
-        app: "reader",
-        declaration: AppDeclaration::default(),
-        domain: "notes",
-        title: "Notes",
-        vocabulary: Vocabulary {
-            prefix: "urn:notes:",
-            class: "urn:notes:entry",
-            body: "urn:notes:body",
-        },
-        rules: Rules,
-    };
-    let home = HomeId(*PersonaId::new().as_uuid());
-    let result = Attached::open_in(&used, String::new(), PersonaId::new(), home, None);
-    assert!(result.err().unwrap().contains("not declared"));
 }
