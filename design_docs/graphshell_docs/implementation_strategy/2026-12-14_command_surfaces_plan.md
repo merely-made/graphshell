@@ -1,13 +1,17 @@
 # Commands, readings and customizable surfaces across the stack
 
-**Status: in progress, 2026-12-30.** D1 to D39 record the rulings.
-[Button authoring](#c6c-author-buttons-and-groups),
-[block-based panes and saved queries](#c6d-block-based-panes-and-saved-queries)
-and [composable interfaces](#c6e-composable-interfaces)
-are planned.
-Incipit runs linear entries. C2, C7 and C8 describe the remaining
-application workflow and export work. The contracts
-and tests below describe work to build. A button, menu, shortcut, omnibar
+**Status: in progress, 2027-01-01.** D1 to D42 record the rulings.
+Turnstone ships [button authoring](#c6c-author-buttons-and-groups) and
+[block-based panes](#c6d-block-based-panes-and-saved-queries) on native
+and web. The Turnstone plans in `design_docs/` cover the retained editors
+(`2026-12-30_personal_controls_plan.md`) and the independent panes,
+target choices and local workflow editor
+(`2026-12-31_command_workspaces_plan.md`). These product changes do not complete
+[composable interfaces](#c6e-composable-interfaces).
+Incipit runs linear entries. The local workflow evaluator in Turnstone
+does not extend Incipit's execution contract. C2, C7 and C8 also cover
+other hosts, mod installation, spatial observations and resident runs.
+The checks below are acceptance criteria, not a report of passing tests. A button, menu, shortcut, omnibar
 or mod should be able to invoke the same operation. A person can also
 choose [what an instrument shows and follows](#c1a-readings-and-context-bindings)
 and [how it connects to other surfaces](#c6a-compose-and-inspect-in-place).
@@ -313,7 +317,48 @@ the four-study composition and the [product checks](#adoption-and-acceptance-by-
 
   Links: area The stack · draws on command-surfaces D12, command-surfaces D18, command-surfaces D19, command-surfaces D25, pane-workspace D5 · plans command-surfaces C6e · summary Customize published parts with named properties and scoped CSS and edit layout and behavior through structured operations
 
+- **D40. Personal panes in the picker (Mark, 2026-12-31).** Refines D34.
+  “List all of them in the pane picker and let me pin individual panes to the rail. (Recommended)”
+
+  Links: area The stack · amends command-surfaces D34 · plans command-surfaces C6d · summary List personal panes independently of rail pins
+
+- **D41. Follow or pin (Mark, 2026-12-31).** Applies D10 and refines D20.
+  “Offer both Follow this pane and Pin this subject, with the target shown. Refuse if that target goes away. (Recommended)”
+
+  Links: area The stack · draws on command-surfaces D10 · amends command-surfaces D20 · plans command-surfaces C1a · summary Distinguish a following pane from its pinned subject
+
+- **D42. Workflow pane (Mark, 2026-12-31).** Refines D26.
+  “Open a dedicated workflow pane from Customize or the palette, with the same placement options as other panes. (Recommended)”
+
+  Links: area The stack · amends command-surfaces D26 · plans command-surfaces C2, command-surfaces C8 · summary Edit workflows in an independently placeable pane
+
 ## Findings
+
+**2026-12-31.** The 2026-12-30 findings below predate Turnstone
+`6cec8360` and `da440fd5`. Its retained editors share the control
+geometry, keyed queries, inline Lua editor, pins and exclusions. Both
+compass history menus have independent command IDs. The native authoring
+feature dispatches the Knot operations with owner receipts. The browser
+uses its own available commands, bounded scripts and IndexedDB. Its
+private quotation is not a notebook write. The authoring-host bridge
+uses a Hest offer and an Incipit ticket; its browser proposal workers
+are not the generic C7 mod host.
+
+Turnstone uses `controls::places` for the admitted picker, top-level
+queries, opt-in pins and the dedicated workflow activity. A placed group
+uses its original hit regions and member actions. For D41 the profile
+stores rules and the rendered occurrence carries a target witness. Hosts
+resolve it again before dispatch. Native page zoom is per live Read
+session. The browser publishes its own Forme and canvas observations;
+it cannot borrow a native engine's zoom or notebook operations.
+
+The local graph in `controls::workflows` is shared. D26's three views
+edit stable sites, explicit wait edges, Boolean gates, selected inputs
+and nested commands. Activation captures the complete reachable set.
+Inspection distinguishes a dispatched request from the owner's result.
+D28 copies are TOML definitions with a checked list of external commands.
+A receiving host remaps internal references and supplies its own offers
+and grants. This path does not install the external providers.
 
 **2026-12-30.** In `turnstone/src/settings_pane/`, `arrangement.rs`
 already moves, groups, hides and duplicates managed rows. The validator
@@ -752,6 +797,11 @@ Reusing Mere's editing and projection machinery does not merge their write
 scopes. A recipe can reference a domain subject through a local binding;
 it cannot make the subject part of an exported UI definition. Editing a
 coordination link is not a domain assertion or a new resident watch.
+
+**D41.** A pane rule changes subjects as the pane changes. A pin
+names the subject rather than the publishing pane. A stale or missing
+target cannot be substituted by the current selection. Show the resolved
+target and retain the unavailable rule until the user changes it.
 
 **What gets saved (D10).** A published reading has a qualified key independent
 of the command that may affect it. Version its schema and units. An
@@ -1399,6 +1449,10 @@ that neither preview nor the refused code produces an effect.
 
 ### C6d. Block-based panes and saved queries
 
+**D40.** Give saved panes stable keys and the usual base, tab, split
+and window placements. A pin changes discovery only. Keep group geometry,
+member roles and gestures intact in a pane, not just the primary commands.
+
 **D34.** Treat Settings as the application's authored arrangement of
 blocks. In Customize, place the same blocks in a personal pane, move a
 section as a unit, fold it, link to it or restore the application layout.
@@ -1842,6 +1896,10 @@ repairing the provider cannot restore the original person's access.
 
 ### C8. Nested programs and their spaces
 
+**D42.** Open the same workflow pane from Customize and from the
+palette. Give it the same placement choices as a personal pane. Editing,
+inspecting or exporting a definition never runs its actions.
+
 **D15.** A command can have a program behind it. A chain is the linear
 case of a functional circuit. The invoking host evaluates the typed wiring.
 A script has declared ports even when its internals are opaque to the editor.
@@ -2111,14 +2169,14 @@ settings and help at adoption.
   page in use and cannot be pinned to one. Contributed panes do not yet pass
   modifier keys to a leaf with pointer and wheel input.
 - 2026-12-30: D29 adds button and group authoring to C6c. The checks
-  describe work to build, not a shipped button editor.
+  were written before Turnstone shipped the button editor.
 - 2026-12-30: D30 to D33 settle adjustable shapes, divided groups,
   secondary gestures on the primary row and writing scripts in place.
   C6c checks the seam, focus on each member, original menus through the
   palette and shared versus forked commands.
 - 2026-12-30: D34 adds C6d for searchable block-based panes, including
   Settings as a default layout and saved queries as sections or panes.
-  These are design and acceptance requirements, not shipped controls.
+  These requirements preceded Turnstone’s saved query and block editors.
 - 2026-12-30: D35 to D38 settle search scope, inline controls, live row
   movement and query customization. On visual density, Mark: “I'm a
   little conflicted, but we can always scale back if it turns out that
@@ -2127,3 +2185,18 @@ settings and help at adoption.
 - **2026-12-30.** Integrated the December 28 composable interface ruling
   as D39. C6e links control and block authoring to the shared Cambium
   inspector. The new editor and its acceptance checks are planned.
+- 2026-12-31. Recorded D40–D42 and reconciled Turnstone's C6c/d
+  implementation with the remaining checks. The shared provider model,
+  icon tools, general inspector, guest lifecycle, resident execution and
+  cross-product acceptance remain separate from Turnstone's local UI.
+- 2027-01-01. Turnstone now checks the reusable palette for stable
+  placement IDs and migrates old kept and recent commands. “Open zoom
+  dial” is a native placement, distinct from providing page zoom in a
+  browser engine. 180 focused Windows tests passed. A native private
+  desktop run saved a two-step workflow and opened its read-only replay.
+  Packaged Chrome runs covered control gestures inside a pinned pane,
+  query placement, all three workflow views, step/resume, export/copy
+  and restoring a split after changing the base activity. The split
+  exposed indistinguishable program copies. The picker and command
+  catalog now qualify duplicate names without renaming the programs.
+  See Turnstone’s command workspaces plan for the tested boundaries.

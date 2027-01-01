@@ -642,6 +642,31 @@ summary = "Customize published parts with named properties and scoped CSS and ed
 draws_on = ["command-surfaces D12", "command-surfaces D18", "command-surfaces D19", "command-surfaces D25", "pane-workspace D5"]
 plans = ["command-surfaces"]
 
+[decisions."command-surfaces D40"]
+title = "Personal panes in the picker (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "List personal panes independently of rail pins"
+amends = ["command-surfaces D34"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D41"]
+title = "Follow or pin (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Distinguish a following pane from its pinned subject"
+draws_on = ["command-surfaces D10"]
+amends = ["command-surfaces D20"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D42"]
+title = "Workflow pane (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Edit workflows in an independently placeable pane"
+amends = ["command-surfaces D26"]
+plans = ["command-surfaces"]
+
 [decisions."common-authoring D1"]
 title = "Separate package (Mark, 2026-12-29)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
