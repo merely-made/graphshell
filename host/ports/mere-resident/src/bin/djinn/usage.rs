@@ -9,6 +9,8 @@ pub(super) fn usage() -> &'static str {
      [--sync-peer <ticket>] [--sync-relay <url>] \
      [--sync-facet <id>] [--sync-access] [--sync-scenes] \
      [--sync-handlers] [--sync-blobs]\n\
+     owner controls with the resident closed: --meres | --create-mere <name> [--mere-apps <apps>] | \
+     --set-mere <uuid> [--mere-apps <apps>] [--replicate-mere] [--resolve-access <conflict-id>] (apps: default, owner or comma-separated names)\n\
      pair and exit: --pair-node <64-hex-node-id> \
      [--pair-root <64-hex-master-root>] [--pair-label <name>]\n\
      unpair and exit: --unpair-node <64-hex-node-id>\n\

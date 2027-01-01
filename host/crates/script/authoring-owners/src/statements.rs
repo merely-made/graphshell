@@ -19,8 +19,8 @@ const SCHEMA: &str = "mere.authoring.statements/1";
 const OWNER: &str = "mere.statements";
 
 pub struct Target {
-    call: Call,
-    grant: Statements,
+    pub(crate) call: Call,
+    pub(crate) grant: Statements,
 }
 
 pub type Proposal = Request<Target, Base, ChangeSet>;
@@ -91,7 +91,7 @@ fn key(q: &rdf::Quad) -> Key {
 }
 
 #[derive(Default)]
-struct Choices {
+pub(crate) struct Choices {
     assertions: HashMap<Key, usize>,
     withdrawals: HashMap<Key, usize>,
     creates: HashMap<u32, usize>,
@@ -100,7 +100,25 @@ struct Choices {
 }
 
 impl Choices {
-    fn build(
+    pub(crate) fn bounds(&self) -> authoring_host::joint::Bounds {
+        use authoring_host::joint::{Bounds, wire};
+        Bounds::Graph {
+            assertions: self
+                .assertions
+                .keys()
+                .map(|&(subject, predicate, object, graph)| wire::Quad {
+                    subject,
+                    predicate,
+                    object,
+                    graph,
+                })
+                .collect(),
+            creates: self.creates.keys().copied().collect(),
+            drops: self.drops.keys().copied().collect(),
+        }
+    }
+
+    pub(crate) fn build(
         allowed: &ChangeSet,
         budget: Budget,
     ) -> Result<(Self, Vec<rdf::Term>, Vec<rdf::Quad>), String> {
@@ -132,7 +150,7 @@ impl Choices {
         Ok((choices, table.terms, rows))
     }
 
-    fn resolve(
+    pub(crate) fn resolve(
         mut self,
         allowed: &ChangeSet,
         ops: Vec<rdf::Operation>,
@@ -174,6 +192,18 @@ impl Choices {
     }
 }
 
+pub(crate) fn bind<T>(target: Target, operations: T) -> Request<Target, Base, T> {
+    Request {
+        request_id: target.call.request_id.clone(),
+        author: target.call.digest.clone(),
+        owner: OWNER.into(),
+        expected: target.grant.base(),
+        target,
+        schema: SCHEMA.into(),
+        operations,
+    }
+}
+
 fn rejection(error: Refusal) -> Rejection<Refusal> {
     match error {
         Refusal::Stale => Rejection::Stale,
@@ -197,15 +227,7 @@ impl<B: LegacyTransactionBackend + Clone, G: SessionGraph> StatementOwner<'_, B,
             return Err("statements not admitted".into());
         }
         let (choices, terms, rows) = Choices::build(grant.allowed(), tool.budget)?;
-        let request = Request {
-            request_id: call.request_id.clone(),
-            author: call.digest.clone(),
-            owner: OWNER.into(),
-            expected: grant.base(),
-            target: Target { call, grant },
-            schema: SCHEMA.into(),
-            operations: (terms, rows),
-        };
+        let request = bind(Target { call, grant }, (terms, rows));
         let reply = tool
             .host
             .propose_statements(tool.bytes, tool.budget, request)

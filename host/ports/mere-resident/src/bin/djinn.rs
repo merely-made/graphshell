@@ -2,6 +2,9 @@
 #[path = "djinn/domain_approval.rs"]
 mod domain_approval;
 #[cfg(feature = "personal-sync")]
+#[path = "djinn/homes.rs"]
+mod homes;
+#[cfg(feature = "personal-sync")]
 #[path = "djinn/owner_window.rs"]
 mod owner_window;
 #[path = "djinn/usage.rs"]
@@ -100,6 +103,8 @@ struct Args {
     #[cfg(feature = "personal-sync")]
     domains: Option<domain_approval::DomainRequest>,
     #[cfg(feature = "personal-sync")]
+    homes: Option<homes::Request>,
+    #[cfg(feature = "personal-sync")]
     pairing_facts: bool,
     #[cfg(feature = "personal-sync")]
     seed_notes: Vec<device_sync::SeedNote>,
@@ -179,9 +184,10 @@ async fn main() {
             (Some(request), None, _) => Some(pair_device(&args, request)),
             (None, Some(node_id), _) => Some(unpair_device(&args, node_id)),
             (None, None, true) => Some(report_pairing_facts(&args)),
-            (None, None, false) => match &args.domains {
-                Some(request) => Some(request.run(&args).await),
-                None => None,
+            (None, None, false) => match (&args.domains, &args.homes) {
+                (Some(request), _) => Some(request.run(&args).await),
+                (None, Some(request)) => Some(request.run(&args).await),
+                (None, None) => None,
             },
         };
         if let Some(result) = management {
@@ -518,6 +524,8 @@ fn parse_args() -> Result<Args, String> {
     #[cfg(feature = "personal-sync")]
     let mut domains = domain_approval::DomainRequest::default();
     #[cfg(feature = "personal-sync")]
+    let mut homes = homes::Request::default();
+    #[cfg(feature = "personal-sync")]
     let mut pairing_facts = false;
     #[cfg(feature = "personal-sync")]
     let mut seed_notes = Vec::new();
@@ -687,8 +695,16 @@ fn parse_args() -> Result<Args, String> {
             },
             #[cfg(feature = "personal-sync")]
             other if domains.take(other, &mut argv)? => {},
+            #[cfg(feature = "personal-sync")]
+            other if homes.take(other, &mut argv)? => {},
             other => return Err(format!("unknown argument: {other}")),
         }
+    }
+    #[cfg(feature = "personal-sync")]
+    let (domains, homes) = (domains.checked()?, homes.checked()?);
+    #[cfg(feature = "personal-sync")]
+    if homes.is_some() && (domains.is_some() || pairing_facts || pair_node.is_some() || unpair_node.is_some()) {
+        return Err("manage Meres separately from pairing and domain approvals".into());
     }
     Ok(Args {
         vault_dir,
@@ -741,7 +757,9 @@ fn parse_args() -> Result<Args, String> {
         #[cfg(feature = "personal-sync")]
         unpair: unpair_node,
         #[cfg(feature = "personal-sync")]
-        domains: domains.checked()?,
+        domains,
+        #[cfg(feature = "personal-sync")]
+        homes,
         #[cfg(feature = "personal-sync")]
         pairing_facts,
         #[cfg(feature = "personal-sync")]

@@ -5,6 +5,7 @@ main { width:min(72rem,94%); margin:3rem auto; }
 header,footer { display:flex; align-items:center; flex-wrap:wrap; gap:1rem; }
 header { justify-content:space-between; padding-bottom:1rem; border-bottom:1px solid #abbab3; font-weight:600; }
 header span:last-child { color:#246452; font-size:.9rem; }
+a { color:#1d584b; text-underline-offset:.2em; }
 h1 { font:normal clamp(2.2rem,4vw,3.2rem)/1.15 Georgia, serif; margin:2rem 0 1rem; }
 p { max-width:52rem; margin:.5rem 0; color:#486059; }
 .selection,.work { display:grid; grid-template-columns:1fr 1fr; gap:1.5rem; margin-top:1.8rem; }

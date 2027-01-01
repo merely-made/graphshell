@@ -18,7 +18,7 @@ impl MereRoutes {
             .meres()
             .await?
             .into_iter()
-            .find(|m| m.domain.as_str() == domain)
+            .find(|m| m.route_key() == domain)
             .ok_or("domain has not been enrolled in the reservoir")?;
         self.attach_domain(&record, reservoir.custody(), sync, identity)
             .await

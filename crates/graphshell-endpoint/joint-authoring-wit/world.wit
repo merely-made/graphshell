@@ -1,0 +1,39 @@
+package mere:authoring@0.2.0;
+
+/// A single invocation, never a second call with the results filled in.
+interface joint {
+    record request { invocation: u64 }
+    enum refusal { unsupported, invalid, outside-grant, limit, revoked }
+    record span { window: u32, start: u64, end: u64 }
+    record point { window: u32, offset: u64 }
+    record replacement { target: span, value: string }
+    record transfer { source: span, destination: point }
+    variant text-operation { replace(replacement), relocate(transfer), copy(transfer) }
+    record splice { target: span, replacement: list<u8> }
+    record node { parent: option<u32>, value: string }
+    variant change { set-text(string), remove, insert-before(string), append-child(string) }
+    record tree-operation { target: u32, edit: change }
+    variant term { iri(string), blank, literal(string) }
+    record quad { subject: u32, predicate: u32, object: u32, graph: option<u32> }
+    record statements { terms: list<term>, quads: list<quad> }
+    variant statement-operation { assert-quad(quad), withdraw(quad), create-graph(u32), drop-graph(u32) }
+    record interval { start-tick: u64, end-tick: u64 }
+    record timing-edit { target: u32, timing: interval }
+    variant view {
+        text(list<string>), bytes(list<list<u8>>), tree(list<node>),
+        graph(statements), arrangement(list<interval>),
+    }
+    variant edits {
+        text(list<text-operation>), bytes(list<splice>), tree(list<tree-operation>),
+        graph(list<statement-operation>), arrangement(list<timing-edit>),
+    }
+    /// Slot and port numbers are indexes, types are portable owner-declared kinds.
+    record grant { value: view, writable: bool, inputs: list<string>, outputs: list<string> }
+    record binding { input: u32, producer: u32, output: u32 }
+    /// One whole owner batch per writable slot. A producer must also be a prerequisite.
+    record group { slot: u32, requires: list<u32>, bindings: list<binding>, operations: edits }
+    record proposal { invocation: u64, groups: list<group> }
+    propose: func(context: request, grants: list<grant>) -> result<proposal, refusal>;
+}
+
+world joint-tool { export joint; }

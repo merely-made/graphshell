@@ -1,5 +1,7 @@
-import { roles, sha256, unpack } from './bundle.mjs';
+import { operation, roles, toolRoles, sha256, unpack } from './bundle.mjs';
 import { disclose, validate } from './grant.mjs';
+import { capture, validateJoint } from './joint.mjs';
+import { reviewFor } from './review.mjs';
 
 export { roles, sha256 };
 const MiB = 1024 * 1024;
@@ -8,6 +10,7 @@ export const defaults = Object.freeze({
     componentBytes: 16 * MiB, bundleBytes: 24 * MiB, translationMemory: 256 * MiB,
     executionMemory: 64 * MiB, tableEntries: 65536, translationMs: 15000, executionMs: 3000,
     slots: 4096, readBytes: 4 * MiB, operations: 4096, writeBytes: 4 * MiB,
+    targets: 64, edges: 4096,
 });
 
 function checkedLimits(overrides) {
@@ -77,7 +80,7 @@ export class BrowserAuthoring {
         return this.#one(async () => {
             const limits = this.#limits;
             const bytes = await read(input, limits.componentBytes);
-            if (!roles.includes(role) || ![0, 97, 115, 109, 13, 0, 1, 0].every((v, i) => bytes[i] === v)) {
+            if (!toolRoles.includes(role) || ![0, 97, 115, 109, 13, 0, 1, 0].every((v, i) => bytes[i] === v)) {
                 throw Error('Expected a binary Wasm component and known authoring role');
             }
             const componentDigest = await sha256(bytes);
@@ -103,10 +106,48 @@ export class BrowserAuthoring {
 
     revoke(handle) { this.#admitted.delete(handle); }
 
+    // One fresh disclosure decision over the exact ordered set of read and
+    // write targets. Single-role permissions can never authorize this call.
+    async proposeJoint(handle, targets, { consent, authorize, signal } = {}) {
+        return this.#one(async () => {
+            const bytes = this.#admitted.get(handle);
+            if (!bytes || handle.role !== 'joint' || typeof consent !== 'function' ||
+                typeof authorize !== 'function') throw Error('Joint access requires a separate grant');
+            const live = stage => {
+                signal?.throwIfAborted();
+                if (!this.#admitted.has(handle) || authorize(handle, stage) !== true ||
+                    !this.#admitted.has(handle)) throw Error('Stale or revoked joint access');
+            };
+            const { role, componentDigest } = handle;
+            const limits = this.#limits;
+            const { owners, grants } = capture(targets, limits);
+            const checkAll = async stage => {
+                live(stage);
+                for (const [slot, owner] of owners.entries()) {
+                    if (await owner.check({ slot, stage }) !== true) throw Error('Target changed: ' + owner.name);
+                }
+                live(stage);
+            };
+            await checkAll('before-consent');
+            const views = owners.map(({ name, role, writable, inputs, outputs }, i) =>
+                ({ name, role, writable, inputs, outputs, view: grants[i].view }));
+            if (await consent({ handle, command: operation(role) + '#propose',
+                targets: structuredClone(views) }) !== true) throw Error('Joint disclosure declined');
+            await checkAll('before-disclosure');
+            const invocation = crypto.getRandomValues(new BigUint64Array(1))[0];
+            const reply = await call('execute', {
+                bytes, role, componentDigest, grant: grants, invocation, limits,
+            }, limits.executionMs, signal);
+            await checkAll('before-review');
+            return reviewFor(owners, validateJoint(grants, reply, invocation, limits), live);
+        });
+    }
+
     // The embedding owner closes over its target, current authority, tool
     // revision and source stamp. Never serialize that closure to the worker.
     async propose(handle, snapshot, { authorize, signal } = {}) {
         return this.#one(async () => {
+            if (handle?.role === 'joint') throw Error('Joint access requires a separate grant');
             const bytes = this.#admitted.get(handle);
             const check = stage => {
                 signal?.throwIfAborted();

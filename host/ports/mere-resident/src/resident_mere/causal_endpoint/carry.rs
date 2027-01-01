@@ -35,20 +35,30 @@ impl MereRoutes {
         record: &MereRecord,
         keys: &ReservoirCustody,
     ) -> Result<Store, String> {
+        if self.homes()?.home(record)?.replication == catchment::Replication::Local {
+            if self.has_causal_store(record)? {
+                return Err("this store has a replicated history; reopen in its existing mode".into());
+            }
+            return Ok(Store::Plain);
+        }
         if !self.uses_causal_store(record)? {
             return Ok(Store::Plain);
         }
         let domain = record.domain.as_str();
         let installed = self.inner.registered.get(domain);
-        let carries = installed.is_some_and(|i| i.causal_history && i.kind == "guest")
-            && !STARTS_FRESH.contains(&domain);
+        // Only legacy homes use the earlier fresh-start exceptions.
+        // A newly opted-in home may already contain valuable local sessions.
+        let chosen = record.id != MereId::derive(record.persona, &record.domain);
+        let carries = (chosen && installed.is_some())
+            || (installed.is_some_and(|i| i.causal_history && i.kind == "guest")
+                && !STARTS_FRESH.contains(&domain));
         let mark = self.carrying_mark(record);
         let began = mark.try_exists().map_err(|e| e.to_string())?;
         if !carries || (self.has_causal_store(record)? && !began) {
             return Ok(Store::Synced(None));
         }
         let synced = self.inner.domain_transport.as_ref();
-        if self.inner.served.lock().await.contains_key(domain)
+        if self.inner.served.lock().await.contains_key(&record.route_key())
             || !synced.is_some_and(|(sync, _)| sync.seals().can_write())
         {
             return Ok(Store::Plain);

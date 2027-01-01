@@ -1,5 +1,6 @@
 export const roles = Object.freeze(['text', 'bytes', 'tree', 'statements', 'arrangement']);
-export const operation = role => 'mere:authoring/' + role + '@0.1.0';
+export const toolRoles = Object.freeze([...roles, 'joint']);
+export const operation = role => role === 'joint' ? 'mere:authoring/joint@0.2.0' : 'mere:authoring/' + role + '@0.1.0';
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 const digest = /^[0-9a-f]{64}$/;
@@ -45,7 +46,7 @@ export const generateOptions = {
 // independently of the component hash. Never trust an embedded checksum.
 export function pack(role, componentDigest, translatorVersion, generated, cap) {
     const { files, imports, exports } = generated;
-    if (!roles.includes(role) ||
+    if (!toolRoles.includes(role) ||
         !exports.some(([key, kind]) => key === operation(role) && kind === 'instance') ||
         exports.some(([key]) => key !== role && key !== operation(role))) {
         throw Error('Component does not match the requested role');
@@ -73,7 +74,7 @@ export function unpack(bytes, role, componentDigest) {
     const size = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0);
     if (size > 8192 || size + 4 > bytes.length) throw Error('Invalid bundle index');
     const meta = JSON.parse(decoder.decode(bytes.subarray(4, size + 4)));
-    if (meta.version !== 1 || meta.role !== role || !roles.includes(role) ||
+    if (meta.version !== 1 || meta.role !== role || !toolRoles.includes(role) ||
         !digest.test(componentDigest) || meta.componentDigest !== componentDigest ||
         !Array.isArray(meta.files) || meta.files.length > 64) throw Error('Bundle identity mismatch');
     let offset = size + 4;

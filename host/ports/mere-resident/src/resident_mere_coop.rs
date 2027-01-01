@@ -226,7 +226,7 @@ pub(super) fn register(
     shared: Arc<MereShared>,
     grants: AppRouteGrants,
 ) -> Result<(), graphshell_host::endpoint_catalog::ResidentEndpointCatalogError> {
-    let route = format!("coop/{}", shared.domain);
+    let route = format!("coop/{}", shared.route_key);
     let route_id = route.clone();
     catalog.register(&route, "Graph co-op owner controls", move |context| {
         let app = match context.application() {
@@ -236,9 +236,11 @@ pub(super) fn register(
         let shared = shared.clone();
         let grants = grants.clone();
         let route_id = route_id.clone();
-        let domain = shared.domain.clone();
+        let domain = shared.route_key.clone();
+        let access = shared.home_access.clone();
         let custody = shared.custody.clone();
         let authorize = Arc::new(move || {
+            access.check(app.as_str())?;
             custody.writable()?;
             let policy = grants.current();
             for route in [mere_route_id(&domain), route_id.clone()] {

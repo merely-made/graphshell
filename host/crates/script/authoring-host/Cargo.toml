@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 guest-sandbox.workspace = true
+proofs.workspace = true
 hest.workspace = true
 incipit = { workspace = true, features = ["application"] }
 mere-edit = { version = "0.1.0", git = "https://github.com/merely-made/eidetic.git", branch = "main" }

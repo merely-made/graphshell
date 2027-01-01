@@ -107,11 +107,11 @@ impl MereRoutes {
 
     async fn owner_search_generation(&self, record: &MereRecord) -> Option<SearchGeneration> {
         if record.persona != self.persona()
-            || record.id != MereId::derive(record.persona, &record.domain)
+            || self.homes().ok()?.home(record).is_err()
         {
             return None;
         }
-        let domain = record.domain.as_str();
+        let domain = &*record.route_key();
         let local = self.inner.served.lock().await.get(domain).cloned();
         if let Some(shared) = local {
             if shared.mere != record.id || shared.persona != record.persona {
@@ -195,10 +195,10 @@ impl MereRoutes {
         mere: &MereRecord,
         selection: Option<SessionId>,
     ) -> Result<OwnerReading, String> {
-        if mere.persona != self.persona() || mere.id != MereId::derive(mere.persona, &mere.domain) {
+        if mere.persona != self.persona() || self.homes()?.home(mere).is_err() {
             return Err("The selected mere has changed.".into());
         }
-        let domain = mere.domain.as_str();
+        let domain = &*mere.route_key();
         let mut reading = OwnerReading {
             sessions: Vec::new(),
             selected: None,

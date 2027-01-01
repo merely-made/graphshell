@@ -110,11 +110,14 @@ struct PersonaLaunch {
 }
 
 mod causal_endpoint;
+pub(crate) mod coverage;
 mod domain_replication;
 mod domain_vaults;
 mod kept_log;
 
 struct Routes {
+    mesh: OnceCell<crate::resident_reservoir::mesh::Mesh>,
+    homes: std::sync::OnceLock<crate::resident_reservoir::homes::Catalog>,
     domain_blobs: Option<crate::resident_blobs::ResidentBlobCustody>,
     causal_domains: BTreeSet<String>,
     domain_transport: Option<(
@@ -289,6 +292,8 @@ impl MereRoutes {
                 served: Mutex::new(BTreeMap::new()),
                 logs: Mutex::new(BTreeMap::new()),
                 access: Mutex::new(BTreeMap::new()),
+                mesh: OnceCell::new(),
+                homes: std::sync::OnceLock::new(),
                 keys: std::sync::OnceLock::new(),
                 vaults: BTreeMap::new(),
                 configured_vaults: Default::default(),
@@ -329,7 +334,12 @@ impl MereRoutes {
         self
     }
 
-    pub async fn load_access(&self, reservoir: &ResidentReservoir) -> Result<(), String> {
+    /// Also used by register() with the application catalog locked. Do not
+    /// start services here: each private route must acquire that same lock.
+    pub(crate) async fn load_catalog_access(
+        &self,
+        reservoir: &ResidentReservoir,
+    ) -> Result<(), String> {
         if reservoir.persona() != self.inner.persona {
             return Err("mere routes and reservoir belong to different personas".into());
         }
@@ -340,12 +350,22 @@ impl MereRoutes {
                 .iter()
                 .find(|record| record.id == mere)
                 .ok_or("access names an unknown mere")?;
-            self.publish_access(&record.domain.to_string(), &app, &decision);
+            self.publish_access(&record.route_key(), &app, &decision);
             access.insert((mere, app), decision);
         }
         self.inner.keys.get_or_init(|| reservoir.custody().clone());
-        drop(access);
+        self.inner.homes.get_or_init(|| reservoir.catalog());
+        Ok(())
+    }
+
+    pub async fn load_access(&self, reservoir: &ResidentReservoir) -> Result<(), String> {
+        self.load_catalog_access(reservoir).await?;
         if let Some((host, _)) = &self.inner.domain_transport {
+            if let Err(reason) = self.inner.mesh.get_or_try_init(|| {
+                crate::resident_reservoir::mesh::Mesh::open(&self.inner.shared_root, host, reservoir, Some(self.activation()))
+            }).await {
+                tracing::warn!(%reason, "personal homes are unavailable for sync");
+            }
             let start = self
                 .inner
                 .review
@@ -428,7 +448,7 @@ impl MereRoutes {
             .find(|(id, application, _)| *id == mere && *application == app)
             .ok_or("the committed access decision is missing")?
             .2;
-        self.publish_access(record.domain.as_str(), &app, &decision);
+        self.publish_access(&record.route_key(), &app, &decision);
         access.insert((mere, app), decision);
         Ok(())
     }
@@ -505,12 +525,12 @@ impl MereRoutes {
     pub async fn serve(&self, mere: &MereRecord) -> Result<ResidentEndpointRoute, String> {
         let keys = self.inner.keys.get()
             .ok_or("load reservoir access decisions before serving mere routes")?;
-        if mere.persona != self.inner.persona
-            || mere.id != MereId::derive(mere.persona, &mere.domain)
+        if mere.persona != self.inner.persona || self.homes()?.home(mere).is_err()
         {
             return Err("mere does not belong to this reservoir persona/domain".into());
         }
         let domain = mere.domain.to_string();
+        let route_key = mere.route_key();
         let installed = self.inner.registered.get(&domain);
         if installed.is_none()
             && (self.inner.reserved.contains(&domain)
@@ -551,10 +571,10 @@ impl MereRoutes {
             .catalog
             .upgrade()
             .ok_or("the mere's application catalog is closed")?;
-        let route = ResidentEndpointRoute::new(mere_route_id(&domain), MERE_NOTICE_POLL)
+        let route = ResidentEndpointRoute::new(mere_route_id(&route_key), MERE_NOTICE_POLL)
             .map_err(|error| error.to_string())?;
         let mut served = self.inner.served.lock().await;
-        if served.contains_key(&domain) {
+        if served.contains_key(&route_key) {
             return Ok(route);
         }
         let PersonaLaunch {
@@ -563,6 +583,8 @@ impl MereRoutes {
         } = self.launch().await?;
         let backend = keys.open_sessions(&self.inner.shared_root, mere.id)?;
         let shared = Arc::new(MereShared {
+            home_access: self.homes()?.guard(mere)?,
+            route_key: route_key.clone(),
             domain: domain.clone(),
             coop_custody: self.inner.coop_custody.clone(),
             coop_wallet: self.inner.coop_wallet.clone(),
@@ -591,7 +613,7 @@ impl MereRoutes {
             retained_write: Mutex::new(()),
             retained_sealing: retained,
         });
-        let ambient = ResidentEndpointRoute::new(ambient_mere_route_id(&domain), MERE_NOTICE_POLL)
+        let ambient = ResidentEndpointRoute::new(ambient_mere_route_id(&route_key), MERE_NOTICE_POLL)
             .map_err(|error| error.to_string())?;
         let grants = self.inner.grants.clone();
         catalog
@@ -608,7 +630,7 @@ impl MereRoutes {
                 .map_err(|error| error.to_string())?;
         }
         if self.inner.coop_custody.is_some() {
-            let coop_route = ResidentEndpointRoute::new(format!("coop/{domain}"), MERE_NOTICE_POLL)
+            let coop_route = ResidentEndpointRoute::new(format!("coop/{route_key}"), MERE_NOTICE_POLL)
                 .map_err(|e| e.to_string())?;
             let coop_shared = shared.clone();
             let coop_grants = self.inner.grants.clone();
@@ -621,10 +643,10 @@ impl MereRoutes {
         self.inner.grants.grant_default(route.clone());
         for ((id, app), access) in self.inner.access.lock().await.iter() {
             if *id == mere.id {
-                self.publish_access(&domain, app, access);
+                self.publish_access(&route_key, app, access);
             }
         }
-        served.insert(domain, shared);
+        served.insert(route_key, shared);
         Ok(route)
     }
 }
@@ -693,6 +715,7 @@ impl AccessEndpoint {
         let app = context
             .application()
             .ok_or("mere access requires an admitted application")?;
+        shared.home_access.check(app)?;
         let request = AppRequest::new(
             AppId::new(app),
             AppRouteId::new(route).map_err(|error| error.to_string())?,
@@ -714,6 +737,7 @@ impl AccessEndpoint {
         })
     }
     fn check(&self) -> Result<(), String> {
+        self.endpoint.shared.home_access.check(self.request.app.as_str())?;
         self.endpoint.shared.custody.writable()?;
         self.grants
             .current()
@@ -898,6 +922,8 @@ mod notes;
 type SharedHost = Arc<Mutex<MereHost<Protected<DirectoryBackend>>>>;
 
 struct MereShared {
+    home_access: crate::resident_reservoir::homes::Access,
+    route_key: String,
     coop_custody: Option<Arc<dyn dramatis_resident::custody_host::ResidentCustody>>,
     coop_wallet: PathBuf,
     handlers: HandlerRegistry,
@@ -5773,6 +5799,7 @@ mod tests {
 
     mod joined_invitations;
     mod owner_graph;
+    mod common_graph;
     mod owner_route;
     mod retained;
 }

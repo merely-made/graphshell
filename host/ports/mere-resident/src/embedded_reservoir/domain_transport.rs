@@ -87,10 +87,9 @@ impl DomainTransport {
         }
         self.routes = Some(routes.clone());
         routes.load_access(reservoir).await?;
-        for mere in meres {
+        for mere in reservoir.meres().await? {
             if let Err(reason) = routes.serve(&mere).await {
-                if mere.domain == options.domain
-                    || (mere.vault.is_none() && !routes.uses_causal_store(&mere)?)
+                if mere.route_key() == options.domain.as_str()
                 {
                     return Err(reason);
                 }

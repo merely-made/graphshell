@@ -14,7 +14,7 @@ pub(crate) mod paired_devices;
 mod personal_door;
 pub mod personal_seals;
 pub mod personal_sync_host;
-mod private_lane;
+pub(crate) mod private_lane;
 mod reading_grants;
 pub(crate) mod shared_data;
 pub mod shared_keys;

@@ -30,13 +30,33 @@ must wait for the user's choice before submitting. Keep proposals private.
   through the configured backend. Its receipt confirms the transaction;
   only the product knows whether the backend is persistent.
 
+## Joint source and statement review
+
+`joint::SourceGraph::propose` combines one Genet selection and one Mere
+statement grant in a fresh `joint-tool` invocation. The caller must show
+both destinations, the selected material and read/write permissions
+together before granting that run. The prompt can inspect the exact native
+grants via `Target::source` and `Target::graph`. Declining ends the run.
+
+Review the native patch and changes via `proposal(slot)` and its
+`patch()` or `changes()`. With `Dependency::Independent`, either edit can
+be declined. With `GraphRequiresRevision`, the graph input requires
+`genet:source/working-revision@1`. The component names the output port,
+never the actual file or revision. Only a confirmed, still-installed source
+revision satisfies it. The graph owner checks the source again and applies
+the exact reviewed batch; the revision is a prerequisite, not RDF data or a
+passage citation. `Review::run` consumes the selection and returns reports.
+A missing confirmation stops further work without replay. Save and journal
+flush remain the product's responsibility.
+
 ## Component tests
 
 From Graphshell's root with the normal Cargo target directory:
 
 ```powershell
-cargo build --manifest-path host/crates/script/authoring-host/tools/Cargo.toml --target wasm32-wasip2 -p authoring-trim-bytes -p authoring-withdraw
+cargo build --manifest-path host/crates/script/authoring-host/tools/Cargo.toml --target wasm32-wasip2 -p authoring-trim-bytes -p authoring-withdraw -p authoring-joint
 $env:AUTHORING_COMPONENTS = Join-Path $env:CARGO_TARGET_DIR 'wasm32-wasip2/debug'
+$env:AUTHORING_JOINT_COMPONENT = Join-Path $env:AUTHORING_COMPONENTS 'authoring_joint.wasm'
 cargo test --manifest-path host/Cargo.toml -p authoring-owners -- --include-ignored
 ```
 

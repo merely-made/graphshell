@@ -714,6 +714,30 @@ summary = "Review by dependency and report each accepted owner's outcome separat
 draws_on = ["common-authoring D4", "common-authoring D5", "eidetic:authoring D5"]
 plans = ["common-authoring"]
 
+[decisions."common-authoring D10"]
+title = "Named results (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
+area = "The stack"
+summary = "Bind dependent edits to confirmed results."
+draws_on = ["common-authoring D9"]
+plans = ["common-authoring"]
+
+[decisions."common-authoring D11"]
+title = "Result types (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
+area = "The stack"
+summary = "Keep resolved values between declaring owners."
+draws_on = ["common-authoring D10"]
+plans = ["common-authoring"]
+
+[decisions."common-authoring D12"]
+title = "Host surfaces (Mark, 2026-12-31)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
+area = "The stack"
+summary = "Provide one reusable command binding and a separate offline reviewer."
+draws_on = ["common-authoring D8", "common-authoring D9", "common-authoring D11"]
+plans = ["common-authoring"]
+
 [decisions."compositor-placement D1"]
 title = "Both motions (Mark, 2026-11-20)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-20_compositor_placement_plan.md"
