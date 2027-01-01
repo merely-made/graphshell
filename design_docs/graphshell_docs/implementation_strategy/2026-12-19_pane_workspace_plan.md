@@ -1,6 +1,6 @@
 # Graphshell applications and the pane workspace
 
-**Status: in progress, 2026-12-31.** W3a, W3b, W4a and W4b propose live connections, influence trails and a reservoir canvas with permission inspection. Platen supplies W1 outer pane placement and transfer. W7 now has a portable definition reader, entry preflight and typed workflow runner in Incipit. Host integration, editing, packaging and the combined workspace remain in progress. W0a sets out the inspectable application graph. W4c proposes deriving whole tools and navigation from relationships in user data. W8a proposes authoring an application on the canvas. W0–W8 group capabilities and checks.
+**Status: in progress, 2027-01-01.** W3a, W3b, W4a and W4b propose live connections, influence trails and a reservoir canvas with permission inspection. Platen supplies W1 outer pane placement and transfer. W7 now has a portable definition reader, entry preflight and typed workflow runner in Incipit. Host integration, editing, packaging and the combined workspace remain in progress. W0a sets out the inspectable application graph. W4c proposes deriving whole tools and navigation from relationships in user data. W8a proposes authoring an application on the canvas. W0–W8 group capabilities and checks.
 
 **[The application is an inspectable graph](#w0a-the-application-is-an-inspectable-graph).**
 Follow a part of the running interface to the rule that supplies it.
@@ -1160,6 +1160,13 @@ destination and navigating there are separate events.
 
 #### Turn workspace history into a rule
 
+From the same selection, **Repeat for…** generalizes a layout around
+matching data. **Make command** generalizes the operations the person
+chose. [Command surfaces C8a](2026-12-14_command_surfaces_plan.md#c8a-make-a-command-from-history)
+covers cross-pane and cross-app examples under command-surfaces
+D47–D48. A comparison rule can offer the command inside each desk.
+A new match never invokes it.
+
 **D18.** Open **History** on Desk. Pick a saved arrangement and choose
 **Repeat for…**. This opens the same draft as starting from the current
 desk. No repetition is required. Inspecting an earlier arrangement
@@ -2115,6 +2122,8 @@ Checked on 2026-12-19 against Turnstone `a733a05b` and Graphshell `4e46e03a`.
 
 ## Progress
 
+- 2027-01-01, W4c. Linked the two ways to author from History. A rule
+  creates eligible placements. A command needs its own invocation.
 - 2026-12-31, W4c. Recorded D18 and D19. Specified example selection
   in History, review of suggested rules and per-subject customization
   through disappearance and return. Design only.

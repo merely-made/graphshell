@@ -8,6 +8,7 @@ members = [
     "crates/graphshell/graphshell-client-tests",
     "crates/views/dramatis-pane",
     "crates/views/mere-overmap",
+    "crates/views/mere-places",
     "crates/views/mere-view",
     "crates/views/sheet-leaf",
     "crates/views/wasi-pane",

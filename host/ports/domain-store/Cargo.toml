@@ -9,6 +9,11 @@ publish = false
 description = "An application's records in a shared Mere domain: attach to the resident or run one, save, combine what other devices wrote, and fetch bodies."
 
 [dependencies]
+authoring-host = { path = "../../crates/script/authoring-host", optional = true }
+cambium = { workspace = true, optional = true }
+mere-places = { path = "../../crates/views/mere-places", optional = true }
+chirograph.workspace = true
+uuid = { workspace = true, features = ["v5"] }
 blake3 = "1"
 catchment.workspace = true
 dramatis-resident = { version = ">=0.0.1", git = "https://github.com/merely-made/dramatis.git", branch = "main", default-features = false }
@@ -23,7 +28,12 @@ personae.workspace = true
 serde_json.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread", "time"] }
 
+[dev-dependencies]
+mere-resident = { path = "../mere-resident", default-features = false, features = ["test-fixtures"] }
+tempfile = "3"
+
 [features]
+places = ["dep:authoring-host", "dep:cambium", "dep:mere-places"]
 test-support = []
 
 [lints]

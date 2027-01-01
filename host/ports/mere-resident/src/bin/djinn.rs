@@ -1365,6 +1365,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
                 tracing::warn!(%reason, "reading pages for friends did not start");
             }
             let panel = owner_window::opener(routes.clone(), move || (reader.as_ref()?)(), open_full, remote_search, friends);
+            if let Some(reservoir)=resident.reservoir().reservoir(){reservoir.install_picker(panel.clone());}
             let route = catalog
                 .update(|catalog| {
                     ResidentControlEndpoint::register_with_panel(

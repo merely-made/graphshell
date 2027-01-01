@@ -20,7 +20,7 @@ use personae::{IdentityProvider, InMemoryProvider};
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
-mod fleet;
+pub(in crate::sync) mod fleet;
 
 struct Admit;
 impl Admission for Admit {

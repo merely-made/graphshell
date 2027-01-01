@@ -104,6 +104,18 @@ impl ReservoirEndpoint {
             return Err(UNAVAILABLE.into());
         }
         let routes = self.routes.as_ref().ok_or(UNAVAILABLE)?;
+        let out = Self::titles(routes, record, selected).await?;
+        if !self.visible(store, record) {
+            return Err(UNAVAILABLE.into());
+        }
+        Ok(out)
+    }
+
+    pub(super) async fn titles(
+        routes: &MereRoutes,
+        record: &MereRecord,
+        selected: Option<Reference>,
+    ) -> Result<Vec<Fact>, String> {
         let mut reading = routes
             .owner_graph(record, selected.map(|r| r.session))
             .await?;
@@ -170,9 +182,6 @@ impl ReservoirEndpoint {
                     label,
                 });
             }
-        }
-        if !self.visible(store, record) {
-            return Err(UNAVAILABLE.into());
         }
         Ok(out)
     }

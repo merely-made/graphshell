@@ -8,7 +8,9 @@ use ostiary::declaration::AppDeclaration;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::Instant;
 
-use crate::domain_door::ensure_domain;
+use crate::domain_door::ensure_domain_for;
+use catchment::{DomainId, HomeId};
+use personae::PersonaId;
 
 use super::{LogDoorClient, LogDoorError, LogOp, MAX_KEYS};
 
@@ -32,16 +34,39 @@ impl LogUse {
             .map_err(|error| LogDoorError::Unexpected(error.to_string()))
     }
 
-    async fn connect(&self) -> Result<LogDoorClient, String> {
-        let persona =
-            ensure_domain(&self.endpoint, &self.app, &self.declaration, &self.domain).await?;
-        if persona != self.persona {
-            return Err(format!(
-                "djinn keeps the {} of another persona, {persona}",
-                self.domain
-            ));
+    fn address(&self, home: Option<HomeId>) -> Result<(Option<String>, AppRouteId), String> {
+        let Some(home) = home else {
+            return self.route().map(|r| (None, r)).map_err(|e| e.to_string());
+        };
+        let persona = PersonaId::from_uuid(self.persona.parse().map_err(|_| "Missing persona")?);
+        if home.0.is_nil() {
+            return Err("Missing Mere".into());
         }
-        LogDoorClient::open(self)
+        if home == HomeId::personal(persona) {
+            return self.address(None);
+        }
+        let domain = DomainId::new(&self.domain).map_err(|e| e.to_string())?;
+        let route = AppRouteId::new(format!(
+            "mere/{}/{}",
+            domain.as_str(),
+            home.partition(persona, &domain)
+        ))
+        .map_err(|e| e.to_string())?;
+        Ok((Some(home.0.to_string()), route))
+    }
+
+    async fn connect(&self, home: Option<HomeId>) -> Result<LogDoorClient, String> {
+        let (selection, route) = self.address(home)?;
+        ensure_domain_for(
+            &self.endpoint,
+            &self.app,
+            &self.declaration,
+            &self.domain,
+            Some(&self.persona),
+            selection.as_deref(),
+        )
+        .await?;
+        LogDoorClient::open_at(self, route)
             .await
             .map_err(|error| error.to_string())
     }
@@ -81,6 +106,14 @@ impl Drop for LogTurn {
 
 impl HeldLog {
     pub fn open(used: LogUse) -> Result<Self, String> {
+        Self::hold(used, None)
+    }
+
+    /// Open only this owner's partition, including after reconnects.
+    pub fn open_in(used: LogUse, home: HomeId) -> Result<Self, String> {
+        Self::hold(used, Some(home))
+    }
+    fn hold(used: LogUse, home: Option<HomeId>) -> Result<Self, String> {
         let (asks, asked) = mpsc::unbounded_channel();
         let (changed, changes) = watch::channel(0);
         let (opened, open) = std::sync::mpsc::channel();
@@ -95,12 +128,13 @@ impl HeldLog {
                     Err(error) => return drop(opened.send(Err(error.to_string()))),
                 };
                 runtime.block_on(async move {
-                    match used.connect().await {
+                    match used.connect(home).await {
                         Ok(client) => {
                             changed.send_replace(client.generation());
                             let _ = opened.send(Ok(()));
                             Worker {
                                 used,
+                                home,
                                 client: Some(client),
                                 connection: 0,
                                 turn: None,
@@ -191,6 +225,7 @@ enum Turn {
 
 struct Worker {
     used: LogUse,
+    home: Option<HomeId>,
     client: Option<LogDoorClient>,
     connection: u64,
     turn: Option<u64>,
@@ -250,7 +285,11 @@ impl Worker {
 
     async fn client(&mut self) -> Result<&mut LogDoorClient, LogDoorError> {
         if self.client.is_none() {
-            let client = LogDoorClient::open(&self.used).await?;
+            let client = self
+                .used
+                .connect(self.home)
+                .await
+                .map_err(LogDoorError::Unexpected)?;
             self.connection += 1;
             self.client = Some(client);
         }
@@ -348,11 +387,7 @@ impl Worker {
         let keys = self
             .read(async |client| client.keys(op.clone()).await)
             .await?;
-        let entries: Vec<_> = keys
-            .iter()
-            .filter(|key| is_kept(key))
-            .cloned()
-            .collect();
+        let entries: Vec<_> = keys.iter().filter(|key| is_kept(key)).cloned().collect();
         if entries.len() > 1 && self.held_bytes < MEMORY {
             self.values(entries).await?;
         }

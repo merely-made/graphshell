@@ -2,7 +2,7 @@
 
 > **Governed by [the hosting contract](../technical_architecture/2026-12-06_hosting_contract.md) (2026-12-06).** Where this document disagrees with it about hosts, guests, endpoints, carriers or nesting, the contract wins.
 
-**Status:** 2026-12-29. In progress. P7 runs the current async guests in Chromium (Finding 34).
+**Status:** 2027-01-01. In progress. P7 runs the current async guests in Chromium (Finding 34).
 The earlier comparisons below are historical. P0 and P1 are met. Converted to modules, the projection guest
 reproduces the native transcript in a browser, all 20 calls, and the document guest runs there under
 its time limit, memory cap and fetch rules, each beside a control (Findings 14 to 16). P2 is met:
@@ -112,6 +112,14 @@ uses this host for [stack-components P6](2026-12-29_stack_components_plan.md#p6-
 Run its receiver on both Pulley widths and the native compiler. Measure
 the guest store separately from host memory before and after opening the
 snapshot. The P7 page uses component streams, not a wRPC connection.
+
+For [projection vocabulary and host budgets](2026-12-29_stack_components_plan.md#p6a-self-contained-projection-vocabulary),
+keep this page as a distinct browser gate. Compare first and repeat
+calls, stage-only refusal, growth, typed allocations and retained
+capacity with and without a separate private destination. Require
+success and denied cases under both normal and constrained headroom.
+The host must not turn a guest success into publication after a late
+failure. Account for mounting, accessibility and drawing separately.
 
 ## Readout (P5)
 
@@ -497,3 +505,6 @@ outcome. D1 to D13 are in answer order.
   carry the errors. D15 later resolved this.
 - 2026-12-29: P7 restored against the async world. D14's check now passes without the retired
   probes. The page, Node and native controls run from one command.
+- 2027-01-01: linked the separate P6a browser checks. The
+  [local measurements](../../archive_docs/receipts/2026-12-29_stack_components_plan_receipts.md#2027-01-01-projection-vocabulary-and-host-costs)
+  use a diagnostic host, not a new released payload.

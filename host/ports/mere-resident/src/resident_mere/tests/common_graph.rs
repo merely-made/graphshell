@@ -443,6 +443,7 @@ async fn named_home_and_links_round_trip_over_the_application_door() {
     .await
     .unwrap();
     assert_eq!(door.choices().await.unwrap().len(), 1);
+    assert_eq!(door.locations().await.unwrap().persona, persona);
     let selected = door.create_local("Other".into()).await.unwrap();
     assert_ne!(personal, selected);
     assert!(
@@ -494,6 +495,89 @@ async fn named_home_and_links_round_trip_over_the_application_door() {
     let view = again.read(personal).await.unwrap().reading;
     assert!(matches!(view.edges.as_slice(), [Edge::Visible(_)]));
     again.close().await.unwrap();
+    local_live_round_trip(&endpoint).await;
+    picker::verify(&f,&endpoint,personal).await;
     service.abort();
     let _ = service.await;
+}
+
+mod picker;
+
+async fn local_live_round_trip(endpoint: &str) {
+    use crate::resident_reservoir::live::{
+        Command, Decision, Edits, Material, Owner, Session, TextEdit,
+    };
+    use crate::resident_reservoir::mere_client_declaration;
+    let grant = mere_client_declaration();
+    let owner = Owner::share(
+        endpoint.to_owned(),
+        "turnstone",
+        grant.clone(),
+        "Selection".into(),
+        Material::Text(vec!["draft ".to_owned()]),
+        Arc::new(|| {}),
+    )
+    .unwrap();
+    let mut controller = Session::connect(endpoint, "turnstone", grant, "typed tool".into())
+        .await
+        .unwrap();
+    let id = tokio::time::timeout(Duration::from_secs(12), async {
+        loop {
+            if let Some(listing) = controller.offers().await.unwrap().first() {
+                break listing.id;
+            }
+            if let Some(request) = owner.poll() {
+                panic!("{:?}", request.command)
+            }
+            tokio::time::sleep(Duration::from_millis(60)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let receiver = tokio::task::spawn_blocking(move || {
+        let deadline = std::time::Instant::now() + Duration::from_secs(25);
+        let mut count = 0;
+        while std::time::Instant::now() < deadline {
+            let Some(request) = owner.poll() else {
+                std::thread::sleep(Duration::from_millis(10));
+                continue;
+            };
+            assert!(request.is_live());
+            assert_eq!(request.caller, "turnstone");
+            assert_eq!(request.tool, "typed tool");
+            count += 1;
+            match (count, &request.command) {
+                (1, Command::Read) | (2, Command::Review(Edits::Text(_))) | (3, Command::Check) => {
+                    request.reply(Decision::Yes)
+                },
+                (4, Command::Apply) => {
+                    request.reply(Decision::Applied);
+                    return;
+                },
+                _ => panic!("Unexpected request {:?}", request.command),
+            }
+        }
+        panic!("timed out waiting for receiving editor")
+    });
+    let value = controller.read(id).await.unwrap();
+    assert_eq!(value, Material::Text(vec!["draft ".to_owned()]));
+    assert!(controller.ready(id).await);
+    assert!(controller.offers().await.unwrap().is_empty());
+    let review = Command::Review(Edits::Text(vec![TextEdit::Replace {
+        window: 0,
+        start: 5,
+        end: 6,
+        value: String::new(),
+    }]));
+    assert_eq!(controller.ask(id, review).await.unwrap(), Decision::Yes);
+    assert_eq!(
+        controller.ask(id, Command::Check).await.unwrap(),
+        Decision::Yes
+    );
+    assert_eq!(
+        controller.ask(id, Command::Apply).await.unwrap(),
+        Decision::Applied
+    );
+    receiver.await.unwrap();
+    assert!(controller.ask(id, Command::Apply).await.is_err());
 }

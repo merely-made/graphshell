@@ -14,7 +14,7 @@ projection-door = ["dep:ostiary", "ostiary/native", "dep:serde_json", "dep:tokio
 projection-offer = ["dep:ostiary", "dep:serde", "dep:serde_json"]
 blob-door = ["projection-door", "dep:serde", "dep:sceno"]
 domain-door = ["projection-door", "dep:serde", "dep:sceno"]
-log-door = ["domain-door", "dep:muniment", "dep:async-trait"]
+log-door = ["domain-door", "dep:catchment", "dep:personae", "dep:muniment", "dep:async-trait"]
 blob-serve = ["blob-door", "dep:transport", "dep:async-trait", "dep:bytes"]
 projection-provider = ["projection-offer", "ostiary/native", "dep:tokio"]
 profile = ["dep:ostiary", "ostiary/native", "dep:castellan-client", "castellan-client/client", "dep:dramatis", "dep:insigne", "dep:personae"]
@@ -22,6 +22,7 @@ profile = ["dep:ostiary", "ostiary/native", "dep:castellan-client", "castellan-c
 declaration = ["dep:ostiary"]
 
 [dependencies]
+catchment = { workspace = true, features = ["store"], optional = true }
 chirograph.workspace = true
 graphshell-endpoint = { workspace = true, features = ["projection"] }
 serde = { workspace = true, optional = true }

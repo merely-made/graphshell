@@ -1,6 +1,8 @@
 # Commands, readings and customizable surfaces across the stack
 
-**Status: in progress, 2027-01-01.** D1 to D42 record the rulings.
+**Status: in progress, 2027-01-01.** D1 to D48 record the rulings.
+[Making commands from History](#c8a-make-a-command-from-history) is a design.
+[Owner declarations](#c1b-publish-meaning-once) are planned.
 Turnstone ships [button authoring](#c6c-author-buttons-and-groups) and
 [block-based panes](#c6d-block-based-panes-and-saved-queries) on native
 and web. The Turnstone plans in `design_docs/` cover the retained editors
@@ -332,7 +334,60 @@ the four-study composition and the [product checks](#adoption-and-acceptance-by-
 
   Links: area The stack · amends command-surfaces D26 · plans command-surfaces C2, command-surfaces C8 · summary Edit workflows in an independently placeable pane
 
+- **D43. Publish meaning (Mark, 2027-01-01).** Refines D1 and D24.
+  “persistent owner-published semantic definitions across the stack.”
+  “(Recommended) Publish versioned, inspectable declaration data alongside the owner’s package or app. Use Hest’s shared types for commands and readings, reference WIT types, and let hosts inspect the data without starting a provider.”
+
+  Links: area The stack · draws on stack-components D10, stack-components D12, wasm-components D6 · amends command-surfaces D1, command-surfaces D24 · plans command-surfaces C1b · stack · summary Publish versioned owner declarations for commands and readings as inspectable data, separately from live providers.
+
+- **D44. Following an operation (Mark, 2027-01-01).** Refines D43.
+  “(Recommended) Follow owner-declared compatible revisions within a semantic major version, checked against the saved subject, arguments, result and effect. Require an explicit migration for changed meaning or incompatible contracts.”
+
+  Links: area The stack · draws on command-surfaces D1 · amends command-surfaces D43 · plans command-surfaces C1b, command-surfaces C2 · stack · summary Follow compatible meaning within one major after checking the saved contract; migrate incompatible changes explicitly.
+
+- **D45. Sharing an operation (Mark, 2027-01-01).** Applies D1.
+  “(Recommended) Let owners explicitly implement a common qualified operation when the full meaning matches. Keep specialized operations distinct, even if their labels or schemas coincide.”
+
+  Links: area The stack · draws on command-surfaces D1, command-surfaces D43 · plans command-surfaces C1b · stack · summary Owners can implement one qualified operation by explicit agreement on meaning, never by matching labels or schemas.
+
+- **D46. Offline explanation (Mark, 2027-01-01).** Refines D43.
+  “(Recommended) Keep allowed, non-sensitive definition metadata with the saved reference for offline inspection and repair. Re-resolve availability, target and authority on every use. Respect removal and disclosure rules.”
+
+  Links: area The stack · draws on command-surfaces D41 · amends command-surfaces D43 · plans command-surfaces C1b, command-surfaces C3 · stack · summary Retain only permitted explanatory metadata when a provider goes away; a saved binding cannot grant access.
+
+- **D47. Select from History or record an example (Mark, 2027-01-01).**
+  Refines D5 and D42. “Use permitted history when available and offer an explicit “Record example” for the next sequence, scoped to the panes and apps I choose. (Recommended)”
+
+  Links: area The stack · draws on command-surfaces D5, command-surfaces D42, pane-workspace D18 · plans command-surfaces C8a · summary Build a draft from permitted history or explicitly record an example in chosen panes and apps.
+
+- **D48. Keep the selection and offer its inputs (Mark, 2027-01-01).**
+  Refines D47. “Show the steps I picked, suggest proven dependencies, and let me include them or supply an input instead. (Recommended)”
+
+  Links: area The stack · draws on command-surfaces D47, command-surfaces D43, pane-workspace D14 · plans command-surfaces C8a · summary Preserve the selected operations and let the author include proven producers or replace them with typed inputs.
+
 ## Findings
+
+**2027-01-01, C8a.** In `turnstone/src/controls/workflows.rs` a trace
+keeps program copies, step text and status. The session retains up to
+twelve completed traces. A successful command request reports dispatch.
+In `turnstone/src/app/notebook.rs` a clip starts a redacted transcript
+entry and completes the pending entry. These are different sources.
+The [authoring bridge](../../../host/crates/script/authoring-host/src/command.rs)
+checks the original ticket and provider generation. The
+[Knot receipt](../../../crates/chirograph/src/text_payloads.rs)
+carries the call, revision and evidence flags. It contains no reusable
+destination address. The [local draft channel](../../../host/ports/mere-resident/src/resident_reservoir/live.rs)
+exposes revocable offers. None of these alone supplies the complete
+history-to-workflow editor described below.
+
+**2027-01-01.** [Hest registration](../../../crates/hest/src/menu/mod.rs)
+replaces by ID. [Invocation](../../../crates/hest/src/invocation.rs)
+carries ID, input schema, arguments and effect. These do not establish
+semantic compatibility. In `turnstone/src/app/notebook.rs`,
+`knot:clip-to-notebook` and `knot:choose-clip-destination` have the same
+role, input, effect and receipt kind but different destination behavior.
+[Handler offers](../../../host/crates/graphshell/graphshell-host/src/handlers.rs)
+likewise share an address schema across distinct intents.
 
 **2026-12-31.** The 2026-12-30 findings below predate Turnstone
 `6cec8360` and `da440fd5`. Its retained editors share the control
@@ -855,6 +910,80 @@ Display a read-only instrument without manufacturing a command. Name a
 rule, use it twice, detach one placement and change the rule. Only the
 follower changes. Reopen with different runtime node IDs and check that
 bindings still resolve and an undeclared field cannot be pinned.
+
+### C1b. Publish meaning once
+
+**Planned under D43–D46.** An owner can publish “Clip to notebook” for a
+button, a gesture and a workflow. Each use can choose a different source
+rule. Each activation is a fresh offer. A projected action can also be
+useful only here and now. Preserve that distinction through
+[Chirograph](2026-12-29_stack_components_plan.md#p6a-self-contained-projection-vocabulary).
+
+| Record | Owner and lifetime | Contents |
+| --- | --- | --- |
+| Declaration | Semantic owner, published with app or package | Qualified ID and kind, semantic revision and compatible predecessors, meaning, subject roles and cardinality, argument and result types, effect and destructive status, or reading schema, units, frame and update contract. Reference applicable versioned WIT roles and types. Keep display metadata separately identifiable. |
+| Implementation | Admitted provider | Explicit claim to implement that declaration, provider key and implementation version, role binding and any narrower availability. Several providers may implement the same meaning. |
+| Saved reference | Person or program | ID, semantic major and last accepted contract revision, provider rule, independent source and destination rules, argument sources and allowed offline explanation. Store enough to check the old contract even after replacement. |
+| Live offer | Host at resolution | Selected provider and generation, scoped target, showing and revision, eligible fields, current state or refusal. Valid only within that admission. |
+| Use | Invoking host and owner | One witnessed request or observation. For a command, correlate the pending call, status and typed result as in C2. Reading refresh cannot invoke a command. |
+
+**Publication.** Define the shared record types in Hest. Publish inspectable
+data with the owner distribution, including native apps and the offline
+[WIT bundle](2026-12-29_stack_components_plan.md#p1-publish-the-owners-contract)
+where applicable. Check publication provenance and namespace ownership
+through package admission. Validate versioned type references against the
+owner's contract. Do not copy WIT shapes into a second schema language
+or require a resident, GUI or guest execution to inspect declarations.
+App and domain owners supply meanings. Hest supplies contracts; the host
+joins admitted declarations to current providers. Reject conflicting
+claims to the same definition before menu registration. Private names
+stay qualified. A pack implementing an existing operation does not acquire
+the defining namespace or the owner's grants.
+
+**Resolve and repair.** Check the saved meaning before choosing a live
+implementation. Follow only declared compatibility within the same major:
+every saved subject and argument must still be accepted, results must
+still satisfy downstream consumers, and effects and confirmation must
+remain compatible. Check units, frame and disclosure for readings. A
+new required field without a source, a different target, a stronger
+effect or a changed meaning blocks the binding even with the same ID.
+If the prior contract can no longer be checked, report it as unresolved.
+Show what changed; allow explicit migration with review of affected uses.
+Do not rewrite a workflow already running. Resolve a provider pin exactly,
+even when another implementation is compatible. A followed provider can
+change; a missing pin remains unavailable.
+
+Run these checks on restored settings, imports, updates and activation.
+Keep permitted explanatory metadata, marked unavailable, when a provider
+is missing. Purge forbidden metadata on withdrawal. Cache neither
+current choices nor private subjects in a declaration. A saved local pin
+uses an owner-approved stable identity under C1a, never an occurrence,
+transient projection instance, offer number, access token or table index.
+Strip private bindings on export. Re-resolve after a prompt and refuse a
+stale showing, session or generation rather than following new focus.
+
+**Done when:**
+
+- Inspect an owner package offline without running its provider. Bind
+  two compatible implementations and a private namesake. Refuse an
+  incompatible claimant, conflicting redeclaration and undeclared alias.
+  Change the default: followers move, pins do not. Uninstall, inspect
+  safely, repair, and test a withdrawal that removes cached metadata.
+- Restore existing Turnstone native and packaged-web buttons, command
+  groups, gestures, query panes and workflows through explicit owner
+  mappings. Preserve IDs and policies. Keep an unmapped reference
+  unresolved rather than guessing from captions. Test compatible and
+  breaking updates, including an output connected to a later input.
+- Show one document twice. Change the showing and session during a
+  gesture, then change focus during a still-valid prompt. Only the stale
+  operation fails. Reorder offers and renumber local tables without
+  retargeting a button. Exercise both notebook commands through
+  [common authoring](2026-12-29_common_authoring_plan.md#from-a-command-to-an-owner-result).
+  Verify keyboard, palette, accessibility and scripted dispatch agree.
+- Retire parallel hand-entered copies of the same declaration, selection
+  by display string or array position, and replacement-by-ID as a test
+  of provider compatibility. Retain typed local handlers, legacy ID
+  mappings needed by saved work, and independent provider and target rules.
 
 ### C2. Presets, composition and completion
 
@@ -1896,6 +2025,9 @@ repairing the provider cannot restore the original person's access.
 
 ### C8. Nested programs and their spaces
 
+[History](#c8a-make-a-command-from-history) can supply an example for
+a new draft in this editor under D47–D48.
+
 **D42.** Open the same workflow pane from Customize and from the
 palette. Give it the same placement choices as a personal pane. Editing,
 inspecting or exporting a definition never runs its actions.
@@ -2074,6 +2206,159 @@ Check both the recorded reason and the number of accepted actions. Inspect
 an opaque child across a relay: a lost session stays distinguishable from
 a refusal, and neither the canvas nor the list reveals the hidden path.
 
+### C8a. Make a command from History
+
+**D47–D48, design.** Select a range or individual events across
+participating panes and applications. Choose **Make command**. Open the
+selection beside a new draft in the D42 workflow pane. Leave the actual
+workspace, Back cursor, undo stacks and earlier run untouched. Keep the
+original evidence available for comparison only while disclosure permits.
+
+#### Clip and review
+
+In Turnstone, open Almanac from Map, select a passage in Read and clip
+it to a note chosen in Knot. Look up a different page while the write
+is pending. After confirmation, open the destination beside Read.
+Suppose both applications can explain the handoff and expose the
+operations below. The final placement is an illustrative operation.
+
+| What you pick in History | What the draft offers |
+| --- | --- |
+| Only the notebook insertion | A named preset for the exact clip operation. Supply a passage at use and choose the destination each time |
+| Only the final placement | A command taking a note as input. If the owner proves which earlier step supplied that note, offer **Include clip** separately. Leaving it out avoids a write |
+| The insertion and the placement | A workflow. Wait for confirmed insertion before revealing the same destination. Keep the new reader beside the original showing |
+| The full interval | Review the selected page opens too. Remove the unrelated lookup. Treat passage selection as an input choice. Group the request and receipt for one write together |
+
+Name the third version **Clip and review**. Bind the passage to the
+selection of the invoking Read pane. Choose a note at use. Give both
+steps the same destination binding for this run. Require a successful
+receipt for that destination before the second step. The ordering edge
+and the note input serve different purposes. A receipt that confirms a
+revision alone cannot supply a missing note address.
+
+Try a different page and a different destination in preview. Only the
+input rules, the placement and the wait should survive. Save one named
+command. Put it on the selection menu, bind a key, drag it onto the
+canvas or use it as a child of another workflow. All uses point to the
+same definition under C2 and C8. Invoking it on another page must never
+clip the example passage by accident.
+
+#### Select evidence across windows
+
+Open **History** from a pane, an inspected result or the workflow
+editor. Start in the initiating scope. Add admitted panes and apps by
+name. Show owner, operation, target role and outcome where permitted.
+Allow a range, checkboxes and keyboard selection. Keep individual picks
+when filtering. Review the complete still-disclosed selection before
+saving. A contiguous range on screen can mix several independent tasks.
+
+On the canvas, drop the selection into the workflow pane to see the
+same calls as connected nodes. Expand one call back to its permitted
+example. A solid input wire belongs to the draft. A suggested producer
+stays separate until included. Rerouting a port edits this draft alone.
+Preserve that distinction in the list and keyboard commands.
+
+Give **Follow inputs** the same meaning as
+[following an influence](2026-12-19_pane_workspace_plan.md#w3b-follow-an-influence-across-owners).
+An owner can attest that a particular output supplied a particular
+input. Across apps require the accepted handoff and evidence of use
+under the matching generations. Preserve local order and explicit
+dependencies. Overlapping clocks, equal text, adjacent rows, visits
+and similar layouts cannot supply missing wires. A destination picker
+and a write can be two phases of the same operation.
+
+Show selected calls separately from suggested producers. For each
+unsatisfied port offer **Include step**, **Use input** or manual repair.
+Expanding a suggestion shows its own requirements and effects before
+acceptance. Never include an upstream write merely to obtain a value.
+If the author removes a producer, keep its consumers and reopen the
+affected inputs. A missing required input blocks Run. A person can
+still save an incomplete draft. When a prior dependency is private,
+show only the input role the consumer itself publishes.
+
+#### Record example
+
+A past layout can describe a placement. A workflow trace may identify
+the definition and requests. Neither guarantees that all values or
+results survive. Use only evidence each owner already permits. Never
+extract executable commands from trace strings or a sequence of clicks.
+
+If material is missing, choose **Record example**. Select the apps,
+panes and allowed operations for this demonstration. Show which owners
+accepted and which cannot participate. Each participant keeps a visible
+recording indicator and a local stop control. Opening another window or
+moving focus does not enroll it. A replacement instance needs fresh
+admission. Stop on a scope change that invalidates the session. Reopen
+disarmed. Offer **Stop and review**, **Discard** and **Clear**.
+
+Recording observes real actions. A clip made during the example really
+writes the note if approved. Discarding the recording cannot undo it.
+Capture declared operations, binding choices and permitted correlations
+under C4. Exclude raw typing, passwords, clipboard contents, private
+bodies and live credentials. Keep detailed capture, snapshots, replay
+and future automation separately controlled. A local owner may supply
+a typed port without sharing the example value. A one-use
+[draft offer](2027-01-01_personal_meres_plan.md#decisions) expires on
+its original terms. Every later run needs new eligible inputs.
+
+#### From observations to an editable definition
+
+Keep the following distinctions in the host. These are proposed
+responsibilities, independent of the owner's storage format.
+
+| Item | Information needed | Lifetime |
+| --- | --- | --- |
+| Example | Disclosing owner, scoped event reference, instance and revision, operation, target role, permitted outcome and gaps | Bounded by the source and recording scope |
+| Contribution | Producer occurrence and output, consumer occurrence and input, allowed evidence of use, distinct completion dependency | Inspector only. A proposed wire requires review |
+| Draft | Stable new call sites, C1b declarations, parameter choices, result wires, explicit waits and unresolved inputs | Author's editing scope |
+| Saved command | Reviewed references and contracts, prompts, input rules, effects, control flow and revision | C2, C7 and C8. Exclude history records, sample payloads, live offers and tickets |
+
+1. **Identify the operation.** Resolve the qualified owner declaration.
+   Keep a choosing clip distinct from a clip to the default note.
+   Coalesce phases by original invocation and attempt. Two deliberate
+   identical invocations remain two calls. A failed attempt followed
+   by a retry needs review. A confirmed compound operation stays one
+   call unless its owner exposes independently usable parts. Never
+   expand a child and also dispatch the parent.
+2. **Generalize the inputs.** Offer the current selection, a typed
+   prompt, an admitted pin, a permitted explicit constant or a previous
+   result. Show what will change on the next use. Capture the invoking
+   showing before a prompt takes focus. Recheck subject, selection,
+   destination and provider generation before dispatch. Never fall
+   through to the pane that happens to have focus now.
+3. **Wire dependencies.** Show a receipt wait separately from a typed
+   result. Order independent writes explicitly. Ask before converting a
+   manual check into a branch or repetition. One example establishes only
+   the path taken. Keep an unresolved human decision as a prompt or
+   pause. A gesture with no declared equivalent
+   remains a manual step or is omitted explicitly.
+4. **Review before running.** Show all reads, writes, data crossings,
+   missing owners and remaining prompts. Use fixtures or owner dry
+   runs. Opening History, following an input, preview, save, export and
+   trace inspection issue no domain effects. Saving cannot schedule
+   the command or authorize an unattended trigger. Require an explicit
+   new invocation and current checks for every real effect.
+
+**Failure and recovery.** An acknowledged dispatch can still be awaiting
+Knot. A changed selection before dispatch stops that call. A refused or
+cancelled insert cannot open a success path. If confirmation is lost,
+reconcile the original attempt with its owner before any retry. If Knot
+confirmed the write and then the reader closed, report **Saved · View
+unavailable**. Offer to retry just the view with a revalidated target.
+Do not insert again. Clearing history cannot erase reconciliation state.
+
+**Done when** select a sparse sequence and a range from the same
+two-app example. Select just the reveal and demonstrate both a version
+with a note input and one with the clip included. Compare list, wiring
+and TOML round trips. Exercise a missing producer, interleaved unrelated
+lookup, repeated identical clips, opaque child, expired offer, replaced
+pane, delayed receipt and a refusal. Verify a fresh invocation on
+different inputs. Inspect an exported definition for retained sample
+material. Verify no write during authoring, exactly one approved insert
+during the full successful run and zero inserts during a reveal retry.
+Repeat by keyboard and with one participant unavailable. History
+withdrawal must remove protected labels and suggestions immediately.
+
 ## Adoption and acceptance by owner
 
 The shared contract has to survive these different use cases. A row is a
@@ -2200,3 +2485,9 @@ settings and help at adoption.
   exposed indistinguishable program copies. The picker and command
   catalog now qualify duplicate names without renaming the programs.
   See Turnstone’s command workspaces plan for the tested boundaries.
+- 2027-01-01. D43–D46 define C1b publication and resolution. Existing
+  product commands and saved surfaces are consumers to migrate, not
+  evidence that the shared declaration contract has shipped.
+- 2027-01-01. Recorded D47 and D48. C8a describes selecting an example
+  across panes and apps, scoped recording, dependency review and fresh
+  invocation. Design only.

@@ -241,3 +241,64 @@ at `086d12a6`. Local checks in `Code/testing/cbor-core/2026-12-31-review/`.
   as the tree reader. Browser host capacity remained 373,096,448 bytes
   after opening; guest peak remained 1,114,112 bytes. This checks old
   producer to new readers, separate from the earlier carrier run.
+
+## 2027-01-01: projection vocabulary and host costs
+
+Local diagnostics on O-PC, Graphshell `6eb3121ca`, separate from
+shipping code. Detailed sources and small logs under
+`Code/testing/graphshell/2027-01-01-p7-vocabulary/` (`readout.md`,
+`check.py`, `full-v1`, `matrix-v1`, `extension.txt`, `client`).
+The preceding `2027-01-01-p7-profile` records the instrumented
+single-pass reader. Decimal MB below. Rust allocation requests exclude
+allocator overhead. Wasm linear capacity is not process RSS.
+
+- Each of two fresh MereHost E3 rings contained 100,000 URL nodes and
+  100,000 relations. Original sealed size 118,141,749 bytes. Sharing
+  exact ordered action lists saved 42,499,567 bytes in the manifest;
+  adding codec, required capability, role and bounds saved a further
+  8,799,911. A single key table saved 3,831,353 more. Whole sealed
+  trial: 63,010,918 bytes. Each run compared representations of its
+  own generated input; hashes differ between generations and encodings.
+  Native reopening and expansion matched every snapshot field. Bad
+  indexes and unsorted slots were rejected. Actions with changed order,
+  effect, form or label remained distinct. Native typed allocations
+  fell from 154.30 to 76.70 MB, or 63.97 MB with sized vectors.
+- The local full-frame trial used one whole profile and a key table.
+  On synthetic updates to a separate 1,000-node ring, one replacement
+  took 708 bytes inline vs 726 with a profile. For 1,000 replacements
+  with one of two action labels varying by target, inline took 716,705,
+  profiles 717,446 and separate action references 492,408 bytes.
+  Reconstructed changes applied to the exact next manifest. The
+  100,000-cell Chirograph sheet fell from 17.94 to 12.34 MB by sharing
+  exact part kinds, action sets and edge descriptions. A scoped reading
+  control checked excluded labels, actions, roles and sibling markers.
+- Chromium 159.0.8154.113, 30 transfers at 1k and 66 at 100k, all
+  expected outcomes. Private receiver, unchanged guest, 16 KiB chunks,
+  1,114,112-byte guest peak. Checked published hashes, late refusal,
+  corruption, revocation and cancellation. At 100k the original
+  successful peak was 358.49 MB requested, 373.03 MB linear capacity.
+  Four sized scene vectors saved 18.55 MB with original bytes.
+  Checking returned ranges against an already private immutable source
+  saved one input length. With compact tables and sized vectors, peak
+  was 172.83 MB with separate source and stage, 109.82 MB with one
+  backing store. The latter had 46.37 MB typed and 116.79 MB capacity.
+  All eight combinations were checked.
+- On the busy shared machine, first success after the stage-only refusal
+  took 5.97–9.29 s original vs 2.69–2.98 s combined; repeats 3.06–3.19
+  vs 2.14–2.15 s. Compact tables reduced first-decode growth from 1,075
+  to 66 calls; tightening compact vectors raised that to 403. A temporary
+  48 MiB reservation moved growth into one earlier call, with 113.79 MB
+  peak, 120.06 MB capacity and 2.28 s first success. A calibration, not
+  a host default. Inputs were resident; success included a reporting
+  hash and drop, not network, retained mount or painting.
+- Separate native client run, `client/client-100000-v2.txt`. The current
+  accessibility tree took 3.63 s and retained 77.12 MB above the mount.
+  A forward index took 93 ms and 0.80 MB. Collecting borrowed pairs
+  took 12.4 ms and retained 1.60 MB more. Instances, labels, roles and
+  actions matched on this graph with zero folds and empty local actions.
+  This is a comparison of read models, not full accessibility parity.
+
+These private shapes did not negotiate 1.4, change captures, qualify
+over a relay, exercise producer optimizations or implement a product
+budget. See [P6a](../../graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md#p6a-self-contained-projection-vocabulary)
+for the outstanding checks.

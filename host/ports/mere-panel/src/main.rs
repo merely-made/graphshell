@@ -13,6 +13,7 @@ mod remote;
 mod route;
 
 struct State {
+    picker:Option<mere_overmap::owner_window::Pick>,
     frame: Option<Frame>,
     notice: Option<String>,
     commands: WindowCommands,
@@ -54,7 +55,20 @@ fn access(rows: &Option<Vec<String>>) -> AccessList {
 }
 
 fn view(state: &State) -> View {
-    let body: View = if let Some(browser) = &state.graph {
+    let body: View = if let Some(pick)=&state.picker{
+        let id=pick.id;
+        let mut rows:Vec<View>=vec![
+            Box::new(el("h2",format!("Let {} read from {}?",pick.app,pick.home))),
+            Box::new(el("p","Choose one item. Access ends when this view closes. Links do not grant access to their targets.")),
+            Box::new(button("Decline",move|s:&mut State,_|s.request(Request::DecideRead{id,choice:None})))
+        ];
+        for choice in pick.alternatives.iter().cloned(){
+            let verb=if choice.item.is_some(){"Read item"}else{"Allow whole domain"};
+            let label=format!("{verb} · {} · {}",choice.domain,choice.label);
+            rows.push(Box::new(button(label,move|s:&mut State,_|s.request(Request::DecideRead{id,choice:Some(choice.clone())}))));
+        }
+        Box::new(el("section",rows).attr("style","display:flex;flex-direction:column;gap:8px;overflow:auto;max-height:85vh"))
+    }else if let Some(browser) = &state.graph {
         browser.render(state)
     } else {
         match &state.frame {
@@ -147,6 +161,8 @@ fn main() {
     hooks.after_wake = Box::new(move |ctx| {
         while let Ok(frame) = rx.try_recv() {
             ctx.runner.update(|s| match frame {
+
+                Some(Frame::ReadPicker(picker))=>s.picker=picker,
                 Some(Frame::RemoteLoading { source, focus }) => {
                     s.route = None;
                     s.remote.origin = Some(source.clone());
@@ -290,6 +306,7 @@ fn main() {
             });
             Init {
                 state: State {
+                    picker:None,
                     frame: None,
                     notice: None,
                     commands: commands.clone(),

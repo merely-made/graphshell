@@ -667,6 +667,61 @@ summary = "Edit workflows in an independently placeable pane"
 amends = ["command-surfaces D26"]
 plans = ["command-surfaces"]
 
+[decisions."command-surfaces D43"]
+title = "Publish meaning (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Publish versioned owner declarations for commands and readings as inspectable data, separately from live providers."
+draws_on = ["stack-components D10", "stack-components D12", "wasm-components D6"]
+amends = ["command-surfaces D1", "command-surfaces D24"]
+plans = ["command-surfaces"]
+stack = true
+
+[decisions."command-surfaces D44"]
+title = "Following an operation (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Follow compatible meaning within one major after checking the saved contract; migrate incompatible changes explicitly."
+draws_on = ["command-surfaces D1"]
+amends = ["command-surfaces D43"]
+plans = ["command-surfaces"]
+stack = true
+
+[decisions."command-surfaces D45"]
+title = "Sharing an operation (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Owners can implement one qualified operation by explicit agreement on meaning, never by matching labels or schemas."
+draws_on = ["command-surfaces D1", "command-surfaces D43"]
+plans = ["command-surfaces"]
+stack = true
+
+[decisions."command-surfaces D46"]
+title = "Offline explanation (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Retain only permitted explanatory metadata when a provider goes away; a saved binding cannot grant access."
+draws_on = ["command-surfaces D41"]
+amends = ["command-surfaces D43"]
+plans = ["command-surfaces"]
+stack = true
+
+[decisions."command-surfaces D47"]
+title = "Select from History or record an example (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Build a draft from permitted history or explicitly record an example in chosen panes and apps."
+draws_on = ["command-surfaces D5", "command-surfaces D42", "pane-workspace D18"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D48"]
+title = "Keep the selection and offer its inputs (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Preserve the selected operations and let the author include proven producers or replace them with typed inputs."
+draws_on = ["command-surfaces D43", "command-surfaces D47", "pane-workspace D14"]
+plans = ["command-surfaces"]
+
 [decisions."common-authoring D1"]
 title = "Separate package (Mark, 2026-12-29)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
@@ -2726,6 +2781,174 @@ summary = "Restore compatible changes when the subject returns and offer pinning
 draws_on = ["command-surfaces D37", "command-surfaces D38", "pane-workspace D16"]
 plans = ["pane-workspace"]
 
+[decisions."personal-meres D1"]
+title = "Applications (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Integrate current data owners without inventing new stores."
+draws_on = ["mere:domain-adoption D8"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D2"]
+title = "Opening and creating (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "A remembered address wins over later changes to the default."
+draws_on = ["mere:reservoir D8"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D3"]
+title = "Permitted graph (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Project what this app may read."
+draws_on = ["mere:reservoir D6", "mere:reservoir D7"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D4"]
+title = "Explicit access (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Following an address and being allowed to view it are different operations."
+draws_on = ["personal-meres D3"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D5"]
+title = "Live owners (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Coordinate the participating applications without claiming a distributed commit."
+draws_on = ["common-authoring D12"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D6"]
+title = "Presence (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Live presence is optional, ephemeral and separate from following."
+draws_on = ["personal-meres D4"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D7"]
+title = "Shared material (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "An invitation alone never grants guest access."
+draws_on = ["common-authoring D8", "personal-meres D4"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D8"]
+title = "Draft authority (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Only the receiving owner may change the offered draft."
+draws_on = ["personal-meres D5"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D9"]
+title = "Portable reading (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Keep native editor ability independent from readability."
+draws_on = ["personal-meres D3"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D10"]
+title = "Hocket (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Browsing never retargets an existing save."
+draws_on = ["personal-meres D2"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D11"]
+title = "Offline recall (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Scope offline material to the original address."
+draws_on = ["personal-meres D2"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D12"]
+title = "Cross-domain reading (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "A domain-wide read requires an explicit grant."
+draws_on = ["personal-meres D4"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D13"]
+title = "Local handoff (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Discover only offers made by local owners."
+draws_on = ["personal-meres D5"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D14"]
+title = "Use together and import (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Browse without moving records, or explicitly import with each owner."
+draws_on = ["personal-meres D3", "mere:reservoir D2"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D15"]
+title = "Import audience (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Block uncertain disclosure and require separate review of new readers."
+draws_on = ["personal-meres D14"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D16"]
+title = "Offers (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Local discovery reveals the available offer, not other drafts."
+draws_on = ["personal-meres D13"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D17"]
+title = "Grant picker (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Choose before disclosure in the trusted viewer."
+draws_on = ["personal-meres D4", "personal-meres D12"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D18"]
+title = "Copying links (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Map only confirmed copies and review links separately."
+draws_on = ["personal-meres D14", "personal-meres D15"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D19"]
+title = "Notebook histories (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Open notebooks side by side without redirecting drafts."
+draws_on = ["personal-meres D2", "mere:reservoir D8"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D20"]
+title = "Source window (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Graphshell hosts Ortet’s byte owner without adding Mere to Ortet."
+draws_on = ["personal-meres D1", "personal-meres D8"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D21"]
+title = "Repeated copies (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "A new version never silently overwrites a prior import."
+draws_on = ["personal-meres D14", "personal-meres D18"]
+plans = ["personal-meres"]
+
 [decisions."platform-qualification D1"]
 title = "Contextual navigation keeps every visit and branch (Mark, 2026-12-03)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_platform_qualification_plan.md"
@@ -3386,6 +3609,85 @@ source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_c
 area = "The stack"
 summary = "Scope stack component execution to Wasmtime (Cranelift / .cwasm and Pulley) and browser jco, citing Genet separately for page WebAssembly."
 draws_on = ["guest-runtime D12", "guest-runtime D13", "stack-components D1"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D31"]
+title = "Vocabulary lifetime (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Share definitions inside each sealed message; persist owner-published meanings separately from local references and live authority."
+draws_on = ["command-surfaces D43"]
+amends = ["stack-components D6", "stack-components D10"]
+plans = ["command-surfaces", "stack-components"]
+stack = true
+
+[decisions."stack-components D32"]
+title = "Peer agreement (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Negotiate projection 1.4 before sealing; keep envelope v1 and the established payload on older sessions."
+draws_on = ["stack-components D24", "stack-components D26"]
+amends = ["stack-components D31"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D33"]
+title = "Compact representation (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Use complete actions and ordered profiles in one local table format, or inline by deterministic size."
+draws_on = ["stack-components D32"]
+amends = ["stack-components D31"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D34"]
+title = "Unfamiliar actions (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "A disclosed action can work live without a catalog; saving requires a verified explicit semantic link."
+draws_on = ["command-surfaces D43", "command-surfaces D44", "command-surfaces D45", "stack-components D31"]
+plans = ["command-surfaces", "stack-components"]
+stack = true
+
+[decisions."stack-components D35"]
+title = "Other data (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Apply typed tables to projections and separately versioned readings while preserving resource independence and capture formats."
+draws_on = ["stack-components D32"]
+amends = ["stack-components D31"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D36"]
+title = "Shared representation (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Share definitions from construction to mounted views and index validated bindings rather than expanding every offer."
+draws_on = ["stack-components D33"]
+amends = ["stack-components D31"]
+plans = ["stack-components"]
+stack = true
+
+[decisions."stack-components D37"]
+title = "Host memory (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Reserve within host budgets using checked sizes and measured headroom, with a low-memory path and atomic refusal."
+draws_on = ["stack-components D23", "stack-components D25"]
+amends = ["stack-components D8"]
+plans = ["guest-runtime", "stack-components"]
+stack = true
+
+[decisions."stack-components D38"]
+title = "Producer cost (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md"
+area = "The stack"
+summary = "Account for production and resume sizing as well as decoding; reuse encoder work without introducing a second CBOR implementation."
+draws_on = ["stack-components D26", "stack-components D36"]
+amends = ["stack-components D33"]
 plans = ["stack-components"]
 stack = true
 

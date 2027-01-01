@@ -8,6 +8,9 @@ use catchment::{HomeAccess, Replication};
 use chirograph::{PortableCardV1, ResourceRequest};
 use graphshell_endpoint::{PresentationSource, ProjectionCatalog, ProjectionSource};
 
+#[path = "personal_meres_fleet.rs"]
+mod fleet;
+
 const OWNED: &str = "chosen-music";
 
 struct Side {
@@ -74,6 +77,16 @@ impl Side {
         DomainClient::over(open, OWNED, "woodshed".into())
     }
     async fn facts(&self, r: &MereRecord) -> Reading {
+        self.projection(r).await.2
+    }
+    async fn projection(
+        &self,
+        r: &MereRecord,
+    ) -> (
+        ResidentEndpointSession,
+        chirograph::ProjectionSnapshot,
+        Reading,
+    ) {
         let mut endpoint = self
             .catalog
             .update(|c| c.open("reservoir", &context("woodshed")))
@@ -98,7 +111,7 @@ impl Side {
         let view = endpoint.snapshot(request).unwrap();
         let bytes = endpoint
             .resource(ResourceRequest {
-                session: view.session,
+                session: view.session.clone(),
                 resource: view
                     .presentation
                     .offers
@@ -111,7 +124,11 @@ impl Side {
             .unwrap()
             .bytes;
         let card: PortableCardV1 = serde_json::from_slice(&bytes).unwrap();
-        serde_json::from_str(&card.values[1].value).unwrap()
+        (
+            endpoint,
+            view,
+            serde_json::from_str(&card.values[1].value).unwrap(),
+        )
     }
     async fn close(self) {
         self.routes.close_domains().await.unwrap();

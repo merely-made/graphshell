@@ -10,14 +10,14 @@ use serde::{Serialize, de::DeserializeOwned};
 use sporran::wallet_store::{load_persona_wallet, save_persona_wallet};
 use std::net::Ipv4Addr;
 
-fn send(label: &str, value: impl Serialize) {
+pub(in crate::sync) fn send(label: &str, value: impl Serialize) {
     use std::io::Write;
     println!("HISTORY-FLEET {label} {}", serde_json::to_string(&value).unwrap());
     std::io::stdout().flush().unwrap();
 }
 
 /// Waits off the runtime, so the network keeps serving the other machine.
-async fn receive<T: DeserializeOwned + Send + 'static>() -> T {
+pub(in crate::sync) async fn receive<T: DeserializeOwned + Send + 'static>() -> T {
     tokio::task::spawn_blocking(|| {
         let mut line = String::new();
         std::io::stdin().read_line(&mut line).unwrap();
@@ -33,7 +33,7 @@ fn lan(name: &str) -> Ipv4Addr {
     ip
 }
 
-async fn connect(owner: bool, person: &InMemoryProvider, root: &Path) -> Device {
+pub(in crate::sync) async fn connect(owner: bool, person: &InMemoryProvider, root: &Path) -> Device {
     let (bind, peer_ip) = (lan("MERE_HISTORY_FLEET_BIND"), lan("MERE_HISTORY_FLEET_PEER"));
     let persona = PersonaId::for_master(&person.master_public_key().to_bytes());
     let (custody, wallet) = custody_for(&root.join("custody"), person);
