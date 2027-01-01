@@ -10,6 +10,8 @@ pub struct GraphGuestAccess {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Grant {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items: Option<shared_view::Items>,
     pub invitation: Invitation,
     pub revocation: Option<SignedDelegationRevocation>,
     pub permissions: Permissions,
@@ -39,6 +41,14 @@ impl Grant {
     }
     fn check(&self, owner: [u8; 32], graph: SessionId) -> Result<(), String> {
         let invite = &self.invitation;
+        if self.items.as_ref().is_some_and(|ids| {
+            ids.is_empty()
+                || ids.len() > MAX_NODES
+                || invite.write
+                || self.permissions != Permissions::default()
+        }) {
+            return Err("invalid item invitation".into());
+        }
         invite.check(&TERMS)?;
         if invite.owner.root() != owner
             || invite.guest.root() == owner
@@ -89,6 +99,7 @@ pub(super) async fn read_saved<B: muniment::Backend>(
     if saved.version == 1 && saved.members.is_empty() {
         if let Some(invitation) = saved.invitation.take() {
             saved.members.push(Grant {
+                items: None,
                 permissions: Permissions::default(),
                 invitation,
                 revocation: saved.revocation.take(),
@@ -150,6 +161,36 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
         write: bool,
         expires: u64,
     ) -> Result<Invitation, String> {
+        self.invite_scope(signer, guest, write, expires, None).await
+    }
+
+    pub async fn invite_items(
+        &mut self,
+        signer: &dyn Signer,
+        guest: Contact,
+        items: shared_view::Items,
+        expires: u64,
+    ) -> Result<Invitation, String> {
+        let graph = self.read_graph().graph;
+        if items.is_empty()
+            || items.len() > MAX_NODES
+            || items
+                .iter()
+                .any(|id| graph.get_node_key_by_id(*id).is_none())
+        {
+            return Err("Select available items in this graph.".into());
+        }
+        self.invite_scope(signer, guest, false, expires, Some(items))
+            .await
+    }
+    async fn invite_scope(
+        &mut self,
+        signer: &dyn Signer,
+        guest: Contact,
+        write: bool,
+        expires: u64,
+        items: Option<shared_view::Items>,
+    ) -> Result<Invitation, String> {
         guest.check(&TERMS)?;
         if signer.master_public_key().to_bytes() != self.saved.owner
             || guest.root() == self.saved.owner
@@ -161,7 +202,10 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
             g.invitation.guest.root() == guest.root() || g.invitation.guest.peer() == guest.peer()
         }) {
             if current.active(now) {
-                if current.invitation.guest == guest && current.invitation.write == write {
+                if current.invitation.guest == guest
+                    && current.invitation.write == write
+                    && current.items == items
+                {
                     return Ok(current.invitation.clone());
                 }
                 return Err("end this guest's access before changing their invitation".into());
@@ -184,6 +228,7 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
             .members
             .retain(|g| g.invitation.guest.root() != invitation.guest.root());
         saved.members.push(Grant {
+            items,
             invitation: invitation.clone(),
             revocation: None,
             permissions: Permissions::default(),
@@ -228,6 +273,7 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
         let revocation = grant.invitation.revoke(signer, now_ms())?;
         grant.revocation = Some(revocation.clone());
         self.save(saved).await?;
+        self.room.leave(person, None);
         self.active.disconnect(person, None);
         Ok(revocation)
     }
@@ -258,6 +304,9 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
             .iter_mut()
             .find(|g| g.active(now_ms()) && g.invitation.guest.root() == person)
             .ok_or("no active guest invitation")?;
+        if grant.items.is_some() {
+            return Err("An item invitation has no session permissions.".into());
+        }
         permissions.check(grant.invitation.write)?;
         grant.permissions = permissions;
         self.save(saved).await?;
@@ -280,6 +329,9 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
 
     pub(super) fn guest(&self, peer: [u8; 32], write: bool) -> Result<[u8; 32], String> {
         let grant = self.member(peer)?;
+        if write && grant.items.is_some() {
+            return Err("Selected items are read only.".into());
+        }
         grant
             .invitation
             .guest_access(peer, write, grant.revocation.is_some(), now_ms())

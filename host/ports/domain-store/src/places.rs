@@ -9,6 +9,7 @@ pub use crate::choices::{Location, book};
 use crate::client::Client;
 use crate::common::{Change, History, Reading};
 use mere_places::Row;
+pub use mere_places::shared;
 pub use mere_places::{Action, Model};
 use ostiary::app_admission::AppId;
 use ostiary::declaration::AppDeclaration;
@@ -46,6 +47,7 @@ enum Request {
     Read,
     Create(String),
     Default(Location),
+    Inspect(Location, Reference),
     Submit(Reading, Change),
 }
 type Answer = Result<State, String>;
@@ -147,7 +149,11 @@ impl Panel {
                 self.selected = None;
                 self.model = Model {
                     shown: true,
-                    notice: reason,
+                    notice: if reason.starts_with("transport failed:") {
+                        "Djinn is unavailable. Your current workspace is unchanged. Refresh when connected.".into()
+                    } else {
+                        reason
+                    },
                     ..Default::default()
                 };
             },
@@ -273,6 +279,7 @@ impl Panel {
                     | Action::Search(_)
                     | Action::Select(_)
                     | Action::Expand
+                    | Action::Inspect
                     | Action::EndRead
             )
         {
@@ -354,6 +361,14 @@ impl Panel {
                 self.model.search = t;
                 self.skip = 0;
                 self.render();
+            },
+            Action::Inspect if self.model.together.is_empty() => {
+                let selected = self.selected?;
+                if let Some(reader) = &self.reader {
+                    let _ = reader.1.try_send(selected);
+                } else {
+                    self.request(here, Request::Inspect(here?, selected));
+                }
             },
             Action::Expand => {
                 self.model.expanded = !self.model.expanded;
@@ -466,6 +481,11 @@ async fn load(
             here = Some(Location { persona, home });
             choices = client.locations().await?;
             notice = "Created on this device. Choose Open to use it.".into();
+        },
+        Request::Inspect(location, item) => {
+            choices.confirm(location)?;
+            client.inspect(location.home, item, false).await?;
+            notice = "Opened the owner's viewer. Access here is unchanged.".into();
         },
         Request::Submit(seen, change) => {
             choices.confirm(Location {

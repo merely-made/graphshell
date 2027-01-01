@@ -39,6 +39,9 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
             .filter(|(id, m)| *id == lease && m.expires > now_ms())
             .ok_or("Browser invitation ended")?;
         let mut data = self.owner_data();
+        // An independently invited browser is not the owner reviewing
+        // item proposals. Its negotiated presence is the parts view.
+        data.live = Default::default();
         data.guest = Some(hex(&person));
         data.access = if member.editor { "editor" } else { "reader" }.into();
         data.parts = Some(self.part_view_for(person, member.permissions));

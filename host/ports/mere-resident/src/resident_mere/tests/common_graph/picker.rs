@@ -44,6 +44,9 @@ pub(super) async fn verify(f: &Fixture, endpoint: &str, home: HomeId) {
     let granted = reader.temporary_read().await.unwrap().unwrap();
     assert_eq!(granted.facts.len(), 1);
     assert_eq!(granted.facts[0].label, item.label);
+    let selected = granted.facts[0].reference;
+    reader.inspect(home, selected, true).await.unwrap();
+    assert!(reader.inspect(home, selected, false).await.is_err());
     assert!(matches!(
         granted.edges.as_slice(),
         [Edge::Restricted { .. }]
@@ -54,6 +57,7 @@ pub(super) async fn verify(f: &Fixture, endpoint: &str, home: HomeId) {
     );
     let mut another = connect().await.unwrap();
     assert!(another.read(home).await.unwrap().reading.facts.is_empty());
+    assert!(another.inspect(home, selected, true).await.is_err());
     assert!(
         another.temporary_read().await.is_err(),
         "same app, different connection"
@@ -83,6 +87,7 @@ pub(super) async fn verify(f: &Fixture, endpoint: &str, home: HomeId) {
         .unwrap();
     assert!(another.temporary_read().await.is_err());
     assert!(reader.temporary_read().await.is_err());
+    assert!(reader.inspect(home, selected, true).await.is_err());
     reader.close().await.unwrap();
     another.close().await.unwrap();
 }

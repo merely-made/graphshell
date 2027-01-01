@@ -153,7 +153,7 @@ impl Activities {
         }
         let invites = matches!(
             request,
-            control::Request::Invite { .. } | control::Request::Browser { editor: Some(_), .. }
+            control::Request::InviteItems { .. } | control::Request::Invite { .. } | control::Request::Browser { editor: Some(_), .. }
         );
         if invites && !activity.identity.listed() {
             return Err("this machine is no longer on your list, so it can't invite".into());
@@ -179,6 +179,15 @@ impl Activities {
                     String::new()
                 })
             },
+            control::Request::InviteItems {guest,items,revision,epoch,..}=>{
+                let current=owner.owner_data();
+                if revision!=current.revision||epoch!=current.epoch{return Err("Review the current items again.".into())}
+                issued=Some(run(owner.invite_items(&*activity.identity,guest,items,coop::now_ms()+24*60*60*1000))?);
+            }
+            control::Request::SharedView{revision,epoch,change,..}=>{
+                if epoch!=owner.owner_data().epoch{return Err("The session changed.".into())}
+                run(owner.owner_view_change(chirograph::ProjectionSession("owner".into()),revision,change))?;
+            }
             control::Request::Invite { guest, write, .. } => {
                 issued=Some(run(owner.invite(
                     &*activity.identity,

@@ -32,6 +32,7 @@ pub use endpoint::Endpoint;
 pub mod control;
 pub mod network;
 pub mod parts;
+pub mod shared_view;
 pub const LABEL: &str = "coop";
 pub const DOMAIN: &str = "mere.graphshell";
 pub const EDIT_INTENT: &str = "graphshell.coop.edit/v1";
@@ -110,6 +111,7 @@ pub struct Owner<B> {
     access_guard: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
     saved: Saved,
     active: parts::Active,
+    room: shared_view::Room,
 }
 pub type SharedOwner<B> = Arc<Mutex<Owner<B>>>;
 impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
@@ -158,6 +160,7 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
             authority,
             access_guard: None,
             active: Default::default(),
+            room: Default::default(),
             saved,
         })
     }
@@ -234,7 +237,10 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
                     "uninvited"
                 })
                 .into(),
-            parts: Some(self.part_view(member)),
+            live: self.visible_room(member, &reading.graph),
+            parts: member
+                .is_none_or(|g| g.items.is_none())
+                .then(|| self.part_view(member)),
             epoch: self.epoch(),
             revision: reading.revision,
             nodes: reading
@@ -269,6 +275,13 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
     pub fn guest_data(&self, peer: [u8; 32]) -> Result<Data, String> {
         self.guest(peer, false)?;
         let mut data = self.data(Some(self.member(peer)?));
+        if let Some(items) = &self.member(peer)?.items {
+            data.nodes.retain(|node| items.contains(&node.id));
+            data.relations
+                .retain(|edge| items.contains(&edge.from) && items.contains(&edge.to));
+            data.authors.clear();
+            return Ok(data);
+        }
         if self.guest(peer, true).is_ok() {
             data.record_actions = data
                 .nodes
@@ -369,6 +382,8 @@ pub struct Data {
     pub record_actions: Vec<RecordAction>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parts: Option<parts::View>,
+    #[serde(default, skip_serializing_if = "shared_view::View::empty")]
+    pub live: shared_view::View,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RecordAction {

@@ -2,8 +2,7 @@ use super::*;
 impl Panel {
     pub(super) fn render(&mut self) {
         let m = &mut self.model;
-        m.other_domains =
-            !m.temporary && m.together.is_empty() && !m.temporary && self.linking.is_none();
+        m.other_domains = !m.temporary && m.together.is_empty() && self.linking.is_none();
         m.rows.clear();
         m.coverage.clear();
         m.current = None;

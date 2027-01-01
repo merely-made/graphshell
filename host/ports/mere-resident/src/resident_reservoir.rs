@@ -39,6 +39,7 @@ pub use graphshell_door::domain_door::{
 pub(crate) mod homes;
 pub(crate) mod mesh;
 pub mod common;
+pub mod copies;
 pub mod client;
 pub mod choices;
 pub mod live;

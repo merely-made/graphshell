@@ -64,6 +64,7 @@ pub(super) fn opener(
             refresh.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             let mut previous = None::<Frame>;
             let mut previous_status = None;
+            let mut imports=mere_resident::resident_reservoir::copies::Desk::default();
             let mut previous_pick=None;
             let mut previous_friends = None;
             let mut last_remote_read = None::<tokio::time::Instant>;
@@ -104,6 +105,20 @@ pub(super) fn opener(
                     line = requests.next_line() => {
                         let Ok(Some(line)) = line else { break; };
                         match serde_json::from_str::<Request>(&line) {
+                            Ok(Request::Copies(reply)) => {
+                                notice=Some(match (reader(),routes.as_ref()){
+                                    (Some(owner),Some(routes))=>{
+                                        match remote.as_ref().map(|r|r.possible_readers()).transpose(){
+                                            Ok(readers)=>{
+                                                imports.readers(readers.unwrap_or_default());
+                                                imports.respond(&owner,routes,reply).await.map(Frame::Copies).unwrap_or_else(Frame::Notice)
+                                            }
+                                            Err(reason)=>Frame::Notice(reason)
+                                        }
+                                    },
+                                    _=>Frame::Notice("The owner is unavailable.".into()),
+                                });
+                            }
                             Ok(Request::Read(next)) => {
                                 route = None;
                                 lease = None;
@@ -431,74 +446,9 @@ async fn send(pipe: &mut tokio::process::ChildStdin, frame: &Frame) -> bool {
     pipe.write_all(&bytes).await.is_ok()
 }
 
-async fn snapshot(
-    page: &Page,
-    reservoir: Option<ResidentReservoir>,
-    routes: Option<&MereRoutes>,
-) -> Frame {
-    let records = match reservoir {
-        Some(reservoir) => reservoir.meres().await.ok(),
-        None => None,
-    };
-    let Page::Focus(focus) = page else {
-        return Frame::Browse(records.map(|rows| {
-            rows.into_iter()
-                .map(|m| CatalogEntry {
-                    domain: m.domain,
-                    id: m.id,
-                })
-                .collect()
-        }));
-    };
-    let mut apps = None;
-    let mut people = focus.graph.map(|_| ("this graph".into(), None));
-    let mut available = false;
-    if let (Some(mere), Some(routes)) = (
-        records
-            .as_ref()
-            .and_then(|rows| rows.iter().find(|m| matches_focus(focus, m))),
-        routes,
-    ) {
-        apps = routes.owner_panel_apps(mere).await.ok().map(|rows| {
-            rows.into_iter()
-                .map(|r| {
-                    format!(
-                        "{} ({})",
-                        r.application,
-                        match (r.explicit, r.ambient) {
-                            (true, true) => "direct and ambient",
-                            (false, true) => "ambient",
-                            _ => "direct",
-                        }
-                    )
-                })
-                .collect()
-        });
-        available = apps.is_some();
-        if let Some(id) = focus.graph
-            && let Ok(graph) = routes.owner_panel_graph(mere, id).await
-        {
-            people = Some((
-                graph.name,
-                Some(
-                    graph
-                        .guest
-                        .into_iter()
-                        .map(|(who, edit)| {
-                            format!("{who} ({})", if edit { "can edit" } else { "can read" })
-                        })
-                        .collect(),
-                ),
-            ));
-        }
-    }
-    Frame::Focus {
-        focus: focus.clone(),
-        apps,
-        people,
-        available,
-    }
-}
+#[path = "owner_window/summary.rs"]
+mod summary;
+use summary::snapshot;
 
 struct OpenRoute {
     generation: u64,
