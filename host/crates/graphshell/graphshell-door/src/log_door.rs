@@ -7,6 +7,7 @@ mod held;
 
 pub use client::{LogDoorClient, LogDoorError};
 pub use held::{HeldLog, LogTurn, LogUse};
+pub use catchment::HomeId;
 
 pub const LOG_CALL_INTENT: &str = "log.call";
 pub const LOG_BUSY: &str = "another application is changing this history";

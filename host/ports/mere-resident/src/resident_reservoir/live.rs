@@ -128,6 +128,8 @@ struct Message {
 }
 #[derive(Serialize, Deserialize, Debug)]
 enum Op {
+    RequestRead(catchment::HomeId),
+    ReadGranted,
     Share(String),
     List,
     Pull(Uuid),
@@ -140,6 +142,7 @@ enum Op {
 }
 #[derive(Serialize, Deserialize, Debug)]
 enum Out {
+    Granted(Option<super::common::Reading>),
     Offered(Uuid),
     Choices(Vec<Listing>),
     Wait,
@@ -154,6 +157,20 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 impl Client {
+    pub async fn request_read(&mut self, home: catchment::HomeId) -> Result<(), String> {
+        self.0.open_session().await.map_err(err)?;
+        match self.exchange(Op::RequestRead(home)).await? {
+            Out::Ack => Ok(()),
+            _ => Err("Missing reader".into()),
+        }
+    }
+    pub async fn temporary_read(&mut self) -> Result<Option<super::common::Reading>, String> {
+        match self.exchange(Op::ReadGranted).await? {
+            Out::Granted(view) => Ok(view),
+            _ => Err("Missing grant".into()),
+        }
+    }
+
     async fn exchange(&mut self, action: Op) -> Result<Out, String> {
         let nonce = Uuid::new_v4();
         let payload = chirograph::wire::encode(&Message {

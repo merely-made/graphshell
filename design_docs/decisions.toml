@@ -2885,6 +2885,46 @@ summary = "Local discovery reveals the available offer, not other drafts."
 draws_on = ["personal-meres D13"]
 plans = ["personal-meres"]
 
+[decisions."personal-meres D17"]
+title = "Grant picker (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Choose before disclosure in the trusted viewer."
+draws_on = ["personal-meres D4", "personal-meres D12"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D18"]
+title = "Copying links (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Map only confirmed copies and review links separately."
+draws_on = ["personal-meres D14", "personal-meres D15"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D19"]
+title = "Notebook histories (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Open notebooks side by side without redirecting drafts."
+draws_on = ["personal-meres D2", "mere:reservoir D8"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D20"]
+title = "Source window (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Graphshell hosts Ortet’s byte owner without adding Mere to Ortet."
+draws_on = ["personal-meres D1", "personal-meres D8"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D21"]
+title = "Repeated copies (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "A new version never silently overwrites a prior import."
+draws_on = ["personal-meres D14", "personal-meres D18"]
+plans = ["personal-meres"]
+
 [decisions."platform-qualification D1"]
 title = "Contextual navigation keeps every visit and branch (Mark, 2026-12-03)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_platform_qualification_plan.md"

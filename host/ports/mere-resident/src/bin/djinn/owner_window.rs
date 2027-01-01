@@ -9,6 +9,9 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::watch;
 #[path = "owner_window/remote_reads.rs"]
 mod remote_reads;
+#[path = "owner_window/friends.rs"]
+mod friends;
+use friends::friend_command;
 use mere_overmap::owner_window::FriendReadingControl;
 use mere_resident::friend_reading::FriendReading;
 
@@ -61,6 +64,7 @@ pub(super) fn opener(
             refresh.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             let mut previous = None::<Frame>;
             let mut previous_status = None;
+            let mut previous_pick=None;
             let mut previous_friends = None;
             let mut last_remote_read = None::<tokio::time::Instant>;
             let mut lease = None::<remote_reads::Lease>;
@@ -111,6 +115,11 @@ pub(super) fn opener(
                                 search = None;
                                 last_matches = None;
                             }
+                            Ok(Request::DecideRead{id,choice})=>{
+                                if let (Some(reservoir),Some(routes))=(reader(),routes.as_ref()){
+                                    if let Err(why)=reservoir.decide_pick(routes,id,choice).await{notice=Some(Frame::Notice(why));}
+                                }
+                            }
                             Ok(Request::Search { focus, query }) => {
                                 search = match &page {
                                     Page::Graph(active) | Page::RemoteGraph { focus: active, .. }
@@ -159,6 +168,14 @@ pub(super) fn opener(
                         }
                     }
                     _ = refresh.tick() => {}
+                }
+                let pick=match (reader(),routes.as_ref()){
+                    (Some(reservoir),Some(routes))=>reservoir.pending_pick(routes).await,
+                    _=>None,
+                };
+                if pick!=previous_pick{
+                    if !send(&mut output,&Frame::ReadPicker(pick.clone())).await{break}
+                    previous_pick=pick;
                 }
                 let status = match remote.as_ref() {
                     Some(service) => service.status().await,
@@ -316,30 +333,6 @@ pub(super) fn opener(
         });
         Ok(())
     })
-}
-
-async fn friend_command(service: &Arc<FriendReading>, op: FriendReadingControl) -> Result<Frame, String> {
-    let message = match op {
-        FriendReadingControl::Enable(true) => {
-            service.enable(true).await?;
-            "This computer now reads Gemini pages for friends you give a permission."
-        },
-        FriendReadingControl::Enable(false) => {
-            service.enable(false).await?;
-            "This computer no longer reads pages for friends."
-        },
-        FriendReadingControl::Permit(asking) => {
-            return Ok(Frame::Export {
-                name: "gemini-reading-permission.json".into(),
-                bytes: service.issue(&asking).await?,
-            });
-        },
-        FriendReadingControl::Withdraw(id) => {
-            service.withdraw(&id)?;
-            "Permission withdrawn."
-        },
-    };
-    Ok(Frame::Notice(message.into()))
 }
 
 async fn remote_command(

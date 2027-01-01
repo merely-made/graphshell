@@ -1,5 +1,9 @@
 //! Application binding for the shared picker. Browsing does not switch
 //! the owner's working store. Only Event::Open asks it to admit a change.
+mod access;
+mod combined;
+mod joint;
+mod rows;
 use crate::choices::{Choices, Opening};
 pub use crate::choices::{Location, book};
 use crate::client::Client;
@@ -21,6 +25,7 @@ pub enum Event {
 
 #[derive(Clone)]
 struct Config {
+    together: Vec<Location>,
     app: String,
     endpoint: String,
     declaration: AppDeclaration,
@@ -48,6 +53,8 @@ type Pending = Arc<Mutex<mpsc::Receiver<Answer>>>;
 
 #[derive(Default, Clone)]
 pub struct Panel {
+    reader: Option<access::Lease>,
+    run: Option<joint::Run>,
     config: Option<Config>,
     state: Option<State>,
     pending: Option<Pending>,
@@ -96,6 +103,7 @@ impl Panel {
     ) {
         *self = Self {
             config: Some(Config {
+                together: vec![],
                 app: app.into(),
                 endpoint,
                 declaration,
@@ -113,6 +121,12 @@ impl Panel {
         self.request(active, Request::Read);
     }
     pub fn poll(&mut self) -> bool {
+        if self.poll_access() {
+            return true;
+        }
+        if self.poll_tools() {
+            return true;
+        }
         let result = match &self.pending {
             None => return false,
             Some(pending) => pending.lock().unwrap_or_else(|e| e.into_inner()).try_recv(),
@@ -138,6 +152,12 @@ impl Panel {
                 };
             },
             Ok(state) => {
+                self.model.together = self
+                    .config
+                    .iter()
+                    .flat_map(|c| c.together.iter())
+                    .filter_map(|l| state.choices.homes.iter().position(|h| h.0 == l.home))
+                    .collect();
                 self.model.notice = state.notice.clone();
                 self.model.browsing = state
                     .browsing
@@ -244,6 +264,30 @@ impl Panel {
     }
 
     pub fn act(&mut self, action: Action) -> Option<Event> {
+        if self.reader.is_some()
+            && !matches!(
+                action,
+                Action::Close
+                    | Action::More
+                    | Action::Back
+                    | Action::Search(_)
+                    | Action::Select(_)
+                    | Action::Expand
+                    | Action::EndRead
+            )
+        {
+            return None;
+        }
+        if self.visible()
+            && self.pending.is_none()
+            && let Action::Tool(a) = action
+        {
+            self.tool(a);
+            return None;
+        }
+        if self.model.tools.is_some() {
+            return None;
+        }
         if action == Action::Close {
             *self = Self {
                 wake: self.wake.clone(),
@@ -257,11 +301,19 @@ impl Panel {
         let here = self.state.as_ref().and_then(|s| s.browsing);
         let data = self.state.as_ref().and_then(|s| s.reading.as_ref());
         match action {
+            Action::Other if self.model.other_domains => {
+                self.request_access(here?);
+            },
+            Action::EndRead if self.reader.is_some() => {
+                self.end_read("Temporary access closed.".into());
+                self.request(here, Request::Read)
+            },
             Action::Refresh => {
                 self.linking = None;
                 self.request(here, Request::Read);
             },
             Action::Browse(i) => {
+                self.config.as_mut()?.together.clear();
                 let choices = &self.state.as_ref()?.choices;
                 let address = Location {
                     persona: choices.persona,
@@ -273,10 +325,21 @@ impl Panel {
                 self.model.search = Default::default();
                 self.request(Some(address), Request::Read);
             },
+            Action::Together(i) => self.combine(i),
+            Action::Open
+            | Action::Default
+            | Action::BeginLink
+            | Action::Withdraw(_)
+            | Action::Link
+                if !self.model.together.is_empty() =>
+            {
+                return None;
+            },
             Action::Open => return Some(Event::Open(here?)),
             Action::Default => self.request(here, Request::Default(here?)),
             Action::Name(t) => self.model.name = t,
             Action::Create => {
+                self.config.as_mut()?.together.clear();
                 let text = self.model.name.text().trim().to_owned();
                 if text.is_empty() {
                     self.model.notice = "Name the new Mere.".into();
@@ -374,102 +437,7 @@ impl Panel {
         let label = &choices.homes.iter().find(|(id, _)| *id == location.home)?.1;
         (choices.homes.iter().filter(|(_, n)| n == label).count() == 1).then_some(label.as_str())
     }
-
-    fn render(&mut self) {
-        let m = &mut self.model;
-        m.rows.clear();
-        m.coverage.clear();
-        m.current = None;
-        m.can_edit = false;
-        m.prev = false;
-        m.next = false;
-        m.linking = self.linking.as_ref().map(|l| l.2.clone());
-        let Some(reading) = self.state.as_ref().and_then(|s| s.reading.as_ref()) else {
-            return;
-        };
-        if reading.incomplete {
-            m.coverage
-                .push("Some items are restricted or unavailable.".into());
-        }
-        for owner in &reading.owners {
-            let mode = match owner.history {
-                History::Local => "this device",
-                History::Personal => "personal mesh",
-                History::Unavailable => "unavailable",
-            };
-            m.coverage.push(format!("{} · {mode}", owner.domain));
-        }
-        let label = |i: usize| format!("{} · {}", reading.facts[i].label, reading.facts[i].domain);
-        if let Some(i) = reading
-            .facts
-            .iter()
-            .position(|f| Some(f.reference) == self.selected)
-        {
-            m.current = Some(label(i));
-            let local = reading
-                .owners
-                .iter()
-                .any(|owner| owner.domain == reading.facts[i].domain);
-            m.can_edit = self
-                .linking
-                .as_ref()
-                .map_or(local, |s| s.0 != reading.facts[i].reference);
-        } else {
-            m.expanded = true;
-        }
-        let mut rows = Vec::new();
-        if m.expanded {
-            let needle = m.search.text().to_lowercase();
-            for i in 0..reading.facts.len() {
-                let title = label(i);
-                if title.to_lowercase().contains(&needle) {
-                    rows.push(Row {
-                        label: title,
-                        related: Some(i),
-                        withdraw: None,
-                    });
-                }
-            }
-        } else if let Some(selected) = self.selected {
-            for (i, edge) in reading.edges.iter().enumerate() {
-                match edge {
-                    Edge::Restricted { source } if *source == selected => rows.push(Row {
-                        label: "Restricted target".into(),
-                        ..Default::default()
-                    }),
-                    Edge::Visible(a) if a.source == selected || a.target == selected => {
-                        let outgoing = a.source == selected;
-                        let other = if outgoing { a.target } else { a.source };
-                        if let Some(j) = reading.facts.iter().position(|f| f.reference == other) {
-                            rows.push(Row {
-                                label: format!("{} {}", if outgoing { "→" } else { "←" }, label(j)),
-                                related: Some(j),
-                                withdraw: outgoing.then_some(i),
-                            });
-                        }
-                    },
-                    _ => {},
-                }
-            }
-        }
-        if rows.is_empty() {
-            rows.push(Row {
-                label: if m.expanded {
-                    "No matching items."
-                } else {
-                    "No visible links."
-                }
-                .into(),
-                ..Default::default()
-            });
-        }
-        self.skip = self.skip.min((rows.len().saturating_sub(1) / PAGE) * PAGE);
-        m.prev = self.skip > 0;
-        m.next = rows.len() > self.skip + PAGE;
-        m.rows = rows.into_iter().skip(self.skip).take(PAGE).collect();
-    }
 }
-
 const PAGE: usize = 20;
 
 async fn load(
@@ -527,7 +495,11 @@ async fn load(
     let browsing = choices.confirm(preferred).ok();
     let reading = if let Some(at) = browsing {
         match client.read(at.home).await {
-            Ok(view) => Some(view.reading),
+            Ok(view) => {
+                let mut reading = view.reading;
+                combined::collect(client, &mut reading, &choices, &config.together).await?;
+                Some(reading)
+            },
             Err(reason) => {
                 notice = format!("{notice} Could not load the graph: {reason}");
                 None

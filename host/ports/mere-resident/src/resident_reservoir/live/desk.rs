@@ -36,6 +36,7 @@ impl Desk {
         let mut offers = self.0.lock().map_err(|_| GONE)?;
         offers.retain(|_, o| o.expires > Instant::now());
         let target = match op {
+            Op::RequestRead(_) | Op::ReadGranted => return Err(GONE.into()),
             Op::Share(text) => {
                 if !label(&text)
                     || offers.len() >= 64
@@ -204,10 +205,14 @@ impl ReservoirEndpoint {
         if m.schema != SCHEMA {
             return Err(GONE.into());
         }
-        let answer = self
-            .shared
-            .desk
-            .handle(self.connection, app.as_str(), m.action)?;
+        let answer = match m.action {
+            Op::RequestRead(home) => {
+                self.ask_pick(home)?;
+                Out::Ack
+            },
+            Op::ReadGranted => Out::Granted(self.run(self.read_pick())?),
+            op => self.shared.desk.handle(self.connection, app.as_str(), op)?,
+        };
         self.response = Some(CardValueV1 {
             label: format!("{SCHEMA}/{}", m.nonce),
             value: serde_json::to_string(&answer).map_err(err)?,

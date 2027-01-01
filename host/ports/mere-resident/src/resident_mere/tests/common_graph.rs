@@ -496,9 +496,12 @@ async fn named_home_and_links_round_trip_over_the_application_door() {
     assert!(matches!(view.edges.as_slice(), [Edge::Visible(_)]));
     again.close().await.unwrap();
     local_live_round_trip(&endpoint).await;
+    picker::verify(&f,&endpoint,personal).await;
     service.abort();
     let _ = service.await;
 }
+
+mod picker;
 
 async fn local_live_round_trip(endpoint: &str) {
     use crate::resident_reservoir::live::{

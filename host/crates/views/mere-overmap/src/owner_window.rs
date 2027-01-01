@@ -56,8 +56,26 @@ pub enum Page {
     RemoteGraph { source: String, focus: Focus },
 }
 
+/// Only the trusted viewer receives these candidates, over its private
+/// stdio channel. Application requests contain neither names nor IDs.
+#[derive(Clone,Debug,PartialEq,Eq,Serialize,Deserialize)]
+pub struct Pick{
+    pub id:uuid::Uuid,
+    pub app:String,
+    pub home:String,
+    pub alternatives:Vec<Alternative>,
+}
+#[derive(Clone,Debug,PartialEq,Eq,Serialize,Deserialize)]
+pub struct Alternative{
+    pub store:MereId,
+    pub domain:String,
+    pub item:Option<pandect::common_graph::Reference>,
+    pub label:String,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub enum Request {
+    DecideRead {id:uuid::Uuid,choice:Option<Alternative>},
     Read(Page),
     Search { focus: Focus, query: String },
     RemoteSearch { source: String, query: String },
@@ -187,6 +205,7 @@ impl SavedGraph {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Frame {
+    ReadPicker(Option<Pick>),
     Reveal,
     Focus {
         focus: Focus,

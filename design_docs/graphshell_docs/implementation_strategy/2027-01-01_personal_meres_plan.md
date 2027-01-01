@@ -73,6 +73,26 @@ This is integration, not another storage or editing protocol.
 
   Links: area The stack · draws on personal-meres D13 · plans personal-meres · summary Local discovery reveals the available offer, not other drafts.
 
+- **D17. Grant picker (Mark, 2027-01-01).** Refines personal-meres D12. “Open the trusted Mere viewer to choose the item or permitted domain. Return just that temporary read grant to the requesting app. (Recommended)”
+
+  Links: area The stack · draws on personal-meres D12, personal-meres D4 · plans personal-meres · summary Choose before disclosure in the trusted viewer.
+
+- **D18. Copying links (Mark, 2027-01-01).** Refines personal-meres D14 and D15. “Create fresh identities. Offer links between confirmed copies in review. Keep other links at the source unless explicitly included as cross-Mere references. (Recommended)”
+
+  Links: area The stack · draws on personal-meres D14, personal-meres D15 · plans personal-meres · summary Map only confirmed copies and review links separately.
+
+- **D19. Notebook histories (Mark, 2027-01-01).** Applies personal-meres D2. “Keep each open draft and clip destination bound to its original Mere. Let people open another notebook alongside it through its owning provider. (Recommended)”
+
+  Links: area The stack · draws on personal-meres D2, mere:reservoir D8 · plans personal-meres · summary Open notebooks side by side without redirecting drafts.
+
+- **D20. Source window (Mark, 2027-01-01).** Applies personal-meres D1 and D8. “Put the source window and its offer, comparison, undo and Save in Graphshell using Ortet’s existing file owner. Keep raw Ortet independent. (Recommended)”
+
+  Links: area The stack · draws on personal-meres D1, personal-meres D8 · plans personal-meres · summary Graphshell hosts Ortet’s byte owner without adding Mere to Ortet.
+
+- **D21. Repeated copies (Mark, 2027-01-01).** Refines personal-meres D18. “Recognize the same confirmed source version where the owner has evidence. Offer an explicit new copy for a later version, keeping previous imports untouched. (Recommended)”
+
+  Links: area The stack · draws on personal-meres D18, personal-meres D14 · plans personal-meres · summary A new version never silently overwrites a prior import.
+
 ## Phases and done-conditions
 
 ### Physical mesh
@@ -136,3 +156,19 @@ Keep ordinary commands and independent single-role tools intact.
   A live owner still confirms both disclosure and exact draft changes.
   Exercised the local application door, including a spent offer. Product
   mounts, invocation review and invitations require separate checks.
+- 2027-01-01. Added the [joint controller](../../../host/ports/domain-store/src/places/joint.rs)
+  and [combined view](../../../host/ports/domain-store/src/places/combined.rs).
+  Linux exercised the actual two-owner mailbox with bounded text and
+  arrangement offers and the joint Wasm component. The test owners checked
+  both offers before the first apply. This checks protocol delivery, not
+  saving in a product. The combined view is a new read of each home,
+  deduplicated by full references; it cannot supply a write stamp.
+- 2027-01-01. [Held histories](../../../host/crates/graphshell/graphshell-door/src/log_door/held.rs)
+  can request a selected partition. A connection loss rechecks the persona
+  and enrollment rather than reopening a bare domain route.
+- 2027-01-01. The [temporary read](../../../host/ports/mere-resident/src/resident_reservoir/picker.rs)
+  is tied to one application connection. The candidate list goes to the
+  trusted owner window only. Linux ran the [application-door test](../../../host/ports/mere-resident/src/resident_mere/tests/common_graph/picker.rs)
+  including a changed choice, separate connections, hidden target, item
+  and domain grants and live denial. Both owner and resident window
+  binaries compiled; this does not establish a headed window pass.

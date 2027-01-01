@@ -42,6 +42,7 @@ pub mod common;
 pub mod client;
 pub mod choices;
 pub mod live;
+mod picker;
 pub mod creation;
 mod transport;
 
@@ -113,6 +114,7 @@ impl ReservoirLane {
 
 struct Shared {
     desk: live::desk::Desk,
+    picks:picker::Requests,
     changed: Arc<tokio::sync::Notify>,
     catalog: homes::Catalog,
     persona: PersonaId,
@@ -147,6 +149,7 @@ impl ResidentReservoir {
         Ok(Self {
             shared: Arc::new(Shared {
                 desk: Default::default(),
+                picks: Default::default(),
                 changed: Arc::default(),
                 catalog,
                 persona,
@@ -266,6 +269,7 @@ struct ReservoirEndpoint {
 impl Drop for ReservoirEndpoint {
     fn drop(&mut self) {
         self.shared.desk.release(self.connection);
+        self.shared.picks.release(self.connection);
     }
 }
 

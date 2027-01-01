@@ -6,9 +6,11 @@ use cambium::{
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
+    Tool(ToolAction),
     Close,
     Refresh,
     Browse(usize),
+    Together(usize),
     Open,
     Default,
     Name(TextInput),
@@ -23,6 +25,7 @@ pub enum Action {
     More,
     Back,
     Other,
+    EndRead,
     SharePresence,
     Follow(usize),
 }
@@ -36,11 +39,13 @@ pub struct Row {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Model {
+    pub tools: Option<Tools>,
     pub shown: bool,
     pub busy: bool,
     pub notice: String,
     pub choices: Vec<String>,
     pub browsing: Option<usize>,
+    pub together: Vec<usize>,
     pub coverage: Vec<String>,
     pub expanded: bool,
     pub name: TextInput,
@@ -55,6 +60,7 @@ pub struct Model {
     pub sharing: bool,
     pub participants: Vec<String>,
     pub other_domains: bool,
+    pub temporary: bool,
 }
 
 impl Model {
@@ -93,6 +99,9 @@ pub fn view<S: 'static>(
     if !m.shown {
         return Box::new(el("div", body));
     }
+    if let Some(model) = &m.tools {
+        return tools(model, act);
+    }
     body.push(Box::new(
         el(
             "header",
@@ -106,41 +115,69 @@ pub fn view<S: 'static>(
     if !m.notice.is_empty() {
         body.push(Box::new(el("p", m.notice.clone()).attr("role", "status")));
     }
+    if m.temporary {
+        body.push(item("End temporary access".into(), Action::EndRead));
+    }
     if m.busy {
         body.push(Box::new(el("p", "Waiting for the owner…")));
     } else {
-        let mut places = vec![item("Refresh".into(), Action::Refresh)];
-        for (i, label) in m.choices.iter().enumerate() {
-            places.push(item(
-                if m.browsing == Some(i) {
-                    format!("Viewing: {label}")
-                } else {
-                    label.clone()
-                },
-                Action::Browse(i),
+        if !m.invited && !m.temporary {
+            body.push(item(
+                "Run a joint editing tool".into(),
+                Action::Tool(ToolAction::Show),
             ));
         }
-        body.push(Box::new(
-            el("nav", places).attr("aria-label", "Browse a Mere"),
-        ));
-        if m.browsing.is_some() && !m.invited {
-            body.push(Box::new(el(
-                "div",
-                (
-                    item("Open in this app".into(), Action::Open),
-                    item("Use for new work".into(), Action::Default),
-                ),
-            )));
-        }
-        if !m.invited {
-            body.push(Box::new(el(
-                "div",
-                (
-                    el("label", "New local Mere"),
-                    input(&m.name, "New local Mere", Action::Name, act.clone()),
-                    item("Create".into(), Action::Create),
-                ),
-            )));
+        if !m.temporary {
+            let mut places = vec![item("Refresh".into(), Action::Refresh)];
+            for (i, label) in m.choices.iter().enumerate() {
+                places.push(item(
+                    if m.browsing == Some(i) {
+                        format!("Viewing: {label}")
+                    } else {
+                        label.clone()
+                    },
+                    Action::Browse(i),
+                ));
+            }
+            body.push(Box::new(
+                el("nav", places).attr("aria-label", "Browse a Mere"),
+            ));
+            if m.browsing.is_some() && m.choices.len() > 1 && !m.invited && m.linking.is_none() {
+                let mut buttons = vec![];
+                for (i, label) in m.choices.iter().enumerate() {
+                    if m.browsing != Some(i) {
+                        let caption = if m.together.contains(&i) {
+                            "Remove from view"
+                        } else {
+                            "Use together with"
+                        };
+                        buttons.push(item(format!("{caption} {label}"), Action::Together(i)));
+                    }
+                }
+                body.push(Box::new(el("div", buttons)));
+                if !m.together.is_empty() {
+                    body.push(Box::new(el("p","Combined view · read only. Select a single Mere above to open it or change links.")))
+                }
+            }
+            if m.browsing.is_some() && !m.invited && m.together.is_empty() {
+                body.push(Box::new(el(
+                    "div",
+                    (
+                        item("Open in this app".into(), Action::Open),
+                        item("Use for new work".into(), Action::Default),
+                    ),
+                )));
+            }
+            if !m.invited && !m.temporary {
+                body.push(Box::new(el(
+                    "div",
+                    (
+                        el("label", "New local Mere"),
+                        input(&m.name, "New local Mere", Action::Name, act.clone()),
+                        item("Create".into(), Action::Create),
+                    ),
+                )));
+            }
         }
         if m.browsing.is_some() || m.invited {
             for text in &m.coverage {
@@ -185,7 +222,12 @@ pub fn view<S: 'static>(
                 }
             }
             if m.expanded {
-                body.push(input(&m.search, "Find an item", Action::Search, act.clone()));
+                body.push(input(
+                    &m.search,
+                    "Find an item",
+                    Action::Search,
+                    act.clone(),
+                ));
             }
             for row in &m.rows {
                 let label = match row.related {
@@ -212,4 +254,94 @@ pub fn view<S: 'static>(
     Box::new(el("section",body).attr("class","mere-places")
         .attr("aria-label","Meres and related items")
         .attr("style","display:flex;flex-direction:column;gap:8px;padding:14px;max-height:80vh;overflow-y:auto;min-width:18em"))
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ToolAction {
+    Show,
+    Path(TextInput),
+    Load,
+    Toggle(u32),
+    Confirm(Vec<u32>),
+    Dismiss,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Choice {
+    pub id: u32,
+    pub label: String,
+    pub picked: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Tools {
+    pub editing: bool,
+    pub path: TextInput,
+    pub message: String,
+    pub choices: Vec<Choice>,
+    pub next: Option<String>,
+    pub finished: bool,
+    pub apply: bool,
+    pub committing: bool,
+}
+
+fn tools<S: 'static>(
+    model: &Tools,
+    act: impl Fn(&mut S, Action) + Clone + 'static,
+) -> TitleBarSlot<S> {
+    let item = |label: &str, action: ToolAction| -> TitleBarSlot<S> {
+        let cb = act.clone();
+        Box::new(button(label.to_owned(), move |s: &mut S, _| {
+            cb(s, Action::Tool(action.clone()))
+        }))
+    };
+    let mut body: Vec<TitleBarSlot<S>> = vec![Box::new(el("h2", "Joint editing tool"))];
+    if model.editing {
+        body.push(Box::new(el("label", "Local Wasm component path")));
+        body.push(input(
+            &model.path,
+            "Local Wasm component path",
+            |text| Action::Tool(ToolAction::Path(text)),
+            act.clone(),
+        ));
+        body.push(item("Find shared drafts", ToolAction::Load));
+    }
+    if !model.message.is_empty() {
+        body.push(Box::new(
+            el("p", model.message.clone())
+                .attr("role", "status")
+                .attr("style", "white-space:pre-wrap; overflow-wrap:anywhere"),
+        ));
+    }
+    let mut picked = vec![];
+    for row in &model.choices {
+        if row.picked {
+            picked.push(row.id)
+        }
+        body.push(Box::new(el(
+            "div",
+            (
+                item(
+                    if row.picked { "Exclude" } else { "Include" },
+                    ToolAction::Toggle(row.id),
+                ),
+                el("p", row.label.clone())
+                    .attr("style", "white-space:pre-wrap; overflow-wrap:anywhere"),
+            ),
+        )));
+    }
+    if let Some(label) = &model.next {
+        body.push(item(label, ToolAction::Confirm(picked)))
+    }
+    if !model.committing {
+        body.push(item(
+            if model.finished {
+                "Back to Meres"
+            } else {
+                "Cancel"
+            },
+            ToolAction::Dismiss,
+        ))
+    }
+    Box::new(el("section",body).attr("aria-label","Joint editing tool").attr("style","display:flex;flex-direction:column;gap:8px;padding:14px;max-height:80vh;overflow-y:auto;min-width:18em"))
 }

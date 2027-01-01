@@ -1,3 +1,6 @@
+#[cfg(feature="test-fixtures")]
+#[doc(hidden)]
+pub mod fixture;
 use std::future::Future;
 use std::io::ErrorKind;
 use std::path::PathBuf;

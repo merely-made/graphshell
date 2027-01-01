@@ -60,10 +60,16 @@ pub struct LogDoorClient {
 
 impl LogDoorClient {
     pub async fn open(used: &LogUse) -> Result<Self, LogDoorError> {
+        Self::open_at(used, used.route()?).await
+    }
+    pub(super) async fn open_at(
+        used: &LogUse,
+        route: ostiary::app_admission::AppRouteId,
+    ) -> Result<Self, LogDoorError> {
         let mut client = AppBrokerClient::open_declared_route_at(
             &used.endpoint,
             used.app.clone(),
-            used.route()?,
+            route,
             used.declaration.clone(),
         )
         .await?;
