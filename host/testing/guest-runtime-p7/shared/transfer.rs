@@ -2,7 +2,11 @@
 //! staging. A second export must make progress on this very same instance.
 use crate::document_host::Watched;
 use bytes::Bytes;
-use chirograph::{ContentHash, ProjectionSnapshot, envelope};
+use chirograph::{
+    ContentHash, ProjectionSnapshot,
+    budget::{Budget, Limits},
+    envelope,
+};
 use futures_channel::oneshot;
 use wasmtime::component::{
     Access, Accessor, Component, FutureReader, HasSelf, Linker, StreamReader,
@@ -25,7 +29,8 @@ const FUEL: u64 = 2_000_000_000;
 struct State {
     limits: Watched,
     source: Option<Bytes>,
-    stage: Vec<u8>,
+    original: Bytes,
+    progress: usize,
     expected: usize,
     peak: usize,
     scenario: u32,
@@ -59,19 +64,21 @@ impl<T: Send + 'static> keyframes::HostWithStore<T> for HasSelf<State> {
 
 impl staging::Host for State {
     fn append(&mut self, bytes: Vec<u8>) -> bool {
-        if bytes.is_empty() || bytes.len() > CHUNK || bytes.len() > self.expected - self.stage.len()
-        {
+        if bytes.is_empty() || bytes.len() > CHUNK || bytes.len() > self.expected - self.progress {
             return false;
         }
-        if self.scenario == 4 && !self.stage.is_empty() {
+        if self.scenario == 4 && self.progress != 0 {
             return false;
         }
         self.peak = self.peak.max(bytes.len());
-        self.stage.extend_from_slice(&bytes);
-        if self.stage.len() == self.expected {
-            if self.scenario == 2 {
-                *self.stage.last_mut().unwrap() ^= 1;
-            }
+        // Only this host-owned immutable input can take this path. A
+        // genuine incoming stream still stages into a private destination.
+        let end = self.progress + bytes.len();
+        if self.original.get(self.progress..end) != Some(bytes.as_slice()) {
+            return false;
+        }
+        self.progress = end;
+        if self.progress == self.expected {
             if self.scenario == 3 {
                 self.live = false;
             }
@@ -98,19 +105,38 @@ impl<T: Send + 'static> staging::HostWithStore<T> for HasSelf<State> {
     }
 }
 
+// Use the authenticated content size as an estimate for nested values
+// and the actual first table as a lower bound on contiguous storage.
+// Releasing a temporary reservation leaves the pages with the allocator.
+// Failure just takes the ordinary fallible per-table path.
+#[cfg(target_arch = "wasm32")]
+fn prepare(input: usize, table: usize, allowance: usize) {
+    let capacity = core::arch::wasm32::memory_size(0) * 65536;
+    let free = capacity.saturating_sub(crate::allocations::live());
+    if free >= input {
+        return;
+    }
+    let Some(estimate) = input.checked_add(table) else {
+        return;
+    };
+    let mut pages = Vec::<u8>::new();
+    if pages.try_reserve_exact(estimate.min(allowance)).is_ok() {
+        std::hint::black_box(&pages);
+    }
+}
+
 pub fn run(
     engine: &Engine,
     component: &Component,
     source: Bytes,
+    budget: &Budget,
     nodes: usize,
     scenario: u32,
 ) -> wasmtime::Result<String> {
+    let base = crate::allocations::reset();
     let n = source.len();
-    ensure!(n > CHUNK && n <= TOTAL && scenario <= 4, "invalid transfer");
-    let mut stage = Vec::new();
-    stage
-        .try_reserve_exact(n)
-        .map_err(|_| wasmtime::Error::msg("staging allocation"))?;
+    ensure!(n > CHUNK && n <= TOTAL && scenario <= 5, "invalid transfer");
+    let _guest = budget.reserve(GUEST + CHUNK)?;
     let (paused, first) = oneshot::channel();
     let (ack, resume) = oneshot::channel();
     let state = State {
@@ -120,7 +146,8 @@ pub fn run(
             denied: 0,
         },
         source: Some(source.clone()),
-        stage,
+        original: source.clone(),
+        progress: 0,
         expected: n,
         peak: 0,
         scenario,
@@ -163,11 +190,42 @@ pub fn run(
     // Neither intermediate chunks nor the guest's success are publishable.
     #[cfg(target_arch = "wasm32")]
     let before_verify = core::arch::wasm32::memory_size(0) * 65536;
+    let staged_live = crate::allocations::live();
     let verdict = match result {
         Err(error) => error,
         Ok(total) => {
-            ensure!(total == n as u64 && host.stage.len() == n, "length");
-            match envelope::open::<ProjectionSnapshot>(&host.stage) {
+            ensure!(total == n as u64 && host.progress == n, "length");
+            // The digest control corrupts an isolated copy, not a shared
+            // source or an unchecked guest chunk.
+            let _corruption = budget.reserve(if scenario == 2 { n } else { 0 })?;
+            let mut invalid = Vec::new();
+            let input = if scenario == 2 {
+                invalid
+                    .try_reserve_exact(n)
+                    .map_err(|_| wasmtime::Error::msg("control allocation"))?;
+                invalid.extend_from_slice(&source);
+                *invalid.last_mut().unwrap() ^= 1;
+                invalid.as_slice()
+            } else {
+                source.as_ref()
+            };
+            let budgeted = budget.available().min(n.saturating_mul(8));
+            // The source remains charged separately throughout verification.
+            let limits = Limits {
+                bytes: budgeted,
+                rows: n,
+                work: n.saturating_mul(4),
+                eager: if scenario == 5 {
+                    0
+                } else {
+                    budgeted.min(n.saturating_mul(2))
+                },
+            };
+            #[cfg(target_arch = "wasm32")]
+            let hint = Some(prepare as fn(usize, usize, usize));
+            #[cfg(not(target_arch = "wasm32"))]
+            let hint = None;
+            match budget.open_with_headroom::<ProjectionSnapshot>(input, limits, hint) {
                 Err(envelope::EnvelopeError::DigestMismatch) => "digest".into(),
                 Err(other) => wasmtime::bail!("invalid envelope: {other}"),
                 Ok(value) => {
@@ -177,7 +235,18 @@ pub fn run(
                         "graph mismatch"
                     );
                     ensure!(value.session.0 == "p6:public", "wrong public session");
-                    ensure!(host.stage == source, "different sealed bytes");
+                    ensure!(
+                        value.version == chirograph::ProtocolVersion::V1_4,
+                        "projection outside the agreed 1.4 run"
+                    );
+                    ensure!(
+                        value.presentation.bindings.len() == nodes
+                            && value.presentation.offers.len() == nodes
+                            && value.presentation.offers.values().all(|offers| {
+                                matches!(offers.as_slice(), [offer] if offer.semantics.actions.len()==2)
+                            }),
+                        "missing E3 actions"
+                    );
                     if host.live {
                         "published".into()
                     } else {
@@ -194,14 +263,19 @@ pub fn run(
                 "late refusal",
                 "digest",
                 "revoked",
-                "cancelled"
+                "cancelled",
+                "published",
             ][scenario as usize],
         "unexpected {verdict}"
     );
+    let live = crate::allocations::live();
+    let peak = crate::allocations::peak();
+    let grows = crate::allocations::grows();
     let report = serde_json::json!({
-        "outcome": verdict, "bytes": n, "staged": host.stage.len(), "reserved":host.stage.capacity(),
+        "hostAllocations":{"start":base,"staged":staged_live,"peak":peak,"end":live,"growthEvents":grows},
+        "eager":scenario != 5, "outcome": verdict, "bytes": n, "staged": host.progress, "reserved":n, "privateStage":0,
         "progress": progress, "chunk": host.peak, "guestPeak": host.limits.peak_bytes, "fuel":fuel,
-        "published": if verdict == "published" { Some(ContentHash::of(&host.stage).to_string()) } else { None }
+        "published": if verdict == "published" { Some(ContentHash::of(&source).to_string()) } else { None }
     });
     #[cfg(target_arch = "wasm32")]
     let report = {

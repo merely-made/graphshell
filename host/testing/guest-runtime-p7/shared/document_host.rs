@@ -2,7 +2,7 @@ use wasmtime::component::{Component, HasSelf, Linker};
 use wasmtime::{Engine, ResourceLimiter, Store, StoreLimits, StoreLimitsBuilder};
 
 wasmtime::component::bindgen!({
-    path: "../../../crates/script/wit",
+    path: "../../../../crates/graphshell-endpoint/wit",
     world: "document-core",
     exports: { default: async },
 });

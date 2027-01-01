@@ -72,8 +72,8 @@ pub struct WireSize {
 impl Default for WireSize {
     fn default() -> Self {
         Self {
-            keyframe: |snapshot| crate::envelope::seal(snapshot).map_or(usize::MAX, |b| b.len()),
-            delta: |diff| crate::envelope::seal(diff).map_or(usize::MAX, |b| b.len()),
+            keyframe: |snapshot| crate::envelope::sealed_size(snapshot).unwrap_or(usize::MAX),
+            delta: |diff| crate::envelope::sealed_size(diff).unwrap_or(usize::MAX),
         }
     }
 }
@@ -153,7 +153,10 @@ impl DeltaRetention {
                 && same_header
                 && built.scene.engine_revision == held.scene.engine_revision
                 && held.presentation.changes_to(&built.presentation).is_empty()
-                && held.scene.operations_to(&built.scene).is_some_and(|ops| ops.is_empty())
+                && held
+                    .scene
+                    .operations_to(&built.scene)
+                    .is_some_and(|ops| ops.is_empty())
             {
                 Advance::Unchanged
             } else {
@@ -223,7 +226,11 @@ impl DeltaRetention {
         })
     }
 
-    fn suffix(&self, request: &ResumeRequest, held: &ProjectionSnapshot) -> Option<Vec<ProjectionDiff>> {
+    fn suffix(
+        &self,
+        request: &ResumeRequest,
+        held: &ProjectionSnapshot,
+    ) -> Option<Vec<ProjectionDiff>> {
         if request.epoch != held.scene.epoch {
             return None;
         }

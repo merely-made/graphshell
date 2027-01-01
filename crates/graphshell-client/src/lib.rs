@@ -25,8 +25,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use chirograph::{
     AdvertisedAction, CachePolicy, CacheRetention, CapabilityProfile, ContentHash, EditableTextV1,
     NativeGlyphV1, PortableCardV1, PresentationChange, PresentationCodec, PresentationManifest,
-    PresentationSemantics, ProjectionAck, ProjectionDiff, ProjectionSession, ProjectionSnapshot,
-    ResourceRequest, ResourceResponse, ResumeReply, ResumeRequest, SemanticRole, SessionStatus,
+    ProjectionAck, ProjectionDiff, ProjectionSession, ProjectionSnapshot, ResourceRequest,
+    ResourceResponse, ResumeReply, ResumeRequest, SemanticRole, SessionStatus,
 };
 use sceno::InstanceId;
 use scenotime::{ApplyOutcome, DiffError, Revision, SceneSnapshot, SnapshotError};
@@ -34,8 +34,14 @@ use serde::{Deserialize, Serialize};
 
 use accepted_labels::{AcceptedLabels, LabelChanges};
 
+fn legacy_version() -> chirograph::ProtocolVersion {
+    chirograph::ProtocolVersion::V1
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MountedScene {
+    #[serde(default = "legacy_version")]
+    pub version: chirograph::ProtocolVersion,
     pub status: SessionStatus,
     pub scene: SceneSnapshot,
     pub presentation: PresentationManifest,
@@ -44,7 +50,7 @@ pub struct MountedScene {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResolvedPresentation {
-    pub semantics: PresentationSemantics,
+    pub semantics: chirograph::SharedSemantics,
     pub content: ResolvedContent,
 }
 
@@ -133,12 +139,12 @@ pub struct AccessibleFold {
     pub rule: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct AccessibleItem {
     pub instance: InstanceId,
     pub label: String,
     pub role: SemanticRole,
-    pub actions: Vec<AdvertisedAction>,
+    pub actions: chirograph::SharedActions,
     pub local_actions: Vec<AdvertisedAction>,
     pub stands_in_for: Option<scenotime::FoldId>,
 }
@@ -232,6 +238,7 @@ impl ClientState {
             .map_err(SnapshotApplyError::InvalidScene)?;
         let session = snapshot.session;
         let mounted = MountedScene {
+            version: snapshot.version,
             status: SessionStatus::Live,
             scene: snapshot.scene,
             presentation: snapshot.presentation,
@@ -249,7 +256,7 @@ impl ClientState {
             resources.retain(|hash, _| advertised.contains(hash));
         }
         self.labels
-            .insert(session.clone(), AcceptedLabels::new(&mounted.presentation));
+            .insert(session.clone(), AcceptedLabels::new(&mounted));
         self.mounted.insert(session, mounted);
         self.snapshot_generation = self.snapshot_generation.wrapping_add(1);
         Ok(())
@@ -259,7 +266,7 @@ impl ClientState {
         &mut self,
         diff: &ProjectionDiff,
     ) -> Result<DiffApplication, ClientDiffError> {
-        if diff.version.major != chirograph::ProtocolVersion::V1.major {
+        if !diff.version.supported() {
             return Err(ClientDiffError::UnsupportedVersion);
         }
         let mut next = self
@@ -325,9 +332,8 @@ impl ClientState {
         if mounted.scene.active_item(instance).is_none() {
             return Err(ResolutionError::UnknownPresentation);
         }
-        let offers = mounted
-            .presentation
-            .offers_for(instance)
+        let offers = self
+            .offers_for(session, instance)
             .ok_or(ResolutionError::UnknownPresentation)?;
         let Some(offer) = offers.iter().find(|offer| profile.supports(offer.requires)) else {
             let semantics = offers
@@ -393,23 +399,20 @@ impl ClientState {
             .ok_or(ResolutionError::UnknownSession)?;
         let effect = mounted.scene.fold_effect();
         let folds = fold::read_folds(&mounted.scene);
-        let mut labels = BTreeMap::new();
-        let mut children = Vec::new();
+        let mut children = Vec::with_capacity(mounted.presentation.bindings.len());
         for (instance, item) in mounted.scene.active_items_in_order() {
-            let Some(offers) = mounted.presentation.offers_for(instance) else {
+            let Some(offers) = self.offers_for(session, instance) else {
                 continue;
             };
-            let semantics = offers
-                .iter()
-                .find(|offer| profile.supports(offer.requires))
-                .or_else(|| offers.first())
-                .ok_or(ResolutionError::UnknownPresentation)?
-                .semantics
-                .clone();
-            labels.insert(instance.0, semantics.label.clone());
             if effect.is_hidden(instance) {
                 continue;
             }
+            let semantics = &offers
+                .iter()
+                .find(|o| profile.supports(o.requires))
+                .or_else(|| offers.first())
+                .ok_or(ResolutionError::UnknownPresentation)?
+                .semantics;
             let target = LocalActionTarget {
                 session,
                 instance,
@@ -417,9 +420,9 @@ impl ClientState {
             };
             children.push(AccessibleItem {
                 instance,
-                label: semantics.label,
+                label: semantics.label.clone(),
                 role: semantics.role,
-                actions: semantics.actions,
+                actions: semantics.actions.share(),
                 local_actions: local.actions(&target),
                 stands_in_for: folds
                     .iter()
@@ -428,14 +431,22 @@ impl ClientState {
             });
         }
         let name_of = |instance: InstanceId| {
-            labels.get(&instance.0).cloned().unwrap_or_else(|| {
-                mounted
-                    .scene
-                    .active_item(instance)
-                    .and_then(|item| source_of(&mounted.scene, item))
-                    .map(|source| source.id.clone())
-                    .unwrap_or_else(|| format!("item {}", instance.0))
-            })
+            self.offers_for(session, instance)
+                .and_then(|offers| {
+                    offers
+                        .iter()
+                        .find(|o| profile.supports(o.requires))
+                        .or_else(|| offers.first())
+                })
+                .map(|o| o.semantics.label.clone())
+                .unwrap_or_else(|| {
+                    mounted
+                        .scene
+                        .active_item(instance)
+                        .and_then(|item| source_of(&mounted.scene, item))
+                        .map(|source| source.id.clone())
+                        .unwrap_or_else(|| format!("item {}", instance.0))
+                })
         };
         let folds = folds
             .iter()
@@ -569,6 +580,15 @@ impl ClientState {
                 if &snapshot.session != session {
                     return Err(ResumeApplyError::WrongSession);
                 }
+                if self
+                    .mounted
+                    .get(session)
+                    .is_some_and(|m| m.version != snapshot.version)
+                {
+                    return Err(ResumeApplyError::InvalidDiff(
+                        ClientDiffError::UnsupportedVersion,
+                    ));
+                }
                 let terminal_status = self
                     .mounted
                     .get(session)
@@ -652,7 +672,7 @@ impl ClientState {
             LabelChanges::Unchanged => {},
             LabelChanges::Full => {
                 self.labels
-                    .insert(session.clone(), AcceptedLabels::new(&next.presentation));
+                    .insert(session.clone(), AcceptedLabels::new(next));
             },
             LabelChanges::Keys(keys) => {
                 self.labels
@@ -766,7 +786,7 @@ impl ClientState {
         self.forget_session(session);
         self.labels.insert(
             session.clone(),
-            AcceptedLabels::new(&restored.mounted[session].presentation),
+            AcceptedLabels::new(&restored.mounted[session]),
         );
         self.mounted.extend(restored.mounted);
         self.resources.extend(restored.resources);
@@ -811,7 +831,7 @@ fn stage_diff(
     resources: &mut ResourceChanges,
     labels: &mut LabelChanges,
 ) -> Result<DiffApplication, ClientDiffError> {
-    if diff.version.major != chirograph::ProtocolVersion::V1.major {
+    if diff.version != next.version {
         return Err(ClientDiffError::UnsupportedVersion);
     }
     let outcome = match next.scene.apply_diff_staged(&diff.scene) {
@@ -871,6 +891,9 @@ fn transition_status(current: SessionStatus, incoming: SessionStatus) -> Session
 }
 
 fn validate_presentation(mounted: &MountedScene) -> Result<(), String> {
+    if !mounted.version.supported() {
+        return Err("unsupported projection version".into());
+    }
     chirograph::validate_presentation(&mounted.scene, &mounted.presentation)
         .map_err(|error| error.to_string())?;
     for offer in mounted.presentation.offers.values().flatten() {
@@ -917,6 +940,7 @@ fn source_of<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chirograph::PresentationSemantics;
     use chirograph::{
         BoundsRelationship, EDITABLE_TEXT_SAVE_INTENT, EDITABLE_TEXT_SAVE_SCHEMA, EditableTextV1,
         IntentEffect, IntentReference, PresentationBinding, PresentationCapability,
@@ -1304,7 +1328,7 @@ mod tests {
                 )
                 .unwrap(),
             PresentationResolution::Ready(ResolvedPresentation {
-                semantics: semantics("Map tile", SemanticRole::Image),
+                semantics: semantics("Map tile", SemanticRole::Image).into(),
                 content: ResolvedContent::LabeledPlaceholder,
             })
         );
@@ -1350,18 +1374,16 @@ mod tests {
             CacheRetention::MemoryOnly,
         );
         let key = snapshot.presentation.bindings[0].key.clone();
-        snapshot
-            .presentation
-            .offers
-            .get_mut(&key)
-            .unwrap()
-            .push(PresentationOffer {
+        snapshot.presentation.offers.get_mut(&key).unwrap().push(
+            PresentationOffer {
                 codec: PresentationCodec::PortableCardV1,
                 resource: ContentHash::of(&card),
                 byte_size: card.len() as u64,
                 requires: PresentationCapability::PortableCard,
                 semantics: semantics("Field note", SemanticRole::Article),
-            });
+            }
+            .into(),
+        );
         let editable_hash = ContentHash::of(&editable);
         let card_hash = ContentHash::of(&card);
         let mut client = ClientState::default();
@@ -1410,7 +1432,7 @@ mod tests {
                 )
                 .unwrap(),
             PresentationResolution::Ready(ResolvedPresentation {
-                semantics: semantics("Field note", SemanticRole::Article),
+                semantics: semantics("Field note", SemanticRole::Article).into(),
                 content: ResolvedContent::PortableCard(card_value),
             })
         );
@@ -1615,13 +1637,16 @@ mod tests {
                 }),
                 PresentationChange::ReplaceOffers {
                     key,
-                    offers: vec![PresentationOffer {
-                        codec: PresentationCodec::NativeGlyphV1,
-                        resource: ContentHash::of(&new_glyph),
-                        byte_size: new_glyph.len() as u64,
-                        requires: PresentationCapability::NativeGlyph,
-                        semantics: semantics("Two", SemanticRole::Graphic),
-                    }],
+                    offers: vec![
+                        PresentationOffer {
+                            codec: PresentationCodec::NativeGlyphV1,
+                            resource: ContentHash::of(&new_glyph),
+                            byte_size: new_glyph.len() as u64,
+                            requires: PresentationCapability::NativeGlyph,
+                            semantics: semantics("Two", SemanticRole::Graphic),
+                        }
+                        .into(),
+                    ],
                 },
             ],
             status: Some(SessionStatus::Live),
@@ -1750,13 +1775,16 @@ mod tests {
                     },
                     PresentationChange::ReplaceOffers {
                         key,
-                        offers: vec![PresentationOffer {
-                            codec: PresentationCodec::NativeGlyphV1,
-                            resource: second_hash,
-                            byte_size: second.len() as u64,
-                            requires: PresentationCapability::NativeGlyph,
-                            semantics: semantics("Second", SemanticRole::Graphic),
-                        }],
+                        offers: vec![
+                            PresentationOffer {
+                                codec: PresentationCodec::NativeGlyphV1,
+                                resource: second_hash,
+                                byte_size: second.len() as u64,
+                                requires: PresentationCapability::NativeGlyph,
+                                semantics: semantics("Second", SemanticRole::Graphic),
+                            }
+                            .into(),
+                        ],
                     },
                 ],
                 status: Some(SessionStatus::Stale),
@@ -1925,7 +1953,7 @@ mod tests {
                 )
                 .unwrap(),
             PresentationResolution::Ready(ResolvedPresentation {
-                semantics: semantics("Persisted", SemanticRole::Graphic),
+                semantics: semantics("Persisted", SemanticRole::Graphic).into(),
                 content: ResolvedContent::NativeGlyph(glyph_value)
             })
         );

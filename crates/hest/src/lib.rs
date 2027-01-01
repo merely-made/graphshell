@@ -1,6 +1,7 @@
 pub mod actions;
 pub mod batch;
 pub mod catalogue;
+pub mod declarations;
 mod invocation;
 pub mod menu;
 pub use invocation::{Invocation, Outcome};

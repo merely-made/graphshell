@@ -64,8 +64,11 @@ The runner keeps the graph and precompiled component in a temporary
 directory. Do not substitute a downloaded precompiled component.
 
 - `examples/e3-keyframe.rs` rebuilds the E3 ring using MereHost and seals
-  a Chirograph keyframe with a public session name. Each size must exceed
-  the inline ceiling. Fresh runs can have different identities. Compare
+  an agreed projection 1.4 keyframe with a public session name. The small
+  control spans several chunks. At 10k and 100k the graph must exceed
+  the inline ceiling. The producer reports construction, exact sizing,
+  seal, strict open, mount, accessible tree and release separately. It
+  checks one shared list of two actions across all the ring's targets. Fresh runs can have different identities. Compare
   **one file per size** across every binding by digest and exact bytes.
 - `tests/large.rs` requires both admitted bindings. The relay case opens
   two independently admitted Yamux connections and a live `Relay` leg.
@@ -77,17 +80,25 @@ directory. Do not substitute a downloaded precompiled component.
 - The [same test WIT](../../../crates/graphshell-endpoint/tests/streaming/wit/transfer.wit)
   also drives one receiver component, compiled natively and interpreted
   by Pulley64 and P7 Chromium/Pulley32. On each fresh store, query progress
-  while the first append is suspended. Require a late refusal, two verified
-  publications, a rejected last-byte change, a revoked result and a
+  while the first append is suspended. Require a late refusal, three verified
+  publications (first, warm, then without eager reservation), a rejected last-byte change, a revoked result and a
   cancelled append. Compare outcomes, bytes, digest, progress and guest memory. Check fuel
   on each backend and require identical metering between Pulley widths.
   HTTP on loopback only supplies the fixture. The page uses component
   streams and futures, not wRPC.
-- The producer bytes stay resident. The host privately reserves the exact
-  length under a 256 MiB fixture ceiling. A 16 KiB read window and an
+- The resident input has one charge under a shared 256 MiB fixture
+  ceiling. The guest receiver checks each chunk against this immutable
+  source; it cannot publish a prefix. An incoming RPC stream instead
+  reserves a separate private destination. The corruption control alone
+  makes an altered copy. The decode reservation uses current headroom,
+  including other calls. `hostAllocations` reports requested heap bytes,
+  not the reservation. Growth events count allocations at which Wasm
+  capacity increased, not the number of 64 KiB pages. A 16 KiB read window and an
   8 MiB guest store limit do **not** bound the memory used to decode a
   snapshot. `beforeVerify` and `hostMemory` are browser host linear
-  capacities before and after verification, not live heap. The two
-  publications share a host but use fresh stores. `max_sampled_process_rss`
+  capacities before and after verification, not live heap. The three
+  publications share a host but use fresh stores. For the largest graph
+  another fresh page runs without eager reservations, so a warm allocator
+  cannot hide the cost of incremental growth. `max_sampled_process_rss`
   is the largest individual process observed at 50 ms intervals, not a
   peak guarantee or a sum. Keep large runs serial.

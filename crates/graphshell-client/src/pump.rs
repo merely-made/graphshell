@@ -82,7 +82,7 @@ impl<S: AsyncRead + AsyncWrite> ItemPump<S> {
         let request = CarrierRequest {
             id: 0,
             body: CarrierRequestBody::Open(Box::new(SessionOpen {
-                version: ProtocolVersion::V1,
+                version: ProtocolVersion::V1_4,
                 capabilities,
             })),
         };
@@ -100,7 +100,22 @@ impl<S: AsyncRead + AsyncWrite> ItemPump<S> {
                 CarrierOutput::Notice(_) => continue,
                 CarrierOutput::Response(response) if response.id == 0 => {
                     return match response.body {
-                        Ok(CarrierResponseBody::Opened(opened)) => Ok(*opened),
+                        Ok(CarrierResponseBody::Opened(mut opened)) => {
+                            // A legacy endpoint can echo Open while advertising
+                            // only older snapshots. Never infer 1.4 from the echo.
+                            if !opened.version.supported() {
+                                return Err(PumpError::Session(
+                                    "unsupported session version".into(),
+                                ));
+                            }
+                            opened
+                                .negotiate(ProtocolVersion::V1_4)
+                                .map_err(PumpError::Session)?;
+                            opened
+                                .check_version(ProtocolVersion::V1_4)
+                                .map_err(PumpError::Session)?;
+                            Ok(*opened)
+                        },
                         Ok(_) => Err(PumpError::Session(
                             "the endpoint answered the open with something else".into(),
                         )),
@@ -216,6 +231,7 @@ mod tests {
         let mut pump = ItemPump::new(client);
         let opened = pump.open(CapabilityProfile::default()).await.unwrap();
         assert_eq!(opened.descriptor.label, "echo");
+        assert_eq!(opened.version, ProtocolVersion::V1);
 
         let mut session = Counting {
             sent: 0,

@@ -33,7 +33,8 @@ fn projection_capture_fixture() -> ProjectionCaptureV1 {
                     actions: Vec::new(),
                 },
             }],
-        )]),
+        )])
+        .into(),
     };
     ProjectionCaptureV1 {
         version: PROJECTION_CAPTURE_VERSION,
@@ -314,7 +315,10 @@ fn named_action_icons_extend_the_legacy_json_shape() {
         serde_json::from_str::<serde_json::Value>(&wire).unwrap()["icon"],
         serde_json::json!({"Named": "read"})
     );
-    assert_eq!(serde_json::from_str::<AdvertisedAction>(&wire).unwrap(), action);
+    assert_eq!(
+        serde_json::from_str::<AdvertisedAction>(&wire).unwrap(),
+        action
+    );
     assert_eq!(action.compose_payload(&BTreeMap::new()), Ok(Vec::new()));
 }
 
@@ -542,7 +546,10 @@ fn the_stale_constructor_names_the_scene_now_current() {
     else {
         panic!("stale() built {reply:?}");
     };
-    assert_eq!((current_epoch, current_revision), (SceneEpoch(3), Revision(41)));
+    assert_eq!(
+        (current_epoch, current_revision),
+        (SceneEpoch(3), Revision(41))
+    );
 }
 
 #[test]
@@ -553,7 +560,10 @@ fn a_stale_reply_carries_the_engine_revision_only_when_named() {
     let old: cbor_core::Value = r#"{"Stale": {"current_epoch": 3, "current_revision": 41}}"#
         .parse()
         .unwrap();
-    assert_eq!(crate::wire::decode::<IntentResult>(&old.encode()).unwrap(), bare);
+    assert_eq!(
+        crate::wire::decode::<IntentResult>(&old.encode()).unwrap(),
+        bare
+    );
 
     let engine = EngineRevision {
         session: "s".into(),

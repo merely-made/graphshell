@@ -1,3 +1,7 @@
+use crate::{
+    budget::{Limits, Meter},
+    vocabulary,
+};
 use std::fmt;
 
 use cbor_core::{
@@ -54,9 +58,31 @@ pub trait Enveloped: Serialize + DeserializeOwned {
     const KIND: EnvelopeKind;
 
     fn identity(&self) -> Result<EnvelopeIdentity, EnvelopeError>;
+    #[doc(hidden)]
+    fn wire_value(&self) -> Result<Value<'static>, EnvelopeError> {
+        value(self)
+    }
+    #[doc(hidden)]
+    fn payload_size(&self) -> Result<usize, EnvelopeError> {
+        count(&self.wire_value()?)
+    }
+    #[doc(hidden)]
+    fn decode(bytes: &[u8], _meter: &mut Meter) -> Result<Self, EnvelopeError> {
+        strict(bytes)
+    }
 }
 
 impl Enveloped for ProjectionSnapshot {
+    fn payload_size(&self) -> Result<usize, EnvelopeError> {
+        vocabulary::frame_size(self)
+    }
+    fn wire_value(&self) -> Result<Value<'static>, EnvelopeError> {
+        vocabulary::encode_frame(self)
+    }
+    fn decode(bytes: &[u8], meter: &mut Meter) -> Result<Self, EnvelopeError> {
+        vocabulary::decode_frame(bytes, meter)
+    }
+
     const KIND: EnvelopeKind = EnvelopeKind::Keyframe;
 
     fn identity(&self) -> Result<EnvelopeIdentity, EnvelopeError> {
@@ -69,6 +95,13 @@ impl Enveloped for ProjectionSnapshot {
 }
 
 impl Enveloped for ProjectionDiff {
+    fn wire_value(&self) -> Result<Value<'static>, EnvelopeError> {
+        vocabulary::encode_diff(self)
+    }
+    fn decode(bytes: &[u8], meter: &mut Meter) -> Result<Self, EnvelopeError> {
+        vocabulary::decode_diff(bytes, meter)
+    }
+
     const KIND: EnvelopeKind = EnvelopeKind::Diff;
 
     fn identity(&self) -> Result<EnvelopeIdentity, EnvelopeError> {
@@ -137,18 +170,61 @@ fn digest_of(unsigned: &Value<'_>) -> [u8; 32] {
     *hasher.finalize().as_bytes()
 }
 
-pub fn seal<P: Enveloped>(payload: &P) -> Result<Vec<u8>, EnvelopeError> {
+pub(crate) fn value<P: Serialize>(p: &P) -> Result<Value<'static>, EnvelopeError> {
+    Value::serialized(p).map_err(|e| EnvelopeError::Payload(e.to_string()))
+}
+
+#[derive(Default)]
+struct Count(usize);
+impl std::io::Write for Count {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0 = self
+            .0
+            .checked_add(bytes.len())
+            .ok_or_else(|| std::io::Error::other("length overflow"))?;
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+pub(crate) fn count(v: &Value<'_>) -> Result<usize, EnvelopeError> {
+    let mut n = Count::default();
+    v.write_to(&mut n)
+        .map_err(|e| EnvelopeError::Payload(e.to_string()))?;
+    Ok(n.0)
+}
+/// Count via cbor-core. The empty byte-string head is replaced by the
+/// head of the actual length, whose width equals that unsigned integer's.
+pub fn sealed_size<P: Enveloped>(payload: &P) -> Result<usize, EnvelopeError> {
+    let mut header = unsigned_envelope(payload, Vec::new())?;
+    header.insert(DIGEST, Value::from(vec![0u8; 32]));
+    let n = payload.payload_size()?;
+    let extra = count(&value(&n)?)? - 1;
+    count(&header)?
+        .checked_add(extra)
+        .and_then(|x| x.checked_add(n))
+        .ok_or_else(|| EnvelopeError::Payload("length overflow".into()))
+}
+fn unsigned_envelope<P: Enveloped>(
+    payload: &P,
+    bytes: Vec<u8>,
+) -> Result<Value<'static>, EnvelopeError> {
     let identity = payload.identity()?;
     let engine = Value::serialized(&identity.engine)
         .map_err(|error| EnvelopeError::Payload(error.to_string()))?;
-    let mut envelope = Value::map([
+    Ok(Value::map([
         (VERSION, Value::from(ENVELOPE_VERSION)),
         (KIND, Value::from(P::KIND.name())),
         (ENGINE, engine),
         (EPOCH, Value::from(identity.epoch.0)),
         (REVISION, Value::from(identity.revision.0)),
-        (PAYLOAD, Value::from(payload_bytes(payload)?)),
-    ]);
+        (PAYLOAD, Value::from(bytes)),
+    ]))
+}
+
+pub fn seal<P: Enveloped>(payload: &P) -> Result<Vec<u8>, EnvelopeError> {
+    let mut envelope = unsigned_envelope(payload, payload.wire_value()?.encode())?;
     let digest = digest_of(&envelope);
     envelope.insert(DIGEST, Value::from(digest.to_vec()));
     Ok(envelope.encode())
@@ -232,14 +308,20 @@ impl<'a> Envelope<'a> {
     /// Rejects mismatched kinds, invalid or noncanonical CBOR, a value
     /// incompatible with `P`, or identity different from the header.
     pub fn payload<P: Enveloped>(&self) -> Result<P, EnvelopeError> {
+        self.payload_with_limits(Limits::for_input(self.payload.len()))
+    }
+    pub fn payload_with_limits<P: Enveloped>(&self, limits: Limits) -> Result<P, EnvelopeError> {
+        self.payload_metered(&mut Meter::new(self.payload.len(), limits)?)
+    }
+
+    pub(crate) fn payload_metered<P: Enveloped>(
+        &self,
+        meter: &mut Meter,
+    ) -> Result<P, EnvelopeError> {
         if self.kind != P::KIND {
             return Err(EnvelopeError::Kind(self.kind.name().to_string()));
         }
-        let payload: P = from_slice(self.payload).map_err(|error| match error {
-            DeserializeError::Decode(error) => decode_error(error),
-            DeserializeError::Value(error) => EnvelopeError::Payload(error.to_string()),
-            other => EnvelopeError::Malformed(other.to_string()),
-        })?;
+        let payload = P::decode(self.payload, meter)?;
         if payload.identity()? != self.identity {
             return Err(EnvelopeError::IdentityMismatch);
         }
@@ -301,3 +383,11 @@ pub use carried::{Keyframe, diffs, keyframe};
 #[cfg(test)]
 #[path = "envelope_tests.rs"]
 mod tests;
+
+pub(crate) fn strict<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, EnvelopeError> {
+    from_slice(bytes).map_err(|error| match error {
+        DeserializeError::Decode(error) => decode_error(error),
+        DeserializeError::Value(error) => EnvelopeError::Payload(error.to_string()),
+        other => EnvelopeError::Malformed(other.to_string()),
+    })
+}

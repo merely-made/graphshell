@@ -247,7 +247,7 @@ fn offer_diff(
     session: &ProjectionSession,
     base: u64,
     key: &PresentationKey,
-    offers: Vec<PresentationOffer>,
+    offers: Vec<chirograph::SharedOffer>,
 ) -> ProjectionDiff {
     ProjectionDiff {
         version: ProtocolVersion::V1,

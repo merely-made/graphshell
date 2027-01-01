@@ -781,7 +781,7 @@ impl<B: Backend> MereHost<B> {
 
     pub fn local_request(&self) -> ProjectionRequest {
         ProjectionRequest {
-            version: ProtocolVersion::V1,
+            version: ProtocolVersion::V1_4,
             session: self.session(),
             score: self.score(),
         }
@@ -1011,6 +1011,7 @@ impl<B: Backend> MereHost<B> {
     fn build_snapshot(
         &mut self,
         epoch: Option<SceneEpoch>,
+        version: ProtocolVersion,
     ) -> Result<ProjectionSnapshot, MereHostError> {
         let engine = self.stamp_scene()?;
         let epoch = epoch.unwrap_or_else(|| self.projection_epoch());
@@ -1024,6 +1025,7 @@ impl<B: Backend> MereHost<B> {
             .collect();
         let mut scene = Scene::new();
         let mut interner = SourceInterner::for_scene(&scene);
+        let mut shared_actions: Vec<(_, chirograph::SharedActions)> = Vec::new();
         let mut presentation = PresentationManifest::default();
         let mut resources = BTreeMap::new();
         let mut instance_targets = Vec::with_capacity(layout.positions.len());
@@ -1203,20 +1205,27 @@ impl<B: Backend> MereHost<B> {
                 serde_json::to_vec(&card).expect("PortableCardV1 fixture always serializes");
             let resource = ContentHash::of(&bytes);
             let key_ref = PresentationKey(format!("mere:{}", node.id));
-            let mut semantics = PresentationSemantics {
+            let actions =
+                if let Some((_, actions)) = shared_actions.iter().find(|(k, _)| *k == kind) {
+                    actions.share()
+                } else {
+                    let actions = self.handlers.shared_actions(kind, version);
+                    shared_actions.push((kind, actions.share()));
+                    actions
+                };
+            let semantics = chirograph::SharedSemantics {
                 label: node.title.clone(),
                 role: SemanticRole::Article,
                 bounds: BoundsRelationship::FillFootprint,
-                actions: Vec::new(),
+                actions,
             };
-            self.handlers.attach_actions(&mut semantics, kind);
             presentation.bindings.push(PresentationBinding {
                 instance,
                 key: key_ref.clone(),
             });
             presentation.offers.insert(
                 key_ref,
-                vec![PresentationOffer {
+                vec![chirograph::SharedOffer {
                     codec: PresentationCodec::PortableCardV1,
                     resource,
                     byte_size: bytes.len() as u64,
@@ -1326,7 +1335,7 @@ impl<B: Backend> MereHost<B> {
         self.resources = resources;
         self.instance_targets = instance_targets;
         Ok(ProjectionSnapshot {
-            version: ProtocolVersion::V1,
+            version,
             session: self.session(),
             scene,
             presentation,
@@ -1398,10 +1407,10 @@ impl<B: Backend> ProjectionSource for MereHost<B> {
     type Error = MereHostError;
 
     fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, Self::Error> {
-        if request.session != self.session() || request.version.major != ProtocolVersion::V1.major {
+        if request.session != self.session() || !request.version.supported() {
             return Err(MereHostError::WrongSession);
         }
-        self.build_snapshot(None)
+        self.build_snapshot(None, request.version)
     }
 }
 
@@ -1757,7 +1766,10 @@ mod tests {
                         .any(|claim| claim.statement_id == "held-profile-handle")
                 }));
                 if placement.is_some() {
-                    assert_eq!(host.graph().to_snapshot().edges, original.to_snapshot().edges);
+                    assert_eq!(
+                        host.graph().to_snapshot().edges,
+                        original.to_snapshot().edges
+                    );
                     assert_eq!(
                         host.graph().to_snapshot().resource_edges,
                         original.to_snapshot().resource_edges

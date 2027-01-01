@@ -4,7 +4,7 @@
 family plan for deciding which service contracts, adapters and protocols
 survive it. A retirement below is a target, not a claim that code has gone.
 The [projection vocabulary and host memory plan](#p6a-self-contained-projection-vocabulary)
-is ruled, not shipped. See also [owner declarations](2026-12-14_command_surfaces_plan.md#c1b-publish-meaning-once).
+has a negotiated implementation and a qualification harness. See also [owner declarations](2026-12-14_command_surfaces_plan.md#c1b-publish-meaning-once).
 
 Transport and protocol independence lets us change the connection. Data
 orientation and projections let us change the view. One wgpu device lets
@@ -850,7 +850,7 @@ projection, without raising the allowance for every ordinary call.
 
 ### P6a. Self-contained projection vocabulary
 
-**Plan, 2027-01-01. D31–D38.** A graph with a hundred thousand links can
+**In progress, 2027-01-01. D31–D38.** A graph with a hundred thousand links can
 offer the same two commands on every link. Describe the two commands
 once. Preserve which link was shown, which actions it actually offered
 and which revision a person acted on. A client can inspect a new
@@ -907,7 +907,7 @@ Require the same sealed bytes at each hop of a run.
 
 #### Tables and changes
 
-**Proposed records for the 1.4 specification, not Rust APIs.** Apply
+**Logical records for the 1.4 specification.** Apply
 disclosure, filtering and redaction before collecting any definitions.
 Collect only what the disclosed records use. Keep local numbers scoped
 to each keyframe or individual diff, even in a multi-diff reply.
@@ -1191,6 +1191,37 @@ copy counts as less maintenance, not as eliminating the underlying work.
 | Chirograph, Incipit, OS admission, custody, scheduling, domain semantics, real-time and shared-device paths | Retain. They solve different problems from a component ABI. | P3 to P8; host and domain invariants survive every binding. |
 
 ## Findings
+
+**2027-01-01, P6a.** [Chirograph](../../../crates/chirograph/src/vocabulary.rs)
+builds a message-local action and profile table. Equal descriptions
+include the optional qualified operation. The uses list follows offer
+order. The canonical size comparison includes tags and integer widths;
+inline wins ties. [Keyframes](../../../crates/chirograph/src/vocabulary/frames.rs)
+sort the union of keys; [diffs](../../../crates/chirograph/src/vocabulary/changes.rs)
+preserve edit order. [Document readings](../../../crates/chirograph/src/document/wire.rs)
+choose their own format. Captures refuse a linked export they cannot
+represent. Cards and the envelope digest domain are unchanged.
+
+[Session agreement](../../../crates/chirograph/src/carrier.rs) clamps
+the producer's descriptor before use. MereHost builds a shared action
+list per address kind and minor. [Shared offers](../../../crates/chirograph/src/shared.rs)
+retain the original owned construction interface. The client uses
+[forward and reverse indexes](../../../crates/graphshell-client/src/accepted_labels.rs)
+and shares the selected list into accessible views. An action can work
+live without a catalog. Saving checks the complete advertisement,
+witness and admitted provider against C1b, never a table position.
+
+[Host accounting](../../../crates/chirograph/src/budget.rs) charges
+private input, checked dense tables and expansion separately from
+allocator observations. A lease follows a staged value; a rejected open
+returns its reservation. P7 checks exact immutable ranges instead of
+building another staging buffer. The admitted stream still stages into
+private storage. These are application limits, not a hard ceiling on
+every nested Serde allocation or process memory. Hosts must include
+their retained view and pending work. Candidate sizing counts dense
+arrays in batches with cbor-core. Final sealing still materializes a
+generic value tree. A bounded definite-length writer belongs in the
+codec, not a second implementation here.
 
 - **2027-01-01, D31–D38.** [Projection 1.3](../../../crates/chirograph/src/lib.rs)
   and [envelope v1](../../../crates/chirograph/src/envelope.rs) have
@@ -1550,3 +1581,7 @@ copy counts as less maintenance, not as eliminating the underlying work.
   and host budget decisions. Product migration and qualification remain
   open. Guest-runtime P7 is the browser test host, distinct from this
   plan's P7 application assembly.
+- **2027-01-01:** P6a adds negotiated 1.4 frames and diffs, independent
+  document tables, shared mounted actions, targeted lookup and phase
+  measurements. The carrier remains a qualification target. See the
+  [comparison](../../archive_docs/receipts/2026-12-29_stack_components_plan_receipts.md#2027-01-01-p6a-implementation).

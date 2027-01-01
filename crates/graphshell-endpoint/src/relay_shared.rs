@@ -248,7 +248,14 @@ mod gate {
             mount: Option<&str>,
             open: SessionOpen,
         ) -> Result<(ProjectionSession, SessionOpened), Failure> {
-            let opened = self.relay.relay().open_as(id.clone(), mount, open);
+            let Some(version) = open.version.common(admitted.version) else {
+                self.door.closed(&id);
+                return Err(Failure::Refused("incompatible door protocol".into()));
+            };
+            let opened =
+                self.relay
+                    .relay()
+                    .open_as(id.clone(), mount, SessionOpen { version, ..open });
             match opened {
                 Ok(opened) => match joined(admitted, opened) {
                     Ok(opened) => Ok((id, opened)),

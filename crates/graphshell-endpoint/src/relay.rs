@@ -71,15 +71,8 @@ where
     }
 }
 
-fn older(a: ProtocolVersion, b: ProtocolVersion) -> ProtocolVersion {
-    if (a.major, a.minor) <= (b.major, b.minor) {
-        a
-    } else {
-        b
-    }
-}
-
 struct Leg<C> {
+    version: ProtocolVersion,
     carrier: C,
     inner: ProjectionSession,
     ended: Option<CarrierError>,
@@ -151,7 +144,10 @@ impl<K: Connect> Relay<K> {
             ));
         }
         let open = SessionOpen {
-            version: older(open.version, ProtocolVersion::V1),
+            version: open
+                .version
+                .common(ProtocolVersion::V1_4)
+                .ok_or_else(|| CarrierError::Refused("incompatible projection protocol".into()))?,
             ..open
         };
         let host = HostSession {
@@ -163,7 +159,10 @@ impl<K: Connect> Relay<K> {
             CarrierResponseBody::Opened(opened) => *opened,
             other => return Err(mismatch("open", &other).into()),
         };
-        opened.version = older(opened.version, ProtocolVersion::V1);
+        if let Err(e) = opened.negotiate(host.open.version) {
+            let _ = carrier.request(CarrierRequestBody::Close);
+            return Err(CarrierError::Refused(e).into());
+        }
         let inner = opened
             .descriptor
             .projections
@@ -180,6 +179,7 @@ impl<K: Connect> Relay<K> {
         self.legs.insert(
             outer.clone(),
             Leg {
+                version: opened.version,
                 carrier,
                 inner,
                 ended: None,
@@ -252,8 +252,26 @@ impl<K: Connect> Relay<K> {
         if let Some(ended) = &leg.ended {
             return Err(ended.clone().into());
         }
-        match leg.carrier.request(body(leg.inner.clone())) {
-            Ok(answer) => Ok(answer),
+        let request = body(leg.inner.clone());
+        if matches!(&request,CarrierRequestBody::Snapshot(r) if r.version!=leg.version) {
+            return Err(CarrierError::Refused("snapshot outside relay agreement".into()).into());
+        }
+        match leg.carrier.request(request) {
+            Ok(answer) => {
+                let valid = match &answer {
+                    CarrierResponseBody::Snapshot(s) => {
+                        s.version == leg.version && s.session == leg.inner
+                    },
+                    CarrierResponseBody::Resume(r) => r.agrees(leg.version, &leg.inner),
+                    _ => true,
+                };
+                if !valid {
+                    return Err(
+                        CarrierError::Refused("reply outside relay agreement".into()).into(),
+                    );
+                }
+                Ok(answer)
+            },
             Err(error) => {
                 if !matches!(error, CarrierError::Refused(_)) {
                     leg.ended = Some(error.clone());

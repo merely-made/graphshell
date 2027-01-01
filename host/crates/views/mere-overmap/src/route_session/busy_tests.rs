@@ -186,7 +186,10 @@ fn sessions_snapshot(merge_cards: &[Vec<ContentHash>]) -> ProjectionSnapshot {
         version: ProtocolVersion::V1,
         session: ProjectionSession(MERE_SESSIONS.into()),
         scene: SceneSnapshot::from_dense(SceneEpoch(1), Revision(1), scene).unwrap(),
-        presentation: PresentationManifest { bindings, offers },
+        presentation: PresentationManifest {
+            bindings,
+            offers: offers.into(),
+        },
         cache_policy: Default::default(),
     }
 }

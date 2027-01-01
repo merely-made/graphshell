@@ -374,7 +374,7 @@ impl LiveEndpoint {
                 }),
                 PresentationChange::ReplaceOffers {
                     key,
-                    offers: vec![offer(&label)],
+                    offers: vec![offer(&label).into()],
                 },
             ],
             status: Some(SessionStatus::Live),

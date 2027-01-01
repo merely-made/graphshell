@@ -2,7 +2,7 @@
 
 **Status: in progress, 2027-01-01.** D1 to D48 record the rulings.
 [Making commands from History](#c8a-make-a-command-from-history) is a design.
-[Owner declarations](#c1b-publish-meaning-once) are planned.
+[Owner declarations](#c1b-publish-meaning-once) are in use for Graphshell address actions and Turnstone controls.
 Turnstone ships [button authoring](#c6c-author-buttons-and-groups) and
 [block-based panes](#c6d-block-based-panes-and-saved-queries) on native
 and web. The Turnstone plans in `design_docs/` cover the retained editors
@@ -366,6 +366,31 @@ the four-study composition and the [product checks](#adoption-and-acceptance-by-
   Links: area The stack · draws on command-surfaces D47, command-surfaces D43, pane-workspace D14 · plans command-surfaces C8a · summary Preserve the selected operations and let the author include proven producers or replace them with typed inputs.
 
 ## Findings
+
+**2027-01-01, C1b.** [Hest](../../../crates/hest/src/declarations.rs)
+admits packages and provider claims separately. The host supplies
+the authenticated publisher, namespace and type check. A saved contract
+keeps the qualified revision, provider rule, signature and a fingerprint
+of publisher and meaning. A replacement catalog is checked even after
+restart. A matching signature alone cannot establish compatibility.
+The implemented compatibility test is deliberately exact for types,
+effects, subject rules and reading units. It also requires an explicit
+predecessor for a newer revision. A different contract needs review,
+not silent adaptation. A missing provider and a withdrawn definition
+have different disclosure consequences.
+
+The [address package](../../../crates/graphshell-endpoint/wit/declarations.json)
+travels beside its versioned WIT. A checked
+[handler](../../../host/crates/graphshell/graphshell-host/src/handlers.rs)
+can attach an operation to a 1.4 offer. Turnstone's
+`src/controls/operations.toml` maps fixed keys on native and web.
+Settings keep the saved contracts separately from targets and gestures.
+The two clip choices name different operations even with identical
+typed inputs. Portable workflow copies omit local provider pins and
+cached explanations. Parameterized pane, script and pack identifiers
+still need their own live owner. An unknown name never inherits a
+declaration by label. Neither the private draft mailbox nor the
+common-authoring ticket is part of a definition.
 
 **2027-01-01, C8a.** In `turnstone/src/controls/workflows.rs` a trace
 keeps program copies, step text and status. The session retains up to
@@ -913,7 +938,7 @@ bindings still resolve and an undeclared field cannot be pinned.
 
 ### C1b. Publish meaning once
 
-**Planned under D43–D46.** An owner can publish “Clip to notebook” for a
+**In progress under D43–D46.** An owner can publish “Clip to notebook” for a
 button, a gesture and a workflow. Each use can choose a different source
 rule. Each activation is a fresh offer. A projected action can also be
 useful only here and now. Preserve that distinction through
@@ -2491,3 +2516,7 @@ settings and help at adoption.
 - 2027-01-01. Recorded D47 and D48. C8a describes selecting an example
   across panes and apps, scoped recording, dependency review and fresh
   invocation. Design only.
+- 2027-01-01. C1b introduces Hest declarations and resolution, the
+  Graphshell address package and explicit Turnstone control mappings.
+  Saving from a projection checks the current showing. Running a tool
+  and confirming an owner result remain separate common-authoring steps.

@@ -57,6 +57,7 @@ where
     P: envelope::Enveloped + PartialEq + std::fmt::Debug,
 {
     let bytes = envelope::seal(value).unwrap();
+    assert_eq!(envelope::sealed_size(value).unwrap(), bytes.len());
     let (hex_path, diag_path) = (
         vectors().join(format!("{name}.hex")),
         vectors().join(format!("{name}.diag")),
@@ -126,7 +127,15 @@ fn validate(schema: &str, name: &str) -> Result<(), String> {
 #[test]
 fn the_vectors_conform_to_the_schema() {
     let schema = schema();
-    for name in ["keyframe", "keyframe-no-engine", "diff"] {
+    for name in [
+        "keyframe",
+        "keyframe-no-engine",
+        "diff",
+        "frame14-inline",
+        "frame14-tables",
+        "diff14-inline",
+        "diff14-tables",
+    ] {
         validate(&schema, name).unwrap_or_else(|error| panic!("{name}: {error}"));
     }
     for (from, to, name) in [
@@ -151,4 +160,45 @@ fn the_vectors_apply_in_sequence() {
     assert_eq!(scene.revision, Revision(15));
     assert_eq!(scene.active_item_count(), 4);
     assert_eq!(scene.engine_revision, Some(engine(109)));
+}
+
+#[test]
+fn projection_14_shapes_are_independently_readable() {
+    use chirograph::{PresentationChange, ProtocolVersion};
+    let mut frame = keyframe();
+    frame.version = ProtocolVersion::V1_4;
+    let mut diff = diff();
+    diff.version = ProtocolVersion::V1_4;
+    let (key, offers) = frame
+        .presentation
+        .offers
+        .iter()
+        .next()
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .unwrap();
+    let mut rows = vec![offers[0].clone()];
+    frame.presentation.offers.clear();
+    for shape in ["inline", "tables"] {
+        if shape == "tables" {
+            rows.resize(25, rows[0].clone())
+        }
+        frame.presentation.offers.insert(key.clone(), rows.clone());
+        diff.presentation = vec![PresentationChange::ReplaceOffers {
+            key: key.clone(),
+            offers: rows.clone(),
+        }];
+        for bytes in [
+            envelope::seal(&frame).unwrap(),
+            envelope::seal(&diff).unwrap(),
+        ] {
+            let tag = if shape == "inline" {
+                b"Inline"
+            } else {
+                b"Tables"
+            };
+            assert!(bytes.windows(tag.len()).any(|w| w == tag));
+        }
+        check(&format!("frame14-{shape}"), &frame);
+        check(&format!("diff14-{shape}"), &diff);
+    }
 }

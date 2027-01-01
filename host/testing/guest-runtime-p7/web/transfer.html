@@ -13,8 +13,9 @@
     const nodes = Number(response.headers.get('X-Graph-Nodes'));
     await host.keyframe(response);
     const rows = [];
-    // First stage only, then open the same graph twice on the same host.
-    for (const scenario of [1, 0, 0, 2, 3, 4]) {
+    // First stage only, then first and warm opens, then without eager reservation.
+    const coldIncremental = new URLSearchParams(location.search).has('incremental');
+    for (const scenario of coldIncremental ? [1, 5] : [1, 0, 0, 5, 2, 3, 4]) {
       const start = performance.now();
       const report = await host.transfer(nodes, scenario);
       rows.push({ report, ms: performance.now() - start });

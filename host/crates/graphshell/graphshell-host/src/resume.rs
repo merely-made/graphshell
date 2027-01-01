@@ -82,7 +82,7 @@ impl ResumeFixtureEndpoint {
                 }),
                 PresentationChange::ReplaceOffers {
                     key: key_1.clone(),
-                    offers: vec![offer("Second", b"second")],
+                    offers: vec![offer("Second", b"second").into()],
                 },
             ],
             status: Some(SessionStatus::Live),
@@ -122,7 +122,7 @@ impl ResumeFixtureEndpoint {
                 }),
                 PresentationChange::ReplaceOffers {
                     key: key_2.clone(),
-                    offers: vec![offer("Third", b"third")],
+                    offers: vec![offer("Third", b"third").into()],
                 },
             ],
             status: Some(SessionStatus::Live),
@@ -241,7 +241,10 @@ impl IntentSink for ResumeFixtureEndpoint {
         if intent.observed_epoch != self.current.scene.epoch
             || intent.observed_revision != self.current.scene.revision
         {
-            return Ok(IntentResult::stale(self.current.scene.epoch, self.current.scene.revision));
+            return Ok(IntentResult::stale(
+                self.current.scene.epoch,
+                self.current.scene.revision,
+            ));
         }
         Ok(IntentResult::Accepted)
     }

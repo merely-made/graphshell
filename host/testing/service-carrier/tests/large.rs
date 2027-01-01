@@ -186,13 +186,33 @@ async fn transfer(
     if condition == Condition::Revoked {
         run.lapse.revoke();
     }
+    // Source and private destination coexist in this local comparison.
+    let host_budget = chirograph::budget::Budget::new(256 * 1024 * 1024);
+    let _source = host_budget.reserve(data.len()).unwrap();
+    let _control = host_budget
+        .reserve(if condition == Condition::Corrupt {
+            data.len()
+        } else {
+            0
+        })
+        .unwrap();
     let outcome = fixture::stage(
+        &host_budget,
         body,
         done,
         io,
         data.len(),
         data.len(),
-        inner.as_ref().map(|(bridge, _)| bridge.session()),
+        if relay || std::env::var_os("P6_KEYFRAME").is_some() {
+            Some((
+                inner
+                    .as_ref()
+                    .map_or_else(crate::bridge::public, |(bridge, _)| bridge.session()),
+                chirograph::ProtocolVersion::V1_4,
+            ))
+        } else {
+            None
+        },
     )
     .await
     .and_then(|bytes| {
@@ -203,7 +223,8 @@ async fn transfer(
     match condition {
         Condition::Valid => {
             let staged = outcome.unwrap();
-            assert_eq!(staged, data.as_ref());
+            assert_eq!(staged.charged(), data.len());
+            assert_eq!(staged.as_slice(), data.as_ref());
             println!(
                 "{mode:?}: {} verified bytes, first response {first:?}, verified {elapsed:?}",
                 staged.len()

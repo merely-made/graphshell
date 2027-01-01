@@ -206,14 +206,14 @@ mod blake3_transport_serde {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Hash, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ActionFormV1 {
     pub schema: String,
     pub fields: Vec<ActionFormFieldV1>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Hash, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ActionFormFieldV1 {
     pub name: String,
@@ -228,7 +228,7 @@ const fn required_action_form_field() -> bool {
     true
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Hash, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ActionFormChoiceV1 {
     pub value: String,
@@ -241,10 +241,7 @@ pub struct ActionFormChoiceV1 {
 pub enum ActionFormError {
     NoInputForm,
     EmptyFormSchema,
-    SchemaMismatch {
-        expected: String,
-        form: String,
-    },
+    SchemaMismatch { expected: String, form: String },
     EmptyFieldName,
     ReservedFieldName,
     DuplicateField(String),
@@ -252,16 +249,10 @@ pub enum ActionFormError {
     EmptyChoices(String),
     EmptyChoiceValue(String),
     EmptyChoiceLabel(String),
-    DuplicateChoiceValue {
-        field: String,
-        value: String,
-    },
+    DuplicateChoiceValue { field: String, value: String },
     MissingField(String),
     UnknownField(String),
-    InvalidChoice {
-        field: String,
-        value: String,
-    },
+    InvalidChoice { field: String, value: String },
     ValuesNotAnObject,
     Encode(String),
 }

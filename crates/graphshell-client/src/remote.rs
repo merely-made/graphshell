@@ -89,21 +89,36 @@ impl ActionForm {
             self.status = "Failed · remote projection is not mounted".to_string();
             return;
         };
-        let tree = match client.accessibility_tree(session, profile) {
-            Ok(tree) => tree,
-            Err(error) => {
-                self.status = format!("Failed · remote accessibility tree: {error:?}");
-                return;
-            },
+        let Some(mounted) = client.mounted(session) else {
+            return;
         };
-        let Some((target, action)) = tree.children.iter().find_map(|item| {
-            item.actions
-                .iter()
-                .find(|action| action.input_form.is_some())
-                .cloned()
-                .map(|action| (item.instance, action))
-        }) else {
-            let count: usize = tree.children.iter().map(|item| item.actions.len()).sum();
+        if mounted.status != chirograph::SessionStatus::Live {
+            self.status = "Failed · remote projection is not live".into();
+            return;
+        }
+        let folds = mounted.scene.fold_effect();
+        let mut count = 0;
+        let Some((target, action)) =
+            mounted
+                .scene
+                .active_items_in_order()
+                .into_iter()
+                .find_map(|(target, _)| {
+                    if folds.is_hidden(target) {
+                        return None;
+                    }
+                    let offers = client.offers_for(session, target)?;
+                    let offer = offers.iter().find(|o| profile.supports(o.requires))?;
+                    count += offer.semantics.actions.len();
+                    offer
+                        .semantics
+                        .actions
+                        .iter()
+                        .find(|a| a.input_form.is_some())
+                        .cloned()
+                        .map(|a| (target, a))
+                })
+        else {
             self.status = format!("{count} remote action(s) advertised");
             return;
         };

@@ -68,18 +68,20 @@ def run(label, *args, env=None, timeout=None):
 
 def verify(rows, size, digest):
     rows = [json.loads(row)["report"] for row in rows.splitlines() if row.startswith("{")]
-    expected = ["late refusal", "published", "published", "digest", "revoked", "cancelled"]
+    expected = ["late refusal", "published", "published", "published", "digest", "revoked", "cancelled"]
     check([r["outcome"] for r in rows] == expected, "missing case or unexpected outcome")
+    check([r["eager"] for r in rows if r["outcome"] == "published"] == [True, True, False],
+          "missing cold, warm or incremental decode")
     for row in rows:
         published = digest if row["outcome"] == "published" else None
         staged = row["progress"] if row["outcome"] == "cancelled" else size
         check(row["published"] == published, "publication mismatch")
-        check(row["bytes"] == row["reserved"] == size, "staging budget")
+        check(row["bytes"] == row["reserved"] == size and row["privateStage"] == 0, "immutable source budget")
         check(0 < row["progress"] <= row["chunk"] <= 16384, "no progress while paused")
         check(row["staged"] == staged, "early exit at wrong point")
         check(0 < row["fuel"] < 2_000_000_000, "fuel budget")
         check(0 < row["guestPeak"] <= 8 * 1024**2, "guest memory")
-    return [{k: v for k, v in r.items() if k not in {"hostMemory", "beforeVerify"}} for r in rows]
+    return [{k: v for k, v in r.items() if k not in {"hostMemory", "beforeVerify", "hostAllocations"}} for r in rows]
 
 
 def outcomes(rows):
@@ -137,7 +139,9 @@ def main():
             produced = run("producer", builder, str(n), path)
             digest = re.search(r"blake3=([0-9a-f]{64})", produced)[1]
             size = path.stat().st_size
-            check(size > 1024**2, "workload did not cross the inline boundary")
+            check(size > 16384, "workload must span multiple chunks")
+            if n >= 10000:
+                check(size > 1024**2, "large graph did not cross the inline boundary")
             env = dict(os.environ, P6_KEYFRAME=str(path), P6_DIGEST=digest,
                        P6_DEADLINE_SECS=str(opts.deadline))
             native = run("admission", admission, "--ignored", "--exact",
@@ -154,6 +158,16 @@ def main():
             check(page == controls["pulley64"], "Pulley transcripts differ")
             check(outcomes(page) == outcomes(controls["compiler"]),
                   "compiled guest differs from interpreted guest")
+            if n == max(opts.nodes):
+                cold = run("incremental-page", "node", HERE / "browser.mjs",
+                           opts.playwright_root or out, opts.browser, path, compiled,
+                           host, str(n), str(opts.deadline), "incremental")
+                cold = [json.loads(line)["report"] for line in cold.splitlines()
+                        if line.startswith("{")]
+                for row in cold:
+                    for k in ("hostMemory", "beforeVerify", "hostAllocations"):
+                        row.pop(k, None)
+                check(cold == [page[0], page[3]], "cold incremental transcript differs")
             peaks.update(row["guestPeak"] for row in page)
             print(f"VERIFIED nodes={n} bytes={size} digest={digest}", flush=True)
             path.unlink()

@@ -1,5 +1,5 @@
-use crate::PinnedView;
 use super::*;
+use crate::PinnedView;
 use pandect::{GraphRevision, ResourceDigest};
 use scenotime::EngineRevision;
 
@@ -157,7 +157,7 @@ impl<B: Backend> MereHost<B> {
         let live_targets = std::mem::take(&mut self.instance_targets);
         let live_slots = std::mem::take(&mut self.instance_slots);
         let result = self.show_pinned(pin).and_then(|live_pin| {
-            let result = self.build_snapshot(Some(epoch));
+            let result = self.build_snapshot(Some(epoch), chirograph::ProtocolVersion::V1_4);
             self.follow_live();
             self.pin = live_pin;
             result
@@ -184,10 +184,10 @@ impl<B: Backend> MereHost<B> {
         request: ProjectionRequest,
         epoch: SceneEpoch,
     ) -> Result<ProjectionSnapshot, MereHostError> {
-        if request.session != self.session() || request.version.major != ProtocolVersion::V1.major {
+        if request.session != self.session() || !request.version.supported() {
             return Err(MereHostError::WrongSession);
         }
-        self.build_snapshot(Some(epoch))
+        self.build_snapshot(Some(epoch), request.version)
     }
 }
 

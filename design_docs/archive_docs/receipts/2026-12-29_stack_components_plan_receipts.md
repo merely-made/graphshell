@@ -302,3 +302,62 @@ These private shapes did not negotiate 1.4, change captures, qualify
 over a relay, exercise producer optimizations or implement a product
 budget. See [P6a](../../graphshell_docs/implementation_strategy/2026-12-29_stack_components_plan.md#p6a-self-contained-projection-vocabulary)
 for the outstanding checks.
+
+## 2027-01-01: P6a implementation
+
+O-PC, release Rust, Wasmtime 51.0.2, Chromium 159.0.8154.113.
+[Qualification runner](../../../host/testing/service-carrier/qualify.py)
+with the local browser and Playwright, 1k/10k/100k, 600 s deadline.
+The final run in `Code/testing/graphshell/2027-01-01-p6a/last.log`
+generated one ring at each size. The 1.3 column counts the original
+representation of the same scene, without semantic links. At 1k it
+also seals that representation and checks its length. The transmitted
+bytes were the agreed 1.4 representation in envelope v1. Numbers are
+observations on a shared machine, not latency guarantees.
+
+| Nodes and edges each | 1.3 bytes | 1.4 bytes | Actions | Chromium first / warm ms | Linear capacity after first |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 1,172,121 | 574,482 | 2,000 | 47.8 / 20.0 | 7,274,496 |
+| 10,000 | 11,756,201 | 5,776,562 | 20,000 | 263.0 / 189.3 | 14,745,600 |
+| 100,000 | 118,141,749 | 58,411,040 | 200,000 | 2,069.1 / 2,017.7 | 131,989,504 |
+
+100k sealed digest:
+`d7e0b6df15d68c644eecc16da1195e5cede706e84f6fb6fb57ebdaa5044e9daf`.
+The fixture's inspection action carries its owner link. The more
+general application handoff is live-only, not a declaration that it
+opens a web browser. Both remain callable subject to the owner's checks.
+
+| Native phase at 100k | ms | Starting requested bytes | Peak | At return |
+| --- | ---: | ---: | ---: | ---: |
+| Build graph and snapshot | 11,531.0 | 219 | 756,053,673 | 88,542,746 |
+| Count sealed bytes | 1,376.1 | 88,543,770 | 108,543,781 | 88,543,770 |
+| Seal | 2,748.9 | 88,543,770 | 1,183,739,730 | 146,954,810 |
+| Strict open | 1,252.1 | 58,683,625 | 142,946,643 | 137,646,503 |
+| Mount after dropping input | 164.0 | 79,235,372 | 96,580,357 | 93,161,269 |
+| Accessible tree | 146.6 | 93,161,293 | 104,447,335 | 102,350,204 |
+| Drop tree and forget session | 126.1 | 102,350,204 | 102,350,204 | 280,998 |
+
+These are Rust allocator requests. The final encoder still builds a full
+cbor-core tree. The ring has neither folds nor local actions. Unit cases
+exercise changing profiles, unique actions, different capabilities,
+folds, diffs, tombstones and malformed references separately.
+
+- The admitted plain, Yamux and two-leg Yamux relay paths verified 100k
+  in 1.524, 1.530 and 1.343 s respectively. The runner checks all 15
+  success and failure cases at each size, including cancellation on
+  multiplexed paths and a wrong public session on the relay.
+- Compiled guest and Pulley64 first successes took 2.054 and 1.795 s.
+  Both host peaks were about 142.79 MB requested. Guest linear peak on
+  every engine was 1,114,112 bytes under the same 8 MiB limit. The page
+  used Pulley32, not wRPC. Both Pulley transcripts matched including fuel.
+  Late refusal, corruption, revocation and cancellation published nothing.
+- With one immutable source the page's first 100k success used one
+  observed allocator growth event, 125,665,520 requested bytes at peak,
+  then 117,669,728 on warm reuse with zero growth. A separate cold page
+  declining eager storage returned the same result in 2,721.9 ms,
+  395 growth events, peak 117,669,728 and capacity 131,858,432.
+  Capacity difference: 131,072 bytes. The preceding run with exact
+  tables but without preparing the allocator (`full.log`) grew 672
+  times. Growth events count observed capacity changes, not pages.
+  P7 verified privately. Native mount and tree were measured separately;
+  these timings exclude drawing, a product browser mount and deployment.

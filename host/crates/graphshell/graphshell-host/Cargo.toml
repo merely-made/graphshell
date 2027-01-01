@@ -149,6 +149,7 @@ notochord = { workspace = true, optional = true }
 personae = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde_json.workspace = true
+hest.workspace = true
 thiserror = { version = "2", optional = true }
 getrandom = { version = "0.4", optional = true }
 webrtc-carrier = { workspace = true, optional = true }

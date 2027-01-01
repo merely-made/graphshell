@@ -2875,7 +2875,7 @@ mod tests {
             current.presentation.offers[&binding.key][0]
                 .semantics
                 .actions,
-            vec![handler.advertised_action()]
+            chirograph::SharedActions::from(vec![handler.advertised_action()])
         );
         let request = |address: &str| IntentInvocation {
             session: current.session.clone(),

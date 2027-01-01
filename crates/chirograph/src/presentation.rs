@@ -53,25 +53,40 @@ pub fn validate_presentation(
         }
     }
     for offer in presentation.offers.values().flatten() {
-        let expected = match offer.codec {
-            PresentationCodec::NativeGlyphV1 => PresentationCapability::NativeGlyph,
-            PresentationCodec::PortableCardV1 => PresentationCapability::PortableCard,
-            PresentationCodec::ImageV1 { .. } => PresentationCapability::Image,
-            PresentationCodec::EditableTextV1 => PresentationCapability::EditableText,
-        };
-        if offer.requires != expected {
+        if !compatible(&offer.codec, offer.requires) {
             return Err(PresentationValidationError::CodecCapabilityMismatch);
         }
     }
     Ok(())
 }
 
+pub(crate) fn compatible(codec: &PresentationCodec, requires: PresentationCapability) -> bool {
+    let expected = match codec {
+        PresentationCodec::NativeGlyphV1 => PresentationCapability::NativeGlyph,
+        PresentationCodec::PortableCardV1 => PresentationCapability::PortableCard,
+        PresentationCodec::ImageV1 { .. } => PresentationCapability::Image,
+        PresentationCodec::EditableTextV1 => PresentationCapability::EditableText,
+    };
+    requires == expected
+}
+
 impl PresentationManifest {
     pub fn changes_to(&self, next: &PresentationManifest) -> Vec<PresentationChange> {
-        let held: BTreeMap<_, _> = self.bindings.iter().map(|b| (b.instance.0, &b.key)).collect();
-        let wanted: BTreeMap<_, _> = next.bindings.iter().map(|b| (b.instance.0, &b.key)).collect();
+        let held: BTreeMap<_, _> = self
+            .bindings
+            .iter()
+            .map(|b| (b.instance.0, &b.key))
+            .collect();
+        let wanted: BTreeMap<_, _> = next
+            .bindings
+            .iter()
+            .map(|b| (b.instance.0, &b.key))
+            .collect();
         let mut changes = Vec::new();
-        for instance in held.keys().filter(|instance| !wanted.contains_key(instance)) {
+        for instance in held
+            .keys()
+            .filter(|instance| !wanted.contains_key(instance))
+        {
             changes.push(PresentationChange::Unbind {
                 instance: InstanceId(*instance),
             });
@@ -81,7 +96,11 @@ impl PresentationManifest {
                 changes.push(PresentationChange::Bind(binding.clone()));
             }
         }
-        for key in self.offers.keys().filter(|key| !next.offers.contains_key(*key)) {
+        for key in self
+            .offers
+            .keys()
+            .filter(|key| !next.offers.contains_key(*key))
+        {
             changes.push(PresentationChange::RemoveOffers { key: key.clone() });
         }
         for (key, offers) in &next.offers {

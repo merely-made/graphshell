@@ -1,17 +1,27 @@
 use chirograph::{
-    AdvertisedAction, CapabilityProfile, IntentResult, PortableCardV1, PresentationCapability,
-    ProjectionSession, Revision, SceneEpoch,
+    CapabilityProfile, IntentResult, PortableCardV1, PresentationCapability, ProjectionSession,
+    Revision, SceneEpoch, SharedActions,
 };
 use dramatis_surface::{Custody, DramatisSurface};
 use graphshell_client::{ActionForm, ClientState, PresentationResolution, ResolvedContent};
 use graphshell_endpoint::{IntentSink, PresentationSource, ProjectionSource};
 use sceno::InstanceId;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub struct PaneCard {
     pub instance: InstanceId,
     pub card: PortableCardV1,
-    pub actions: Vec<AdvertisedAction>,
+    pub actions: SharedActions,
+}
+
+impl Clone for PaneCard {
+    fn clone(&self) -> Self {
+        Self {
+            instance: self.instance,
+            card: self.card.clone(),
+            actions: self.actions.share(),
+        }
+    }
 }
 
 pub struct Pane<C: Custody> {

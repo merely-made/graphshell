@@ -2,6 +2,8 @@ use std::cell::RefCell;
 
 use wasmtime::Config;
 
+#[path = "../../shared/allocations.rs"]
+mod allocations;
 #[path = "../../shared/config.rs"]
 mod config;
 #[path = "../../shared/document_host.rs"]
@@ -191,7 +193,8 @@ pub extern "C" fn script_detach() -> i32 {
 // or base64 string. It remains private to this host until verification.
 #[derive(Default)]
 struct Frame {
-    input: bytes::BytesMut,
+    _lease: Option<chirograph::budget::Lease>,
+    input: Vec<u8>,
     expected: usize,
     ready: Option<bytes::Bytes>,
 }
@@ -199,11 +202,17 @@ thread_local! { static FRAME: RefCell<Frame> = RefCell::default(); }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn frame_start(n: usize) -> i32 {
-    with_runtime(|_| {
+    with_runtime(|rt| {
         wasmtime::ensure!(n > 0 && n <= transfer::TOTAL, "source budget");
+        let lease = rt.budget.reserve(n)?;
+        let mut input = Vec::new();
+        input
+            .try_reserve_exact(n)
+            .map_err(|_| wasmtime::Error::msg("input allocation"))?;
         FRAME.with(|frame| {
             frame.replace(Frame {
-                input: bytes::BytesMut::with_capacity(n),
+                input,
+                _lease: Some(lease),
                 expected: n,
                 ready: None,
             })
@@ -230,7 +239,7 @@ pub unsafe extern "C" fn frame_push(ptr: *const u8, len: usize) -> i32 {
                 .input
                 .extend_from_slice(unsafe { core::slice::from_raw_parts(ptr, len) });
             if frame.input.len() == frame.expected {
-                frame.ready = Some(std::mem::take(&mut frame.input).freeze());
+                frame.ready = Some(std::mem::take(&mut frame.input).into());
             }
             Ok("{}".into())
         })
