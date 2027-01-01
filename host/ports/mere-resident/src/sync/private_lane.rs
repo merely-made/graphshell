@@ -27,6 +27,7 @@ pub(crate) struct Purpose {
 }
 
 pub(crate) struct PrivateLane {
+    changed: std::sync::OnceLock<Arc<tokio::sync::Notify>>,
     pub id: MereId,
     purpose: Purpose,
     place: Place,
@@ -41,6 +42,16 @@ pub(crate) struct PrivateLane {
 }
 
 impl PrivateLane {
+    pub(crate) fn on_change(&self, signal: Arc<tokio::sync::Notify>) {
+        self.changed.get_or_init(|| signal);
+    }
+
+    fn signal(&self) {
+        if let Some(signal) = self.changed.get() {
+            signal.notify_one();
+        }
+    }
+
     pub async fn open(
         purpose: Purpose,
         root: &Path,
@@ -70,6 +81,7 @@ impl PrivateLane {
         let backend = RedbBackend::open(path.join(format!("{id}.redb"))).map_err(err)?;
         let place = Place::new(&["mere", purpose.directory]).map_err(err)?;
         let lane = Arc::new(Self {
+            changed: Default::default(),
             id: MereId(id),
             purpose,
             place,
@@ -155,6 +167,7 @@ impl PrivateLane {
         if let Err(error) = lane.log.recover(lane.admits(&host)).await {
             tracing::warn!(%error, "held {} records not judged", lane.purpose.name);
         }
+        lane.signal();
         true
     }
 
@@ -211,7 +224,11 @@ impl PrivateLane {
             .host
             .upgrade()
             .ok_or("the personal sync owner has closed")?;
-        self.log.accept(op, self.admits(&host)).await
+        let accepted = self.log.accept(op, self.admits(&host)).await?;
+        if accepted {
+            self.signal();
+        }
+        Ok(accepted)
     }
 
     pub fn unseal(&self, host: &PersonalSyncHost, op: &DomainOperation) -> Result<Vec<u8>, String> {

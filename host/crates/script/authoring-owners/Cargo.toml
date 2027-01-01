@@ -12,9 +12,9 @@ genet-source-owner = { version = "0.1.0", git = "https://github.com/merely-made/
 mere.workspace = true
 oxrdf = { version = "0.3", features = ["rdf-12"] }
 pandect.workspace = true
-proofs.workspace = true
 
 [dev-dependencies]
+proofs.workspace = true
 kernel.workspace = true
 muniment.workspace = true
 pollster = "1"

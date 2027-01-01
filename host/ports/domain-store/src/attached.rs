@@ -4,13 +4,13 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use catchment::MereBlobRef;
+use catchment::{HomeId, MereBlobRef};
 use kernel::graph::Graph;
 use mere::session::SessionGraph;
 use mere_records::Held;
 use mere_records::keyed::{Merging, Records, Vocabulary};
 use mere_resident::domain_client::{
-    ATTEMPTS, DomainClient, Line, MOVED, Seen, Versions, ensure_domain,
+    ATTEMPTS, DomainClient, Line, MOVED, Seen, Versions, ensure_domain_for,
 };
 use mere_resident::embedded_reservoir::{ApplicationReservoirOptions, ReservoirAttachment};
 use ostiary::app_admission::AppId;
@@ -70,7 +70,8 @@ impl Readings {
         if let Some(at) = held.iter().position(same) {
             return Ok(held[at].1.clone());
         }
-        let since = |(one, records): &(Graph, Records)| vocabulary.read_since((one, records), graph);
+        let since =
+            |(one, records): &(Graph, Records)| vocabulary.read_since((one, records), graph);
         let records = held.iter().find_map(since);
         let records = records.unwrap_or_else(|| vocabulary.read(graph))?;
         held.truncate(READINGS - 1);
@@ -159,6 +160,7 @@ impl Embedded {
 }
 
 type Persona = Arc<OnceLock<String>>;
+type Selected = Option<(PersonaId, HomeId)>;
 
 struct Workers {
     records: Worker<Ask>,
@@ -169,6 +171,7 @@ struct Workers {
 #[derive(Clone)]
 pub struct Attached {
     persona: Persona,
+    home: Option<HomeId>,
     part: Part,
     workers: Arc<Workers>,
 }
@@ -193,12 +196,42 @@ impl Attached {
         persona: Option<PersonaId>,
         embedded: Option<Embedded>,
     ) -> Result<Self, String> {
+        Self::attach(used, endpoint, persona, None, embedded)
+    }
+
+    /// Open or create the domain in the chosen Mere. Record and body
+    /// workers keep that address across reconnects and sub-selections.
+    ///
+    /// # Errors
+    /// Reject a different resident persona or missing route permission.
+    pub fn open_in<R: Merging + Clone + Send + Sync + 'static>(
+        used: &DomainUse<R>,
+        endpoint: String,
+        persona: PersonaId,
+        home: HomeId,
+        embedded: Option<Embedded>,
+    ) -> Result<Self, String> {
+        Self::attach(used, endpoint, None, Some((persona, home)), embedded)
+    }
+
+    /// None means the legacy personal open.
+    pub fn home(&self) -> Option<HomeId> {
+        self.home
+    }
+
+    fn attach<R: Merging + Clone + Send + Sync + 'static>(
+        used: &DomainUse<R>,
+        endpoint: String,
+        expected: Option<PersonaId>,
+        selected: Selected,
+        embedded: Option<Embedded>,
+    ) -> Result<Self, String> {
         let known = Persona::default();
-        if let Some(persona) = persona {
+        if let Some(persona) = selected.map(|(persona, _)| persona).or(expected) {
             let _ = known.set(persona.as_uuid().to_string());
         }
         let persona = known.clone();
-        let bodies = bodies(used.clone(), endpoint.clone(), persona.clone())?;
+        let bodies = bodies(used.clone(), endpoint.clone(), persona.clone(), selected)?;
         let part = Part {
             title: used.title.into(),
             select: None,
@@ -208,18 +241,19 @@ impl Attached {
         let worker = Worker::start(
             format!("{}-records", used.app),
             move |runtime, opened, asks| {
-                let mut client = match runtime.block_on(connect(&used, &endpoint, &persona)) {
-                    Ok(client) => {
-                        let _ = opened.send(Ok(()));
-                        Some(client)
-                    },
-                    Err(error) => return drop(opened.send(Err(error))),
-                };
+                let mut client =
+                    match runtime.block_on(connect(&used, &endpoint, &persona, selected)) {
+                        Ok(client) => {
+                            let _ = opened.send(Ok(()));
+                            Some(client)
+                        },
+                        Err(error) => return drop(opened.send(Err(error))),
+                    };
                 let readings = Readings::default();
                 while let Ok(ask) = asks.recv() {
                     runtime.block_on(async {
                         if client.is_none() {
-                            client = connect(&used, &endpoint, &persona).await.ok();
+                            client = connect(&used, &endpoint, &persona, selected).await.ok();
                         }
                         match ask {
                             Ask::Lines(part, reply) => {
@@ -257,6 +291,7 @@ impl Attached {
         )?;
         Ok(Self {
             persona: known,
+            home: selected.map(|(_, home)| home),
             part,
             workers: Arc::new(Workers {
                 records: worker,
@@ -344,6 +379,7 @@ fn bodies<R: Merging + Clone + Send + Sync + 'static>(
     used: DomainUse<R>,
     endpoint: String,
     persona: Persona,
+    selected: Selected,
 ) -> Result<Worker<Body>, String> {
     Worker::start(
         format!("{}-bodies", used.app),
@@ -353,7 +389,7 @@ fn bodies<R: Merging + Clone + Send + Sync + 'static>(
             while let Ok(ask) = asks.recv() {
                 runtime.block_on(async {
                     if client.is_none() {
-                        client = connect(&used, &endpoint, &persona).await.ok();
+                        client = connect(&used, &endpoint, &persona, selected).await.ok();
                     }
                     match ask {
                         Body::Store(body, reply) => {
@@ -396,16 +432,23 @@ async fn connect<R: Merging + Clone + Send + Sync + 'static>(
     used: &DomainUse<R>,
     endpoint: &str,
     persona: &Persona,
+    selected: Selected,
 ) -> Result<Client, String> {
     let (app, declaration) = (AppId::new(used.app), used.declaration.clone());
-    let found = ensure_domain(endpoint, &app, &declaration, used.domain).await?;
-    if *persona.get_or_init(|| found.clone()) != found {
-        return Err("the running resident keeps another persona's data".into());
-    }
+    let client = if let Some((expected, home)) = selected {
+        DomainClient::open_in(endpoint, app, declaration, used.domain, expected, home).await?
+    } else {
+        let expected = persona.get().map(String::as_str);
+        let found =
+            ensure_domain_for(endpoint, &app, &declaration, used.domain, expected, None).await?;
+        if *persona.get_or_init(|| found.clone()) != found {
+            return Err("the running resident keeps another persona's data".into());
+        }
+        DomainClient::open(endpoint, app, declaration, used.domain).await?
+    };
     let (vocabulary, rules) = (used.vocabulary, used.rules.clone());
     let check =
         move |from: Option<&Graph>, graph: &Graph| vocabulary.check_from(&rules, from, graph);
-    let client = DomainClient::open(endpoint, app, declaration, used.domain).await?;
     Ok(client.checked_by(Arc::new(check)))
 }
 
@@ -526,4 +569,30 @@ async fn update<R: Merging>(
         }
     }
     Err(MOVED.into())
+}
+
+#[test]
+fn selected_attachment_does_not_widen_the_application_declaration() {
+    #[derive(Clone)]
+    struct Rules;
+    impl Merging for Rules {
+        fn validate(&self, _: &Records) -> Result<(), String> {
+            panic!("undeclared route reached the validator")
+        }
+    }
+    let used = DomainUse {
+        app: "reader",
+        declaration: AppDeclaration::default(),
+        domain: "notes",
+        title: "Notes",
+        vocabulary: Vocabulary {
+            prefix: "urn:notes:",
+            class: "urn:notes:entry",
+            body: "urn:notes:body",
+        },
+        rules: Rules,
+    };
+    let home = HomeId(*PersonaId::new().as_uuid());
+    let result = Attached::open_in(&used, String::new(), PersonaId::new(), home, None);
+    assert!(result.err().unwrap().contains("not declared"));
 }

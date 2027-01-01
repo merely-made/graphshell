@@ -25,6 +25,9 @@ mod size;
 #[path = "domain_carry_tests.rs"]
 pub(crate) mod carry;
 
+#[path = "domain_home_tests.rs"]
+mod home;
+
 type Client = DomainClient<ResidentEndpointSession>;
 type Kept = BTreeMap<String, String>;
 

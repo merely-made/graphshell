@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Related edits · Graphshell</title>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./joint.css">
+</head>
+<body>
+  <main>
+    <header><span>Graphshell · Authoring</span><a href="./index.html">Use a separate tool</a>
+      <span id="offline" role="status">Preparing offline tools…</span></header>
+    <h1>Review related edits</h1>
+    <p>Give one component access to several drafts for a single run. Apply only the changes you choose to drafts on this page. Nothing is written to your original documents.</p>
+    <fieldset id="setup">
+      <div class="tools">
+        <div><label for="provider">Joint tool</label><select id="provider"></select></div>
+        <div><label for="import">Import a local joint component</label><input type="file" id="import" accept=".wasm,application/wasm"></div>
+      </div>
+      <div id="identity"></div>
+      <div id="drafts"></div>
+      <div class="controls">
+        <button id="add">Add draft</button>
+        <button id="run" disabled>Review access</button>
+      </div>
+    </fieldset>
+    <button id="cancel" hidden>Cancel run</button>
+    <p id="status" role="status"></p>
+    <section id="review" hidden>
+      <div class="heading"><h2>Choose changes</h2><span id="review-tool"></span></div>
+      <div id="groups"></div>
+      <div class="controls">
+        <button id="apply" disabled>Apply selected drafts</button>
+        <button id="discard">Discard proposal</button>
+      </div>
+    </section>
+    <section id="results" hidden><h2>Owner results</h2><ol id="outcomes"></ol></section>
+    <dialog id="consent" aria-labelledby="ask">
+      <h2 id="ask">Allow this combination once?</h2>
+      <p id="summary"></p><code id="digest"></code>
+      <p>This tool can use anything it reads in any writable draft. A separate run keeps unrelated material apart. Review all changes before applying.</p>
+      <ol id="combined"></ol>
+      <form method="dialog" class="controls">
+        <button value="deny" autofocus>Keep separate</button>
+        <button id="allow" value="allow">Allow once</button>
+      </form>
+    </dialog>
+    <template id="draft">
+      <article>
+        <div class="config">
+          <label>Name<input class="name" maxlength="120" autocomplete="off"></label>
+          <label>Material<select class="role"></select></label>
+          <button class="remove">Remove</button>
+        </div>
+        <label class="entry"><span class="hint"></span><textarea spellcheck="false"></textarea></label>
+        <div class="ports">
+          <label><input class="write" type="checkbox"> Allow edits</label>
+          <label><input class="offer" type="checkbox"> Offer updated revision</label>
+          <label><input class="need" type="checkbox"> Require earlier revision</label>
+        </div>
+      </article>
+    </template>
+  </main>
+  <script type="module" src="./joint-app.mjs"></script>
+</body>
+</html>

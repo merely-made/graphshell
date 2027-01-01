@@ -14,8 +14,8 @@ const SCHEMA: &str = "mere.authoring.bytes/1";
 const OWNER: &str = "genet.source";
 
 pub struct Target {
-    call: Call,
-    grant: ByteGrant,
+    pub(crate) call: Call,
+    pub(crate) grant: ByteGrant,
 }
 
 pub type Proposal = Request<Target, SourceRevision, Vec<Splice>>;
@@ -40,15 +40,31 @@ fn splices(proposal: &Proposal) -> impl Iterator<Item = ByteSplice<'_>> {
     })
 }
 
+pub(crate) struct Windows {
+    pub target: Target,
+    pub values: Vec<Vec<u8>>,
+    pub remaining: usize,
+}
+
+pub(crate) fn bind<T>(target: Target, operations: T) -> Request<Target, SourceRevision, T> {
+    Request {
+        request_id: target.call.request_id.clone(),
+        author: target.call.digest.clone(),
+        owner: OWNER.into(),
+        expected: target.grant.revision(),
+        target,
+        schema: SCHEMA.into(),
+        operations,
+    }
+}
+
 impl ByteOwner<'_> {
-    /// # Errors
-    /// Reject invalid windows, excess input, revoked access and bad component replies.
-    pub fn propose(
+    pub(crate) fn offer(
         &self,
         tool: &Tool<'_>,
         file: SourceFileKey,
         ranges: Vec<Range<usize>>,
-    ) -> Result<Option<Proposal>, String> {
+    ) -> Result<Windows, String> {
         let call = tool.call()?;
         let grant = self
             .source
@@ -66,15 +82,27 @@ impl ByteOwner<'_> {
             charge(&mut remaining, window.len().saturating_add(8))?;
             windows.push(window.to_vec());
         }
-        let request = Request {
-            request_id: call.request_id.clone(),
-            author: call.digest.clone(),
-            owner: OWNER.into(),
-            expected: grant.revision(),
+        Ok(Windows {
             target: Target { call, grant },
-            schema: SCHEMA.into(),
-            operations: windows,
-        };
+            values: windows,
+            remaining,
+        })
+    }
+
+    /// # Errors
+    /// Reject invalid windows, excess input, revoked access and bad component replies.
+    pub fn propose(
+        &self,
+        tool: &Tool<'_>,
+        file: SourceFileKey,
+        ranges: Vec<Range<usize>>,
+    ) -> Result<Option<Proposal>, String> {
+        let Windows {
+            target,
+            values,
+            mut remaining,
+        } = self.offer(tool, file, ranges)?;
+        let request = bind(target, values);
         let proposal = tool
             .host
             .propose_bytes(tool.bytes, tool.budget, request)

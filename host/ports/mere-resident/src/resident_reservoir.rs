@@ -32,8 +32,16 @@ use crate::resident_mere::MereRoutes;
 use crate::settings::ReservoirLaneSettings;
 
 pub use graphshell_door::domain_door::{
+    ENSURE_IN_SCHEMA, EnsureInV1, RESERVOIR_ENSURE_IN_INTENT,
     ENSURE_MERE_SCHEMA, EnsureMereV1, RESERVOIR_ENSURE_MERE_INTENT, RESIDENT_RESERVOIR_ROUTE,
 };
+
+pub(crate) mod homes;
+pub(crate) mod mesh;
+pub mod common;
+pub mod client;
+pub mod creation;
+mod transport;
 
 pub fn mere_client_declaration() -> ostiary::declaration::AppDeclaration {
     use ostiary::declaration::NamePattern;
@@ -102,6 +110,8 @@ impl ReservoirLane {
 }
 
 struct Shared {
+    changed: Arc<tokio::sync::Notify>,
+    catalog: homes::Catalog,
     persona: PersonaId,
     keys: ReservoirCustody,
     gate: Arc<dyn catchment::StoreCustody>,
@@ -129,8 +139,12 @@ impl ResidentReservoir {
         let gate = keys.index().gate;
         let backend = keys.open_index(shared_root).await?;
         let store = ReservoirStore::open(backend, persona).await.map_err(|error| error.to_string())?;
+        let catalog = homes::Catalog::default();
+        catalog.refresh(&store);
         Ok(Self {
             shared: Arc::new(Shared {
+                changed: Arc::default(),
+                catalog,
                 persona,
                 keys,
                 gate,
@@ -160,7 +174,7 @@ impl ResidentReservoir {
     }
 
     pub async fn meres(&self) -> Result<Vec<MereRecord>, String> {
-        Ok(self.shared.store().await?.meres().cloned().collect())
+        Ok(self.shared.store().await?.all_records().cloned().collect())
     }
 
     pub async fn access_decisions(&self) -> Result<Vec<(MereId, AppId, MereApplicationAccess)>, String> {
@@ -208,7 +222,7 @@ impl ResidentReservoir {
     ) -> Result<(), ResidentEndpointCatalogError> {
         if let Some(routes) = &routes {
             tokio::task::block_in_place(|| {
-                tokio::runtime::Handle::current().block_on(routes.load_access(self))
+                tokio::runtime::Handle::current().block_on(routes.load_catalog_access(self))
             })
             .map_err(|reason| ResidentEndpointCatalogError::Open {
                 id: RESIDENT_RESERVOIR_ROUTE.into(),
@@ -221,6 +235,8 @@ impl ResidentReservoir {
                 shared: Arc::clone(&shared),
                 routes: routes.clone(),
                 application: context.application().map(AppId::new),
+                declaration: context.declaration().cloned(),
+                created: None,
             })
         })
     }
@@ -235,6 +251,8 @@ struct ReservoirEndpoint {
     shared: Arc<Shared>,
     routes: Option<MereRoutes>,
     application: Option<AppId>,
+    declaration: Option<ostiary::declaration::AppDeclaration>,
+    created: Option<(uuid::Uuid, catchment::HomeId)>,
 }
 
 struct ServedCard {
@@ -270,7 +288,7 @@ impl ReservoirEndpoint {
             intent: IntentReference(RESERVOIR_ENSURE_MERE_INTENT.into()),
             label: "Ensure a mere".into(),
             explanation: "Open the mere for a data domain, creating it if this persona has none. \
-                          A domain has exactly one mere."
+                          Without an explicit choice this uses the personal home."
                 .into(),
             payload_schema: ENSURE_MERE_SCHEMA.into(),
             input_form: None,
@@ -280,22 +298,21 @@ impl ReservoirEndpoint {
     }
 
     fn cards(&self) -> Result<Vec<ServedCard>, String> {
-        let meres = self.run(async {
+        let (meres, created) = self.run(async {
             let store = self.shared.store().await?;
-            Ok::<_, String>(store
+            let records = store
                 .meres()
                 .filter(|mere| {
                     self.application.as_ref().is_none_or(|app| {
-                        !store
-                            .application_access(mere.id, app.as_str())
-                            .is_some_and(|access| access.denied)
+                        store.allows_record(mere.id, app.as_str()) && self.declared(&mere.route_key())
                     })
                 })
                 .cloned()
-                .collect::<Vec<_>>())
+                .collect::<Vec<_>>();
+            Ok::<_, String>((records, self.creation(&store)))
         })?;
         let mut cards = Vec::with_capacity(meres.len() + 1);
-        let reservoir = PortableCardV1 {
+        let mut reservoir = PortableCardV1 {
             title: "Reservoir".into(),
             values: vec![
                 CardValueV1 {
@@ -310,11 +327,16 @@ impl ReservoirEndpoint {
             badges: Vec::new(),
             media: Vec::new(),
         };
+        reservoir.values.extend(created);
         cards.push(ServedCard {
             source: "reservoir".into(),
             label: "Reservoir".into(),
             bytes: serde_json::to_vec(&reservoir).map_err(|error| error.to_string())?,
-            actions: vec![Self::ensure_action()],
+            actions: vec![
+                Self::ensure_action(),
+                Self::choose_action(),
+                Self::create_action(),
+            ],
         });
         for mere in meres {
             let card = PortableCardV1 {
@@ -360,10 +382,7 @@ impl ProjectionCatalog for ReservoirEndpoint {
     fn describe(&self) -> EndpointDescriptor {
         EndpointDescriptor {
             label: "Djinn reservoir".into(),
-            projections: vec![ProjectionOffer {
-                label: "This persona's meres".into(),
-                request: Self::request(),
-            }],
+            projections: self.offers(),
         }
     }
 }
@@ -372,11 +391,8 @@ impl ProjectionSource for ReservoirEndpoint {
     type Error = String;
 
     fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, Self::Error> {
-        if request.session != Self::session() {
-            return Err("reservoir snapshot names another session".into());
-        }
         let revision = self.revision();
-        let cards = self.cards()?;
+        let cards = self.for_session(&request.session)?;
         let mut scene = Scene::new();
         let mut presentation = PresentationManifest::default();
         for (index, card) in cards.iter().enumerate() {
@@ -417,7 +433,7 @@ impl ProjectionSource for ReservoirEndpoint {
         }
         Ok(ProjectionSnapshot {
             version: ProtocolVersion::V1,
-            session: Self::session(),
+            session: request.session,
             scene: SceneSnapshot::from_dense(EPOCH, revision, scene)
                 .map_err(|error| format!("{error:?}"))?,
             presentation,
@@ -430,17 +446,13 @@ impl PresentationSource for ReservoirEndpoint {
     type Error = String;
 
     fn resource(&mut self, request: ResourceRequest) -> Result<ResourceResponse, Self::Error> {
-        if request.session != Self::session() {
-            return Err("reservoir resource names another session".into());
-        }
-        let bytes = self
-            .cards()?
+        let bytes = self.for_session(&request.session)?
             .into_iter()
             .find(|card| ContentHash::of(&card.bytes) == request.resource)
             .map(|card| card.bytes)
             .ok_or("reservoir resource is no longer current; request a new snapshot")?;
         Ok(ResourceResponse {
-            session: Self::session(),
+            session: request.session,
             resource: request.resource,
             bytes,
         })
@@ -452,65 +464,21 @@ impl IntentSink for ReservoirEndpoint {
 
     fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, Self::Error> {
         self.shared.gate.writable()?;
+        if intent.intent.as_str() == common::LINK_INTENT {
+            return self.link(intent);
+        }
         if let Err(result) = self.check_intent(&intent) {
             return Ok(result);
         }
         match intent.intent.as_str() {
-            RESERVOIR_ENSURE_MERE_INTENT => {
-                let ensure: EnsureMereV1 = match chirograph::wire::decode(&intent.payload) {
-                    Ok(ensure) => ensure,
-                    Err(error) => {
-                        return Ok(IntentResult::Rejected {
-                            reason: format!("invalid ensure-mere payload: {error}"),
-                        });
-                    },
-                };
-                if ensure.schema != ENSURE_MERE_SCHEMA {
-                    return Ok(IntentResult::Rejected {
-                        reason: format!("unknown ensure-mere schema {:?}", ensure.schema),
-                    });
-                }
-                let domain = match DomainId::new(ensure.domain) {
-                    Ok(domain) => domain,
-                    Err(error) => {
-                        return Ok(IntentResult::Rejected {
-                            reason: error.to_string(),
-                        });
-                    },
-                };
-                let denied = self.run(async {
-                    let store = self.shared.store().await?;
-                    Ok::<_, String>(store.get(&domain).is_some_and(|mere| {
-                        self.application.as_ref().is_some_and(|app| {
-                            store
-                                .application_access(mere.id, app.as_str())
-                                .is_some_and(|access| access.denied)
-                        })
-                    }))
-                })?;
-                if denied {
-                    return Ok(IntentResult::Rejected {
-                        reason: "this application is explicitly denied the mere".into(),
-                    });
-                }
-                let created_at_ms = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map(|elapsed| elapsed.as_millis() as u64)
-                    .unwrap_or_default();
-                let vault = match &self.routes {
-                    Some(routes) => routes.check_enrollment(domain.as_str())?,
-                    None => None,
-                };
-                let result = self.run(async {
-                    self.shared.store().await?
-                        .ensure_with_vault(domain, created_at_ms, vault)
-                        .await.map_err(|error| error.to_string())
-                });
+            creation::CREATE_INTENT => Ok(match self.create_local(&intent.payload) {
+                Ok(()) => IntentResult::Accepted,
+                Err(reason) => IntentResult::Rejected { reason },
+            }),
+            RESERVOIR_ENSURE_MERE_INTENT | RESERVOIR_ENSURE_IN_INTENT => {
+                let result = self.enroll(&intent);
                 match result {
-                    Ok((mere, created)) => {
-                        if created {
-                            self.shared.revision.fetch_add(1, Ordering::SeqCst);
-                        }
+                    Ok(mere) => {
                         if let Some(routes) = &self.routes
                             && let Err(error) = self.run(routes.serve(&mere))
                         {
@@ -522,9 +490,8 @@ impl IntentSink for ReservoirEndpoint {
                         }
                         Ok(IntentResult::Accepted)
                     },
-                    Err(error) => Ok(IntentResult::Rejected {
-                        reason: error.to_string(),
-                    }),
+                    Err(homes::Enrollment::Refused(reason)) => Ok(IntentResult::Rejected { reason }),
+                    Err(homes::Enrollment::Custody(reason)) => Err(reason),
                 }
             },
             other => Ok(IntentResult::Rejected {

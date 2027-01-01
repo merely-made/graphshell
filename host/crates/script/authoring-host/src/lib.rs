@@ -11,6 +11,7 @@ use mere_source_edit::{
 use wasmtime::{Engine, component::Linker};
 pub mod command;
 mod domains;
+pub mod joint;
 #[cfg(test)]
 mod tests;
 

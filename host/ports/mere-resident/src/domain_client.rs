@@ -4,7 +4,7 @@ use chirograph::{
     ProjectionRequest, ProjectionSnapshot, ResourceRequest,
 };
 use graphshell_door::blob_door::MAX_PART_BYTES;
-pub use graphshell_door::domain_door::ensure_domain;
+pub use graphshell_door::domain_door::{ensure_domain, ensure_domain_for};
 use graphshell_door::projection::AppBrokerClient;
 use kernel::graph::{CapturedDelta, Graph};
 use mere_overmap::wire::graph_change::HOLD_INTENT;
@@ -12,6 +12,7 @@ use mere_overmap::wire::{self, domain_media};
 use ostiary::app_admission::{AppId, AppRouteId};
 use ostiary::declaration::AppDeclaration;
 use pandect::SessionId;
+use personae::PersonaId;
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::sync::{Arc, Mutex};
@@ -24,8 +25,8 @@ pub use batches::Check;
 pub(crate) use batches::split;
 use held::{Held, Stood};
 use lines::Entry;
-use saves::{Over, TRIES};
 pub use lines::{Head, Line, Seen, Session, Versions, combine};
+use saves::{Over, TRIES};
 
 pub const ATTEMPTS: usize = 4;
 pub const MOVED: &str = "the domain changed while it was being edited";
@@ -95,8 +96,71 @@ impl DomainClient<AppBrokerClient> {
         declaration: AppDeclaration,
         domain: &str,
     ) -> Result<Self, String> {
-        let application = app.as_str().to_string();
         let route = AppRouteId::new(crate::resident_mere::mere_route_id(domain)).map_err(err)?;
+        Self::on_route(endpoint, app, declaration, domain, route).await
+    }
+
+    /// The personal domain keeps its original route. A selected partition
+    /// uses the store UUID, not the home UUID, as its final path component.
+    ///
+    /// # Errors
+    /// Reject invalid domain names, home IDs or route keys.
+    pub fn route_in(
+        domain: &str,
+        persona: PersonaId,
+        home: catchment::HomeId,
+    ) -> Result<AppRouteId, String> {
+        let domain = catchment::DomainId::new(domain).map_err(err)?;
+        if home.0.is_nil() {
+            return Err("missing home identity".into());
+        }
+        let mut route = crate::resident_mere::mere_route_id(domain.as_str());
+        if home != catchment::HomeId::personal(persona) {
+            route.push('/');
+            route.push_str(&home.partition(persona, &domain).to_string());
+        }
+        AppRouteId::new(route).map_err(err)
+    }
+
+    /// Open or enroll exactly the selected home. The app's declaration
+    /// must already allow the resolved route, before any ensure request.
+    ///
+    /// # Errors
+    /// Reject a different persona, undeclared or inaccessible home, or a failed open.
+    pub async fn open_in(
+        endpoint: &str,
+        app: AppId,
+        declaration: AppDeclaration,
+        domain: &str,
+        persona: PersonaId,
+        home: catchment::HomeId,
+    ) -> Result<Self, String> {
+        let route = Self::route_in(domain, persona, home)?;
+        if !declaration.declares_route(&route) {
+            return Err("the selected domain route is not declared by this application".into());
+        }
+        let expected = persona.as_uuid().to_string();
+        let selected = home.0.to_string();
+        ensure_domain_for(
+            endpoint,
+            &app,
+            &declaration,
+            domain,
+            Some(&expected),
+            Some(&selected),
+        )
+        .await?;
+        Self::on_route(endpoint, app, declaration, domain, route).await
+    }
+
+    async fn on_route(
+        endpoint: &str,
+        app: AppId,
+        declaration: AppDeclaration,
+        domain: &str,
+        route: AppRouteId,
+    ) -> Result<Self, String> {
+        let application = app.as_str().to_string();
         let door = AppBrokerClient::open_declared_route_at(endpoint, app, route, declaration)
             .await
             .map_err(err)?;
@@ -192,7 +256,10 @@ impl<D: DomainDoor> DomainClient<D> {
             .next()
         {
             let card = self.card(&projection, instance).await?;
-            let named = card.values.iter().any(|value| value.label == wire::HEAD_LABEL);
+            let named = card
+                .values
+                .iter()
+                .any(|value| value.label == wire::HEAD_LABEL);
             if named && sessions.scene.revision != projection.scene.revision {
                 return Ok(false);
             }
@@ -221,11 +288,7 @@ impl<D: DomainDoor> DomainClient<D> {
         Ok(stood.map_or_else(Graph::default, |stood| (*stood.graph).clone()))
     }
 
-    async fn hold(
-        &mut self,
-        projection: &ProjectionSnapshot,
-        stood: &Stood,
-    ) -> Result<(), String> {
+    async fn hold(&mut self, projection: &ProjectionSnapshot, stood: &Stood) -> Result<(), String> {
         let offers = projection.presentation.offers.values().flatten();
         let mut actions = offers.flat_map(|offer| &offer.semantics.actions);
         if !actions.any(|action| action.intent.0 == HOLD_INTENT) {
@@ -302,7 +365,11 @@ impl<D: DomainDoor> DomainClient<D> {
 
     async fn attach(&mut self, id: SessionId) -> Result<(), String> {
         for _ in 0..TRIES {
-            if self.envelope.as_ref().is_some_and(|envelope| envelope.session == id) {
+            if self
+                .envelope
+                .as_ref()
+                .is_some_and(|envelope| envelope.session == id)
+            {
                 return Ok(());
             }
             let ids = self.session_ids()?;
@@ -466,4 +533,59 @@ fn accepted(result: IntentResult) -> Result<(), String> {
 
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
+}
+
+#[cfg(test)]
+mod selected_home {
+    use super::*;
+    use catchment::{DomainId, HomeId, MereRecord};
+    use ostiary::declaration::NamePattern;
+    use uuid::Uuid;
+    type Client = DomainClient<AppBrokerClient>;
+
+    #[test]
+    fn selected_routes_match_catalog_records_and_keep_the_logical_domain() {
+        let persona = PersonaId::new();
+        let personal = HomeId::personal(persona);
+        let named = HomeId(Uuid::from_u128(42));
+        for home in [personal, named] {
+            let domain = DomainId::new("notes").unwrap();
+            let record = MereRecord {
+                schema: catchment::MERE_RECORD_SCHEMA.into(),
+                id: home.partition(persona, &domain),
+                persona,
+                domain,
+                created_at_ms: 0,
+                vault: None,
+            };
+            let route = Client::route_in("notes", persona, home).unwrap();
+            assert_eq!(route.as_str(), format!("mere/{}", record.route_key()));
+            assert_eq!(route.as_str() == "mere/notes", home == personal);
+        }
+        assert!(Client::route_in("notes/elsewhere", persona, named).is_err());
+        assert!(Client::route_in("notes", persona, HomeId(Uuid::nil())).is_err());
+    }
+
+    #[tokio::test]
+    async fn undeclared_selected_route_is_refused_before_contact_or_enrollment() {
+        let declaration = AppDeclaration {
+            routes: vec![
+                NamePattern::exact("reservoir"),
+                NamePattern::exact("mere/notes"),
+            ],
+            ..Default::default()
+        };
+        let error = Client::open_in(
+            "offline",
+            AppId::new("test"),
+            declaration,
+            "notes",
+            PersonaId::new(),
+            HomeId(Uuid::from_u128(42)),
+        )
+        .await
+        .err()
+        .unwrap();
+        assert!(error.contains("not declared"));
+    }
 }

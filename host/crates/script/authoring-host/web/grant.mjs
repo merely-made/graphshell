@@ -58,9 +58,34 @@ function quad(value, terms) {
     return q;
 }
 
-export function disclose(role, snapshot, limits) {
-    const read = budget(limits.readBytes);
-    const list = (items, empty) => array(items, limits.slots, empty);
+// The combined interface shares these counters across all grants, including
+// read-only windows, port kinds and prerequisite/binding edges.
+export function jointMeter(limits) {
+    let slots = limits.slots, operations = limits.operations, edges = limits.edges;
+    const read = budget(limits.readBytes), write = budget(limits.writeBytes);
+    return {
+        read, write,
+        list(items, empty = false) {
+            array(items, slots, empty);
+            slots -= items.length;
+            return items;
+        },
+        edits(items) {
+            array(items, operations);
+            operations -= items.length;
+            return items;
+        },
+        edges(items) {
+            array(items, edges, true);
+            edges -= items.length;
+            return items;
+        },
+    };
+}
+
+export function disclose(role, snapshot, limits, meter) {
+    const read = meter?.read ?? budget(limits.readBytes);
+    const list = meter?.list ?? ((items, empty) => array(items, limits.slots, empty));
     if (role === 'text' || role === 'bytes') {
         return { windows: list(snapshot.windows).map(role === 'text' ? read.text : read.bytes) };
     }
@@ -77,11 +102,16 @@ export function disclose(role, snapshot, limits) {
             return { tag, val: read.text(val) };
         });
         const quads = list(snapshot.quads, true).map(q => quad(q, terms));
-        const graphs = list(snapshot.graphs ?? [], true).map(i => {
+        const graphSlots = items => list(items ?? [], true).map(i => {
             require(terms[index(i, terms.length)].tag !== 'literal');
             return i;
         });
-        return { terms, quads, graphs };
+        if (!meter) return { terms, quads, graphs: graphSlots(snapshot.graphs) };
+        // The joint world distinguishes selected rows from authorized new
+        // assertions, and creation from deletion. Keep these lists private.
+        require(!snapshot.graphs?.length, 'Declare graph creation and deletion separately');
+        const assertions = list(snapshot.assertions ?? [], true).map(q => quad(q, terms));
+        return { terms, quads, assertions, creates: graphSlots(snapshot.creates), drops: graphSlots(snapshot.drops) };
     }
     require(role === 'arrangement', 'Unknown role');
     const ticks = uint64(snapshot.ticks);
@@ -99,7 +129,7 @@ export function argumentsFor(role, grant) {
     }
 }
 
-function windowEdits(role, windows, operations, write) {
+function windowEdits(role, windows, operations, write, joint) {
     const bytes = windows.map(w => role === 'text' ? encoder.encode(w) : w);
     const changes = [];
     const point = (window, pos) => {
@@ -131,7 +161,11 @@ function windowEdits(role, windows, operations, write) {
         require(source.start < source.end);
         write.spend(Number(source.end - source.start));
         changes.push({ window, start: offset, end: offset });
-        if (tag === 'relocate') changes.push(source);
+        if (tag === 'relocate') {
+            require(!joint || window !== source.window || offset < source.start || offset > source.end,
+                'Move destination inside its source');
+            changes.push(source);
+        }
         return { tag, val: { source, destination: { window, offset } } };
     });
     changes.sort((a, b) => a.window - b.window || Number(a.start - b.start));
@@ -165,23 +199,31 @@ function treeEdits(nodes, operations, write) {
 
 // Check again at the owner boundary. No reply can add another role, target,
 // predicate slot or graph privilege, even if the term was readable.
-export function validate(role, grant, reply, invocation, limits) {
+export function validate(role, grant, reply, invocation, limits, meter) {
     require(reply?.invocation === invocation, 'Expired invocation');
-    const ops = array(reply.operations, limits.operations, true);
-    const write = budget(limits.writeBytes);
-    if (role === 'text' || role === 'bytes') return windowEdits(role, grant.windows, ops, write);
+    const ops = meter?.edits(reply.operations) ?? array(reply.operations, limits.operations, true);
+    const write = meter?.write ?? budget(limits.writeBytes);
+    if (role === 'text' || role === 'bytes') return windowEdits(role, grant.windows, ops, write, Boolean(meter));
     if (role === 'tree') return treeEdits(grant.nodes, ops, write);
     if (role === 'statements') {
-        const quads = new Set(grant.quads.map(q => JSON.stringify(q)));
-        const graphs = new Set(grant.graphs);
+        const keys = rows => new Set(rows.map(q => JSON.stringify(q)));
+        const withdrawals = keys(grant.quads);
+        const assertions = meter ? keys(grant.assertions) : withdrawals;
+        const creates = new Set(meter ? grant.creates : grant.graphs);
+        const drops = new Set(meter ? grant.drops : grant.graphs);
         return ops.map(({ tag, val }) => {
             if (tag === 'assert-quad' || tag === 'withdraw') {
                 const checked = quad(val, grant.terms);
-                require(quads.delete(JSON.stringify(checked)), 'Statement not granted or repeated');
+                const key = JSON.stringify(checked);
+                require((tag === 'withdraw' ? withdrawals : assertions).has(key), 'Statement not granted or repeated');
+                withdrawals.delete(key);
+                assertions.delete(key);
                 return { tag, val: checked };
             }
-            require((tag === 'create-graph' || tag === 'drop-graph') && graphs.delete(val),
+            require((tag === 'create-graph' && creates.has(val)) || (tag === 'drop-graph' && drops.has(val)),
                 'Graph management requires a separate grant');
+            creates.delete(val);
+            drops.delete(val);
             return { tag, val };
         });
     }

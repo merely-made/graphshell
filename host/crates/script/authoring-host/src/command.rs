@@ -1,5 +1,6 @@
 //! One host-side authoring operation in Incipit. Only the opaque offer
 //! travels in Hest. Keep the captured material and approval with the caller.
+mod joint;
 use hest::menu::Command;
 pub use hest::{EffectClass, Invocation, Outcome as Status};
 use incipit::application::{self, Contract, Definition, Entry, Inventory, Payload, Workspace};

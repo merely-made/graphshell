@@ -2,9 +2,14 @@ use super::*;
 
 impl MereRoutes {
     pub async fn close_domains(&self) -> Result<(), String> {
+        let mut errors = Vec::new();
+        if let Some(mesh) = self.inner.mesh.get()
+            && let Err(reason) = mesh.close().await
+        {
+            errors.push(format!("personal homes: {reason}"));
+        }
         let graphs = std::mem::take(&mut *self.inner.causal_served.lock().await);
         self.inner.logs.lock().await.clear();
-        let mut errors = Vec::new();
         if let Some(review) = self.inner.review.get()
             && let Err(reason) = review.close().await
         {
@@ -61,10 +66,11 @@ impl MereRoutes {
         carried: Option<Vec<Carried>>,
     ) -> Result<ResidentEndpointRoute, String> {
         let domain = record.domain.as_str();
-        let route = ResidentEndpointRoute::new(mere_route_id(domain), MERE_NOTICE_POLL)
+        let route_key = record.route_key();
+        let route = ResidentEndpointRoute::new(mere_route_id(&route_key), MERE_NOTICE_POLL)
             .map_err(|e| e.to_string())?;
         let mut served = self.inner.causal_served.lock().await;
-        if served.contains_key(domain) {
+        if served.contains_key(&route_key) {
             return Ok(route);
         }
         let (sync, signer) = self
@@ -90,12 +96,14 @@ impl MereRoutes {
             graph.shutdown().await?;
             return Err(reason);
         }
+        let home_access = self.homes()?.guard(record)?;
         let register =
             |catalog: &mut graphshell_host::endpoint_catalog::ResidentEndpointCatalog| {
                 let graph = graph.clone();
                 let door = route.id().to_string();
                 let grants = self.inner.grants.clone();
                 let mere = record.clone();
+                let access = home_access.clone();
                 let blobs = self.inner.domain_blobs.clone();
                 catalog.register_resumable_notifying(
                     route.id(),
@@ -109,6 +117,7 @@ impl MereRoutes {
                             AppRouteId::new(&door).map_err(|e| e.to_string())?,
                         );
                         let mut endpoint = CausalEndpoint {
+                            home_access: Some(access.clone()),
                             graph: graph.clone(),
                             grants: Some(grants.clone()),
                             request,
@@ -160,10 +169,10 @@ impl MereRoutes {
         self.inner.grants.grant_default(route.clone());
         for ((id, app), decision) in self.inner.access.lock().await.iter() {
             if *id == record.id {
-                self.publish_access(domain, app, decision);
+                self.publish_access(&route_key, app, decision);
             }
         }
-        served.insert(domain.into(), graph);
+        served.insert(route_key, graph);
         Ok(route)
     }
 }

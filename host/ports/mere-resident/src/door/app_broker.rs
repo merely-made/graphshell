@@ -264,7 +264,9 @@ where
     W: AsyncWrite + Unpin,
 {
     let peer = connected.as_ref().map(|connected| connected.peer.clone());
+    let mut declaration = None;
     let admitted = djinn::door::server::admit_from(reader, connected, allowed, |request, allowed| {
+        declaration = request.declaration.clone();
         if request.route.as_str() == PROJECTION_PROVIDER_ROUTE {
             if !catalog.offers.provider_allowed(&request.app) {
                 return Err(AppAdmissionError::NotAllowed(request.app.clone()).into());
@@ -345,6 +347,7 @@ where
     };
     serve_admitted_app(
         reader,
+        declaration.unwrap_or_default(),
         writer,
         personae,
         app,
@@ -360,6 +363,7 @@ where
 
 async fn serve_admitted_app<A, R, W>(
     reader: &mut R,
+    declaration: ostiary::declaration::AppDeclaration,
     writer: &mut W,
     personae: Arc<A>,
     app: AppId,
@@ -395,6 +399,7 @@ where
     let endpoint_context = authority
         .endpoint_context()
         .with_subject(persona)
+        .with_declaration(declaration)
         .with_application(app.as_str());
     let session = endpoint_context.session().0.clone();
     let mut outer_cancel = None;

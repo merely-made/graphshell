@@ -9,6 +9,7 @@ per-profile Castellan custody (held by `djinn-custodian` under the owner's own
 account; Djinn is its client and never holds the vault), and the shared physical blob store.
 
 For the desktop workflow, see [Browse and share a mere in Djinn](mere-graph.md).
+See [Common graph and additional Meres](#common-graph-and-additional-meres) for application and owner controls.
 
 Graphshell remains the local session and admission protocol. Knot remains the
 Djot editor and document authority. Djinn owns their shared process lifetime
@@ -877,3 +878,76 @@ The independent `djinn` crate in Armillary owns the application door, selected
 clients and resident service/task lifetime. This package supplies concrete
 Mere services, product policy and protected custody authority. See the
 [ownership receipt](../../design_docs/mere_docs/testing/receipts/2026-10-30_djinn_ownership.md).
+
+## Common graph and additional Meres
+
+After association the default home is personal. Each domain keeps its
+original partition UUID, route and storage layout. Choosing another home
+creates a distinct partition with its own journal, validator and policy.
+An app without a persona still follows its own local startup and pairing
+workflow; opening a catalog never folds or relocates existing work.
+
+Host startup must await `MereRoutes::load_access` outside
+`AppEndpointCatalog::update`, then serve the records in the refreshed catalog.
+Registering the reservoir loads permissions only. The private sync services
+register their own routes and must be able to acquire the catalog lock.
+Shut them down with `MereRoutes::close_domains` before closing the transport.
+
+### Choose a home
+
+An admitted application can connect `resident_reservoir::client::Client`
+using its existing declaration. `choices` lists permitted (UUID, name)
+pairs. `create_local` takes only a name. It returns the owner-issued UUID
+correlated to the request on this connection. Names can repeat. If the
+answer is lost, reload the choices instead of repeating the creation.
+`DomainClient::open_in` and `domain_store::Attached::open_in` take the
+persona and chosen home. Use `DomainClient::route_in` to check a specific
+declaration. A legacy `mere/<domain>` permission does not include
+`mere/<domain>/<partition UUID>`. An old resident that refuses
+`mere.reservoir.ensure-in` must not trigger an open in the default.
+
+### Read and link
+
+`Client::read` returns a selection from `mere.common-graph/v1/<home UUID>`.
+The report identifies each disclosed owner's history as on this device,
+active in the personal mesh, or unavailable. Active means a history route
+is running here, not that every peer has caught up. Coverage can be
+incomplete even when other records can still be edited. A locked vault,
+an absent validator and an owner-only log do not turn into empty graphs.
+
+Only use a reference from a current owner disclosure. Each reference
+identifies a partition, session and typed surface or resource. The resident
+reads labels from the permitted owners. It stores the relation with the
+source, separately from those labels. A link to a separately accessible
+Mere can show that one target; a hidden target has no address, label or
+link handle. A hidden source produces no row. `Client::submit` consumes a
+selection and a `common::Change`, validates the observed view and resolves
+both endpoints again. Refresh after a stale result. Never retry a write
+whose confirmation was lost.
+
+### Owner settings
+
+With the resident closed, use the normal Djinn profile and custody options.
+These commands take exclusive custody of the same catalog as Djinn:
+
+```text
+djinn --meres
+djinn --create-mere "Practice" --mere-apps woodshed,hocket
+djinn --set-mere <home-uuid> --mere-apps owner
+djinn --set-mere <home-uuid> --replicate-mere
+```
+
+`--mere-apps` accepts `default` (ordinary admitted access), `owner`
+(owner only), or a comma-separated app list. A narrower per-device
+denial still applies. Review the paired device list with `--meres` before
+enabling replication. New additional homes start on this device. The
+personal lane exchanges catalog entries, owner access decisions and the
+source ledger. It never carries domain bodies. Eligible histories use
+their own existing validators and sealed topics; other records stay in
+place. The settings command records the preference, it does not certify
+a transfer. On restart check actual coverage in the graph.
+
+If two devices changed access independently, `--meres` shows the choices
+and conflict ID. Only the intersection applies. To reconcile, use
+`--set-mere <home-uuid> --mere-apps <choice> --resolve-access <conflict-id>`.
+A stale conflict ID cannot override a later choice.

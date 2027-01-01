@@ -38,10 +38,10 @@ pub struct GraphAccess {
 
 impl MereRoutes {
     pub async fn owner_panel_apps(&self, mere: &MereRecord) -> Result<Vec<AppAccess>, String> {
-        if mere.persona != self.persona() || mere.id != MereId::derive(mere.persona, &mere.domain) {
+        if mere.persona != self.persona() || self.homes()?.home(mere).is_err() {
             return Err("The mere belongs to another persona.".into());
         }
-        let domain = mere.domain.as_str();
+        let domain = &*mere.route_key();
         if let Some(shared) = self.inner.served.lock().await.get(domain).cloned() {
             shared.custody.writable()?;
         } else if let Some(replica) = self.inner.causal_served.lock().await.get(domain).cloned() {
@@ -49,7 +49,10 @@ impl MereRoutes {
         } else {
             return Err("The domain is unavailable.".into());
         }
-        apps_with_access(&self.inner.grants.current(), domain)
+        let guard = self.homes()?.guard(mere)?;
+        let mut apps = apps_with_access(&self.inner.grants.current(), domain)?;
+        apps.retain(|a| guard.check(&a.application).is_ok());
+        Ok(apps)
     }
 
     pub async fn owner_panel_graph(
@@ -62,7 +65,7 @@ impl MereRoutes {
             .served
             .lock()
             .await
-            .get(mere.domain.as_str())
+            .get(&mere.route_key())
             .cloned()
             .ok_or("Graph invitation information unavailable.")?;
         if shared.mere != mere.id || shared.persona != mere.persona {

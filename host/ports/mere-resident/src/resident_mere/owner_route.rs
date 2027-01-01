@@ -169,10 +169,10 @@ impl MereRoutes {
         mere: &MereRecord,
         selection: Option<SessionId>,
     ) -> Result<OwnerRoute, String> {
-        if mere.persona != self.persona() || mere.id != MereId::derive(mere.persona, &mere.domain) {
+        if mere.persona != self.persona() || self.homes()?.home(mere).is_err() {
             return Err("The selected mere has changed.".into());
         }
-        let domain = mere.domain.as_str();
+        let domain = &*mere.route_key();
         let shared = self.inner.served.lock().await.get(domain).cloned();
         if let Some(shared) = shared {
             if shared.mere != mere.id || shared.persona != mere.persona {

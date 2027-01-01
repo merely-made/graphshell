@@ -1,6 +1,6 @@
 # Common authoring components
 
-**Status: in progress, 2026-12-30.** Native owners and the offline
+**Status: in progress, 2026-12-31.** Native owners and the offline
 browser runtime have exercised the five roles. See the qualification boundaries below.
 The native decisions are in
 `eidetic/design_docs/eidetic_docs/implementation_strategy/2026-12-29_authoring_plan.md`.
@@ -44,6 +44,18 @@ The native decisions are in
 - **D9. Joint review (Mark, 2026-12-30).** Refines D4 and eidetic:authoring D5. “Review together; allow independent choices and require prerequisites for dependent edits. Preflight the accepted set and stop on failure. (Recommended)”
 
   Links: area The stack · draws on common-authoring D4, common-authoring D5, eidetic:authoring D5 · plans common-authoring · summary Review by dependency and report each accepted owner's outcome separately.
+
+- **D10. Named results (Mark, 2026-12-31).** Refines D9. “Allow a named result like “passage from step 1”. Show it in review, resolve it only from confirmed owner evidence and recheck the dependent write. (Recommended)”
+
+  Links: area The stack · draws on common-authoring D9 · plans common-authoring · summary Bind dependent edits to confirmed results.
+
+- **D11. Result types (Mark, 2026-12-31).** Applies D10. “Let an owner declare typed result and input slots, such as a passage reference accepted as a graph endpoint. Reject undeclared conversions. (Recommended)”
+
+  Links: area The stack · draws on common-authoring D10 · plans common-authoring · summary Keep resolved values between declaring owners.
+
+- **D12. Host surfaces (Mark, 2026-12-31).** Applies D8–D11. “Expose it through the shared host and offline browser reviewer, with real native owner execution and a reusable command binding. Keep existing app commands unchanged. (Recommended)”
+
+  Links: area The stack · draws on common-authoring D8, common-authoring D9, common-authoring D11 · plans common-authoring · summary Provide one reusable command binding and a separate offline reviewer.
 
 ## Phases and done-conditions
 
@@ -89,16 +101,23 @@ offline operation. Test native ordered dispatch with real owners, stopping
 without replay after uncertainty. Verify v3 receipt correlation after save
 and partial failure while keeping the older clip operation.
 
-### One guest across domains (D4, D8, D9; design only)
+### One guest across domains (D4, D8–D12; implemented, 2026-12-31)
 
-The five published roles remain separate. A new versioned world would take
+The five published roles remain separate. The separate `mere:authoring@0.2.0` world `joint-tool` takes
 a list of tagged views (text, bytes, subtree, statements, arrangement) and
-return inert proposal groups. A view names an invocation-local slot and
+returns inert proposal groups. A view names an invocation-local slot and
 relative coordinates. The host binds that slot to the owner, exact target,
 revision, read window and allowed operations. A group names a local key,
 typed edits against granted slots and prerequisite keys. Neither a Mere
 address nor a filesystem path is a capability. Different roles may use
 the same store and the same role may target several stores.
+
+**Named results.** The guest sees local port indexes and portable kinds.
+Bind a consumer input to a declared output on a prerequisite in review.
+Require exact type agreement, reject duplicate or missing input bindings
+and withhold actual identifiers from the component. Require confirmed
+owner evidence, then recheck before dependent submission. A missing
+result is a stop, even when the producer reports success.
 
 **Before execution.** Show the tool version, command, combined inputs and
 possible output destinations. Ask on each run *before* sending any combined
@@ -251,4 +270,13 @@ starts after the editor resolves composition and selection.
   disconnect. Translation and execution have separate disposable workers
   and budgets. Linear memory and wall time do not bound a browser process's
   whole heap. This checks proposals, not product storage or other browsers.
-- 2026-12-30. Scoped joint disclosure and dependency review. No joint world is registered.
+- 2026-12-30. Scoped joint disclosure and dependency review.
+- 2026-12-31. `joint-authoring-wit`, `authoring-host::joint` and the
+  browser reviewer accept the same component. The compiled guest exercised
+  all five view tags. `Pending::review_joint` and `apply_joint` bind the
+  private review to an Incipit ticket, generation and component digest.
+  The Genet/Mere adapter checked a confirmed working revision before the
+  dependent journal change. It does not treat that revision as a durable
+  passage or a disk save. Browser tests exercised raw and prebuilt tools
+  offline. The standalone page writes page-local drafts. Persistent browser
+  writes require owner callbacks. Existing product command IDs are unchanged.

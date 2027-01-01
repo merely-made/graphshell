@@ -28,6 +28,7 @@ struct State {
 }
 
 pub(super) struct KeptLog {
+    home_access: crate::resident_reservoir::homes::Access,
     domain: String,
     owner: AppId,
     backend: Protected<RedbBackend>,
@@ -41,6 +42,10 @@ fn poisoned<T>(_: T) -> String {
 }
 
 impl KeptLog {
+    pub(super) fn available(&self) -> bool {
+        self.gate.writable().is_ok()
+    }
+
     pub(super) fn owner(&self) -> &str {
         self.owner.as_str()
     }
@@ -156,6 +161,7 @@ impl LogEndpoint {
 
     fn check(&self) -> Result<(), String> {
         self.log.gate.writable()?;
+        self.log.home_access.check(self.request.app.as_str())?;
         self.grants
             .current()
             .permits(&self.request.app, &self.request.route)
@@ -352,10 +358,11 @@ impl MereRoutes {
         owner: AppId,
     ) -> Result<ResidentEndpointRoute, String> {
         let domain = record.domain.as_str();
-        let route = ResidentEndpointRoute::new(mere_route_id(domain), MERE_NOTICE_POLL)
+        let route_key = record.route_key();
+        let route = ResidentEndpointRoute::new(mere_route_id(&route_key), MERE_NOTICE_POLL)
             .map_err(|error| error.to_string())?;
         let mut served = self.inner.logs.lock().await;
-        if served.contains_key(domain) {
+        if served.contains_key(&route_key) {
             return Ok(route);
         }
         let seal = (keys.for_lane)(format!("mere.reservoir/{}/log/v1", record.id));
@@ -372,6 +379,7 @@ impl MereRoutes {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(1, |since| since.as_micros() as u64);
         let log = Arc::new(KeptLog {
+            home_access: self.homes()?.guard(record)?,
             domain: domain.into(),
             owner,
             gate: seal.gate.clone(),
@@ -399,10 +407,10 @@ impl MereRoutes {
         self.inner.grants.grant_default(route.clone());
         for ((id, app), access) in self.inner.access.lock().await.iter() {
             if *id == record.id {
-                self.publish_access(domain, app, access);
+                self.publish_access(&route_key, app, access);
             }
         }
-        served.insert(domain.into(), log);
+        served.insert(route_key, log);
         Ok(route)
     }
 }

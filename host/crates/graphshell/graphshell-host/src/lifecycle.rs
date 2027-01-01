@@ -46,6 +46,8 @@ pub struct AdmittedEndpointContext {
     session: ProjectionSession,
     subject: [u8; 32],
     application: Option<String>,
+    #[cfg(feature = "native")]
+    declaration: Option<ostiary::declaration::AppDeclaration>,
     action: Option<RequestedAction>,
 }
 
@@ -55,6 +57,8 @@ impl AdmittedEndpointContext {
             session,
             subject,
             application: None,
+            #[cfg(feature = "native")]
+            declaration: None,
             action: None,
         }
     }
@@ -68,6 +72,19 @@ impl AdmittedEndpointContext {
     pub fn with_subject(mut self, subject: [u8; 32]) -> Self {
         self.subject = subject;
         self
+    }
+
+    /// A broker may project several owners through one route. Retain the
+    /// declaration presented at admission to bound every nested read.
+    #[cfg(feature = "native")]
+    pub fn with_declaration(mut self, declaration: ostiary::declaration::AppDeclaration) -> Self {
+        self.declaration = Some(declaration);
+        self
+    }
+
+    #[cfg(feature = "native")]
+    pub fn declaration(&self) -> Option<&ostiary::declaration::AppDeclaration> {
+        self.declaration.as_ref()
     }
 
     pub fn with_application(mut self, application: impl Into<String>) -> Self {

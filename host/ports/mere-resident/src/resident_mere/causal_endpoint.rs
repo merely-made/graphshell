@@ -21,6 +21,7 @@ use stickleback::domain::RevisionId;
 type Replica = GraphReplica<Protected<RedbBackend>>;
 
 pub(super) struct CausalEndpoint {
+    home_access: Option<crate::resident_reservoir::homes::Access>,
     graph: Arc<Replica>,
     media: media::MediaSession,
     grants: Option<AppRouteGrants>,
@@ -37,6 +38,10 @@ pub(super) struct CausalEndpoint {
 impl CausalEndpoint {
     fn check(&self) -> Result<(), String> {
         if let Some(grants) = &self.grants {
+            self.home_access
+                .as_ref()
+                .ok_or("missing home grant")?
+                .check(self.request.app.as_str())?;
             grants
                 .current()
                 .permits(&self.request.app, &self.request.route)
@@ -53,6 +58,7 @@ impl CausalEndpoint {
     ) -> Result<Self, String> {
         let mut endpoint = Self {
             graph,
+            home_access: None,
             grants: None,
             request: AppRequest::new(
                 AppId::new(mere_overmap::owner_window::OWNER_APPLICATION),

@@ -3,6 +3,7 @@
 import { operation, pureImports, unpack } from './bundle.mjs';
 import { argumentsFor, validate } from './grant.mjs';
 import { instantiate } from './bounds.mjs';
+import { jointArguments, validateJoint } from './joint.mjs';
 
 self.onmessage = async ({ data }) => {
     try {
@@ -13,6 +14,12 @@ self.onmessage = async ({ data }) => {
         try { bindings = await import(url); } finally { URL.revokeObjectURL(url); }
         const guest = await instantiate(bindings, modules, pureImports(),
             limits.executionMemory, limits.tableEntries);
+        if (role === 'joint') {
+            const reply = await guest[operation(role)].propose({ invocation }, jointArguments(grant));
+            const groups = validateJoint(grant, reply, invocation, limits);
+            self.postMessage({ result: { invocation, groups } });
+            return;
+        }
         const reply = await guest[operation(role)].propose({ invocation }, ...argumentsFor(role, grant));
         const operations = validate(role, grant, reply, invocation, limits);
         self.postMessage({ result: { invocation, operations } });

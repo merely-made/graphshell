@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { catalog } from './dist/catalog.mjs';
 import { sha256 } from './bundle.mjs';
+import { qualifyJoint } from './qualify-joint.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const site = join(here, 'dist');
@@ -207,15 +208,17 @@ try {
     await page.waitForFunction(() => document.querySelector('#status').textContent.startsWith('2 operations'));
     assert.match(await page.locator('#output').innerText(), /bytes 14–15/);
     assert.match(await page.locator('#operations').textContent(), /"tag": "replace"/);
-    assert.deepEqual(errors, []);
-    assert.deepEqual(requestsAfterOffline, []);
     if (output) {
         await mkdir(output, { recursive: true });
         await page.screenshot({ path: join(output, 'offline-review.png'), fullPage: true });
-        await writeFile(join(output, 'result.json'), JSON.stringify(report, null, 2));
     }
+    report.joint = await qualifyJoint(page, guests, output);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(requestsAfterOffline, []);
+    if (output) await writeFile(join(output, 'result.json'), JSON.stringify(report, null, 2));
     console.log(browser.version() + ': offline reload, local file import, ' + report.controls.length +
-        ' controls, fresh worker after cancellation, zero server requests while offline');
+        ' single-role and ' + report.joint.controls.length + ' joint controls, fresh worker after ' +
+        'cancellation, zero server requests while offline');
 } finally {
     await browser?.close();
     server.close();

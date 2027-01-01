@@ -1,3 +1,4 @@
+import { offline } from './availability.mjs';
 import { BrowserAuthoring, defaults } from './authoring.mjs';
 import { catalog } from './catalog.mjs';
 
@@ -165,30 +166,6 @@ run.onclick = async () => {
     }
 };
 
-async function offline() {
-    try {
-        // Do not request a service-worker update during an offline reload.
-        if (!navigator.onLine && navigator.serviceWorker.controller) {
-            await navigator.serviceWorker.ready;
-            element('offline').textContent = 'Available offline';
-            return;
-        }
-        const registration = await navigator.serviceWorker.register('./offline.js');
-        const worker = registration.installing;
-        if (worker) await new Promise((resolve, reject) => {
-            const check = () => {
-                if (worker.state === 'redundant') reject(Error('Offline install failed'));
-                if (['activated', 'installed'].includes(worker.state)) resolve();
-            };
-            worker.addEventListener('statechange', check);
-            check();
-        });
-        await navigator.serviceWorker.ready;
-        element('offline').textContent = 'Available offline';
-    } catch {
-        element('offline').textContent = 'Offline storage unavailable';
-    }
-}
 input.maxLength = defaults.readBytes;
 void chooseRole();
-void offline();
+void offline(element('offline'));
