@@ -211,6 +211,23 @@ impl RemoteSearch {
             })
             .collect()
     }
+    /// Count all outstanding files conservatively, including grants not
+    /// usable while offline. An unreadable file is not proof of no readers.
+    pub fn possible_readers(&self)->Result<std::collections::BTreeMap<uuid::Uuid, BTreeSet<String>>,String>{
+        let mut readers=std::collections::BTreeMap::<_,BTreeSet<String>>::new();
+        let dir=match std::fs::read_dir(self.root.join("issued")){
+            Ok(files)=>files,
+            Err(e) if e.kind()==std::io::ErrorKind::NotFound=>return Ok(readers),
+            Err(_)=>return Err("Unable to check search invitations.".into()),
+        };
+        for file in dir{
+            let path=file.map_err(|_|"Unable to check search invitations.")?.path();
+            let bytes=read_bounded(&path).map_err(|_|"Cannot verify the audience of a search invitation.")?;
+            let handoff:Handoff=decode(&bytes)?;
+            readers.entry(handoff.invitation.session).or_default().insert(hex(&handoff.invitation.guest.persona_key()));
+        }
+        Ok(readers)
+    }
     pub async fn status(&self) -> RemoteStatus {
         if self.current().is_err() {
             return RemoteStatus::default();

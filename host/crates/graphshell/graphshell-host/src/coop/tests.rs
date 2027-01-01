@@ -440,6 +440,7 @@ fn an_expired_invitation_is_replaced_for_its_own_guest_only() {
             &a, &TERMS, *id.as_uuid(), guest.clone(), false, now - 2_000, now - 1_000,
         ).unwrap();
         owner.saved.members.push(access::Grant {
+            items:None,
             invitation: old.clone(),
             revocation: None,
             permissions: Default::default(),

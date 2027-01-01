@@ -93,6 +93,26 @@ This is integration, not another storage or editing protocol.
 
   Links: area The stack · draws on personal-meres D18, personal-meres D14 · plans personal-meres · summary A new version never silently overwrites a prior import.
 
+- **D22. New and existing invitations (Mark, 2027-01-01).** Refines D4 and D7. “Keep existing session invitations valid. For new Mere shares, choose items explicitly and offer “share this entire session” separately.”
+
+  Links: area The stack · draws on personal-meres D4, personal-meres D7 · plans personal-meres · summary Share selected items by choice without narrowing existing session grants.
+
+- **D23. Dependencies (Mark, 2027-01-01).** Refines D14 and D15. “Show required dependencies and their audience together. Leave optional material out unless selected, and refuse an item the owner cannot copy safely.”
+
+  Links: area The stack · draws on personal-meres D14, personal-meres D15 · plans personal-meres · summary An import requires an owner-approved set of records.
+
+- **D24. Item proposals (Mark, 2027-01-01).** Applies D5 and D22. “Start item shares read-only. Allow separately approved proposals through the owning app. Keep full-session editor invitations distinct.”
+
+  Links: area The stack · draws on personal-meres D5, personal-meres D22 · plans personal-meres · summary Separate reading from proposing, and both from editor access.
+
+- **D25. Destination Maps (Mark, 2027-01-01).** Applies D18 and D23. “Create a separate Map for each reviewed source Map, preserving the group with fresh identities and no inherited invitations.”
+
+  Links: area The stack · draws on personal-meres D18, personal-meres D23 · plans personal-meres · summary Preserve the grouping without inheriting invites.
+
+- **D26. Radio journals (Mark, 2027-01-01).** Refines D1 for Signalman. “Keep each confirmation independent. Name the radio, selected Mere and older and future text sharing explicitly, and leave replication to owner controls.”
+
+  Links: area The stack · draws on personal-meres D1 · plans personal-meres · summary Confirm each radio and Mere separately.
+
 ## Phases and done-conditions
 
 ### Physical mesh
@@ -172,3 +192,33 @@ Keep ordinary commands and independent single-role tools intact.
   including a changed choice, separate connections, hidden target, item
   and domain grants and live denial. Both owner and resident window
   binaries compiled; this does not establish a headed window pass.
+- 2027-01-01. [Source](../../../host/ports/mere-panel/src/source.rs)
+  mounts the Genet file owner under `mere-panel --source <file>`. The
+  comparison is byte exact, including invalid UTF-8. A local test on Linux
+  checked out-of-range edits, stale reuse after undo, redo, explicit save
+  and refusal after another writer changed the file. Ortet did not gain a
+  graph dependency.
+- 2027-01-01. [Scoped Co-op](../../../host/crates/graphshell/graphshell-host/src/coop/shared_view.rs)
+  supports read-only node sets and owner-reviewed title proposals. A
+  selected invitation exposes only selected nodes and relations between
+  them. Session parts and the author list stay outside that view. Live
+  cursor, selection and top row have distinct controls in the
+  [shared viewer](../../../host/crates/views/mere-places/src/shared.rs).
+  These values expire and are not journaled. The Linux restart test
+  checked that the item grant survived and presence did not.
+- 2027-01-01. In the trusted Mere window, Import copies compares the
+  source and destination of one Map at a time. [The owner](../../../host/ports/mere-resident/src/resident_mere/copies.rs)
+  imports selected page addresses and titles into a new Map. Its private
+  receipt identifies the source version and the confirmed destination.
+  Links are a separate write after read-back. The [test](../../../host/ports/mere-resident/src/resident_mere/tests/common_graph/imports.rs)
+  checked audience changes, grouping, link endpoints, repeated versions
+  and an independent later source edit. Graph owners with a private
+  validator, kept logs or opaque dependencies require their own copy
+  operations. The viewer cannot treat those as collections of URLs.
+- 2027-01-01. Reran 26 Co-op, five common graph and one file-owner tests
+  on Linux. The browser tab reads a separate projection, without the
+  owner's live room. The first headed source window lacked the panel
+  theme. Reused that theme, then used keyboard and pointer input in a
+  virtual display to replace 43 bytes, undo, redo and explicitly save.
+  The file stayed intact until Save. The picker and copy window captures
+  used synthetic owner frames, not a second physical Co-op session.

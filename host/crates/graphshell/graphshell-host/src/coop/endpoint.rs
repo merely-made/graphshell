@@ -44,7 +44,14 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Endpoint<B> {
         Ok(data)
     }
     fn position(data: &Data) -> Result<(Revision, ContentHash), String> {
-        Ok((data.revision, parts::digest(&data.parts)?))
+        let digest = if data.live.empty() {
+            parts::digest(&data.parts)?
+        } else {
+            ContentHash::of(
+                &serde_json::to_vec(&(&data.parts, &data.live)).map_err(|e| e.to_string())?,
+            )
+        };
+        Ok((data.revision, digest))
     }
     pub fn request(&self) -> ProjectionRequest {
         ProjectionRequest {
@@ -132,6 +139,9 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> PresentationSo
         let owner = self.owner.lock().map_err(|_| "owner lock")?;
         self.current(&owner)?;
         let actor = owner.guest(self.context.subject(), false)?;
+        if owner.member(self.context.subject())?.items.is_some() {
+            return Err("Item share".into());
+        }
         owner.part_chunk(actor, request)
     }
 }
@@ -142,8 +152,24 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> IntentSink for
         let mut owner = self.owner.lock().map_err(|_| "owner lock")?;
         self.current(&owner)?;
         let outcome = (|| {
+            if intent.intent == shared_view::INTENT && intent.target == sceno::InstanceId(0) {
+                if intent.payload.len() > 8192 || intent.observed_epoch != owner.epoch() {
+                    return Err("Stale or oversized view update.".into());
+                }
+                let change =
+                    chirograph::wire::decode(&intent.payload).map_err(|e| e.to_string())?;
+                return pollster::block_on(owner.view_change(
+                    Some(self.context.subject()),
+                    intent.session,
+                    intent.observed_revision,
+                    change,
+                ));
+            }
             if intent.intent == parts::INTENT && intent.target == sceno::InstanceId(0) {
                 owner.guest(self.context.subject(), false)?;
+                if owner.member(self.context.subject())?.items.is_some() {
+                    return Err("Item shares do not include session parts.".into());
+                }
                 if intent.payload.is_empty() {
                     self.subscribed = true;
                     return Ok(());
@@ -219,6 +245,9 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> ProjectionNoti
 impl<B> Drop for Endpoint<B> {
     fn drop(&mut self) {
         if let Ok(mut owner) = self.owner.lock() {
+            owner
+                .room
+                .leave(self.invitation.guest.root(), Some(self.context.session()));
             owner
                 .active
                 .disconnect(self.invitation.guest.root(), Some(self.context.session()));
@@ -308,6 +337,24 @@ pub(super) fn snapshot(
             },
         }],
     );
+    if data.live.items_only {
+        for offer in presentation.offers.values_mut().flatten() {
+            offer.semantics.actions.clear();
+        }
+    }
+    if native_edits {
+        for offer in presentation.offers.values_mut().flatten() {
+            offer.semantics.actions.push(AdvertisedAction {
+                intent: IntentReference(shared_view::INTENT.into()),
+                label: "Shared view".into(),
+                explanation: "Share a temporary position or suggest a change".into(),
+                payload_schema: shared_view::INTENT.into(),
+                input_form: None,
+                effect: IntentEffect::Curation,
+                icon: None,
+            });
+        }
+    }
     if !native_edits {
         for offer in presentation.offers.values_mut().flatten() {
             offer

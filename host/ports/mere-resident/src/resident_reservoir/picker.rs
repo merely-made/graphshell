@@ -162,6 +162,36 @@ async fn permitted(
 }
 
 impl ReservoirEndpoint {
+    // Handoff to the trusted local window, never a grant of the entire
+    // owner's graph to this caller. Re-read on the original connection.
+    pub(super) fn inspect(
+        &self,
+        home: HomeId,
+        item: Reference,
+        temporary: bool,
+    ) -> Result<(), String> {
+        let panel = self
+            .shared
+            .picks
+            .panel
+            .get()
+            .ok_or("Open the installed Mere viewer to inspect this item.")?;
+        let view = if temporary {
+            self.run(self.read_pick())?.ok_or(CLOSED)?
+        } else {
+            self.run(self.read(home))?
+        };
+        let fact = view
+            .facts
+            .iter()
+            .find(|f| view.home == home && item == f.reference)
+            .ok_or(CLOSED)?;
+        panel(Focus {
+            domain: Some(DomainId::new(&fact.domain).map_err(|_| CLOSED)?),
+            mere_id: Some(item.store),
+            graph: Some(item.session),
+        })
+    }
     pub(super) fn ask_pick(&self, home: HomeId) -> Result<(), String> {
         let staff = &self.shared.picks;
         let panel = staff

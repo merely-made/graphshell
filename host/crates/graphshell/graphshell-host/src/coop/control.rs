@@ -10,6 +10,19 @@ pub enum Request {
     Read {
         graph: SessionId,
     },
+    InviteItems {
+        graph: SessionId,
+        guest: Contact,
+        items: shared_view::Items,
+        revision: Revision,
+        epoch: SceneEpoch,
+    },
+    SharedView {
+        graph: SessionId,
+        revision: Revision,
+        epoch: SceneEpoch,
+        change: shared_view::Change,
+    },
     Invite {
         graph: SessionId,
         guest: Contact,
@@ -40,6 +53,8 @@ impl Request {
         match self {
             Self::Browser { graph, .. }
             | Self::Read { graph }
+            | Self::InviteItems { graph, .. }
+            | Self::SharedView { graph, .. }
             | Self::Invite { graph, .. }
             | Self::Revoke { graph } => *graph,
             Self::Edit(edit) => edit.graph,

@@ -44,6 +44,8 @@ impl Focus {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CatalogEntry {
+    #[serde(default)]
+    pub home:Option<String>,
     pub domain: DomainId,
     pub id: MereId,
 }
@@ -73,8 +75,16 @@ pub struct Alternative{
     pub label:String,
 }
 
+#[derive(Clone,Debug,PartialEq,Eq,Serialize,Deserialize)]
+pub struct CopyMenu{
+    pub token:uuid::Uuid,
+    pub text:String,
+    pub actions:Vec<String>,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub enum Request {
+    Copies(Option<(uuid::Uuid,usize)>),
     DecideRead {id:uuid::Uuid,choice:Option<Alternative>},
     Read(Page),
     Search { focus: Focus, query: String },
@@ -205,6 +215,7 @@ impl SavedGraph {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Frame {
+    Copies(CopyMenu),
     ReadPicker(Option<Pick>),
     Reveal,
     Focus {

@@ -6,14 +6,16 @@ use mere_overmap::owner_window::{Focus, Frame, Page, Request};
 use mere_view::access_panel::{AccessList, FocusedMere, PanelAction, access_panel};
 use std::io::{BufRead, Write};
 use std::sync::mpsc;
+mod friends;
 mod graph;
 mod navigation;
-mod friends;
 mod remote;
 mod route;
+mod source;
 
 struct State {
-    picker:Option<mere_overmap::owner_window::Pick>,
+    copies: Option<mere_overmap::owner_window::CopyMenu>,
+    picker: Option<mere_overmap::owner_window::Pick>,
     frame: Option<Frame>,
     notice: Option<String>,
     commands: WindowCommands,
@@ -55,20 +57,61 @@ fn access(rows: &Option<Vec<String>>) -> AccessList {
 }
 
 fn view(state: &State) -> View {
-    let body: View = if let Some(pick)=&state.picker{
-        let id=pick.id;
-        let mut rows:Vec<View>=vec![
-            Box::new(el("h2",format!("Let {} read from {}?",pick.app,pick.home))),
-            Box::new(el("p","Choose one item. Access ends when this view closes. Links do not grant access to their targets.")),
-            Box::new(button("Decline",move|s:&mut State,_|s.request(Request::DecideRead{id,choice:None})))
+    let body: View = if let Some(pick) = &state.picker {
+        let id = pick.id;
+        let mut rows: Vec<View> = vec![
+            Box::new(el(
+                "h2",
+                format!("Let {} read from {}?", pick.app, pick.home),
+            )),
+            Box::new(el(
+                "p",
+                "Choose one item. Access ends when this view closes. Links do not grant access to their targets.",
+            )),
+            Box::new(button("Decline", move |s: &mut State, _| {
+                s.request(Request::DecideRead { id, choice: None })
+            })),
         ];
-        for choice in pick.alternatives.iter().cloned(){
-            let verb=if choice.item.is_some(){"Read item"}else{"Allow whole domain"};
-            let label=format!("{verb} · {} · {}",choice.domain,choice.label);
-            rows.push(Box::new(button(label,move|s:&mut State,_|s.request(Request::DecideRead{id,choice:Some(choice.clone())}))));
+        for choice in pick.alternatives.iter().cloned() {
+            let verb = if choice.item.is_some() {
+                "Read item"
+            } else {
+                "Allow whole domain"
+            };
+            let label = format!("{verb} · {} · {}", choice.domain, choice.label);
+            rows.push(Box::new(button(label, move |s: &mut State, _| {
+                s.request(Request::DecideRead {
+                    id,
+                    choice: Some(choice.clone()),
+                })
+            })));
         }
-        Box::new(el("section",rows).attr("style","display:flex;flex-direction:column;gap:8px;overflow:auto;max-height:85vh"))
-    }else if let Some(browser) = &state.graph {
+        Box::new(el("section", rows).attr("class", "owner-catalog").attr(
+            "style",
+            "display:flex;flex-direction:column;gap:8px;overflow:auto;max-height:85vh",
+        ))
+    } else if let Some(menu) = &state.copies {
+        let token = menu.token;
+        let mut rows: Vec<View> = vec![
+            Box::new(el("h2", "Import copies")),
+            Box::new(el("p", menu.text.clone()).attr("style", "white-space:pre-wrap")),
+        ];
+        rows.push(Box::new(button("Close comparison", |s: &mut State, _| {
+            s.copies = None
+        })));
+        for (index, label) in menu.actions.iter().cloned().enumerate() {
+            rows.push(Box::new(button(label, move |s: &mut State, _| {
+                if s.copies.as_ref().is_some_and(|m| m.token == token) {
+                    s.copies = None;
+                    s.request(Request::Copies(Some((token, index))));
+                }
+            })));
+        }
+        Box::new(el("section", rows).attr("class", "owner-catalog").attr(
+            "style",
+            "display:flex;flex-direction:column;gap:8px;overflow:auto;max-height:85vh",
+        ))
+    } else if let Some(browser) = &state.graph {
         browser.render(state)
     } else {
         match &state.frame {
@@ -106,7 +149,11 @@ fn view(state: &State) -> View {
                                 graph: None,
                             };
                             items.push(Box::new(button(
-                                row.domain.to_string(),
+                                format!(
+                                    "{} · {}",
+                                    row.home.as_deref().unwrap_or("Unknown Mere"),
+                                    row.domain
+                                ),
                                 move |s: &mut State, _| {
                                     s.request(Request::Read(Page::Graph(focus.clone())));
                                 },
@@ -131,6 +178,9 @@ fn view(state: &State) -> View {
                         )));
                     }
                 }
+                items.push(Box::new(button("Import copies…", |s: &mut State, _| {
+                    s.request(Request::Copies(None))
+                })));
                 items.extend(state.remote_actions(None));
                 items.extend(state.friend_actions());
                 Box::new(el("section", items).attr("class", "owner-catalog"))
@@ -155,14 +205,40 @@ fn view(state: &State) -> View {
     )
 }
 
+fn panel_sheet() -> String {
+    format!(
+        "{}\n{}\n{}\n{}\n{}",
+        cambium::SHELL_CSS,
+        cambium::TITLE_BAR_CSS,
+        cambium::GRAPH_CANVAS_SWATCH_CSS,
+        mere_view::MERE_VIEW_CSS,
+        include_str!(concat!(env!("OUT_DIR"), "/panel.css"))
+    )
+}
+
 fn main() {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--source")) {
+        let mut args = std::env::args_os().skip(2);
+        if let (Some(path), None) = (args.next(), args.next()) {
+            match source::run(std::path::Path::new(&path)) {
+                Ok(()) => return,
+                Err(e) => eprintln!("Source: {e}"),
+            }
+        } else {
+            eprintln!("usage: mere-panel --source <file>");
+        }
+        std::process::exit(1);
+    }
     let (tx, rx) = mpsc::channel();
     let mut hooks: HostHooks<State, Logic, View> = inert_hooks();
     hooks.after_wake = Box::new(move |ctx| {
         while let Ok(frame) = rx.try_recv() {
             ctx.runner.update(|s| match frame {
-
-                Some(Frame::ReadPicker(picker))=>s.picker=picker,
+                Some(Frame::Copies(menu)) => {
+                    s.copies = Some(menu);
+                    s.notice = None;
+                },
+                Some(Frame::ReadPicker(picker)) => s.picker = picker,
                 Some(Frame::RemoteLoading { source, focus }) => {
                     s.route = None;
                     s.remote.origin = Some(source.clone());
@@ -306,7 +382,8 @@ fn main() {
             });
             Init {
                 state: State {
-                    picker:None,
+                    copies: None,
+                    picker: None,
                     frame: None,
                     notice: None,
                     commands: commands.clone(),
@@ -317,14 +394,7 @@ fn main() {
                     route: None,
                 },
                 logic: view as Logic,
-                sheet: format!(
-                    "{}\n{}\n{}\n{}\n{}",
-                    cambium::SHELL_CSS,
-                    cambium::TITLE_BAR_CSS,
-                    cambium::GRAPH_CANVAS_SWATCH_CSS,
-                    mere_view::MERE_VIEW_CSS,
-                    include_str!(concat!(env!("OUT_DIR"), "/panel.css"))
-                ),
+                sheet: panel_sheet(),
                 fonts: Vec::new(),
                 images: Vec::new(),
             }

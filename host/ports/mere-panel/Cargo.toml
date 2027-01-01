@@ -7,6 +7,9 @@ repository.workspace = true
 description = "Djinn's private desktop Mere access window"
 
 [dependencies]
+domain-store = { path = "../domain-store" }
+genet-source-owner = { version = "0.1.0", git = "https://github.com/merely-made/genet.git", branch = "main" }
+ostiary.workspace = true
 cambium.workspace = true
 cambium-desktop.workspace = true
 chirograph.workspace = true
@@ -15,6 +18,9 @@ mere-view = { workspace = true, features = ["front-canvas"] }
 pandect.workspace = true
 serde_json.workspace = true
 sprigging.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
 
 [build-dependencies]
 control-tokens = { workspace = true }

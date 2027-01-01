@@ -2941,6 +2941,46 @@ summary = "A new version never silently overwrites a prior import."
 draws_on = ["personal-meres D14", "personal-meres D18"]
 plans = ["personal-meres"]
 
+[decisions."personal-meres D22"]
+title = "New and existing invitations (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Share selected items by choice without narrowing existing session grants."
+draws_on = ["personal-meres D4", "personal-meres D7"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D23"]
+title = "Dependencies (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "An import requires an owner-approved set of records."
+draws_on = ["personal-meres D14", "personal-meres D15"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D24"]
+title = "Item proposals (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Separate reading from proposing, and both from editor access."
+draws_on = ["personal-meres D5", "personal-meres D22"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D25"]
+title = "Destination Maps (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Preserve the grouping without inheriting invites."
+draws_on = ["personal-meres D18", "personal-meres D23"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D26"]
+title = "Radio journals (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Confirm each radio and Mere separately."
+draws_on = ["personal-meres D1"]
+plans = ["personal-meres"]
+
 [decisions."platform-qualification D1"]
 title = "Contextual navigation keeps every visit and branch (Mark, 2026-12-03)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_platform_qualification_plan.md"

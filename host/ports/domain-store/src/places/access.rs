@@ -2,14 +2,18 @@
 //! the last panel copy closes its read grant. Each refresh checks the owner.
 use super::*;
 #[derive(Clone)]
-pub(super) struct Lease(Arc<Mutex<mpsc::Receiver<Result<Option<Reading>, String>>>>);
+pub(super) struct Lease(
+    Arc<Mutex<mpsc::Receiver<Result<Option<Reading>, String>>>>,
+    pub(super) mpsc::SyncSender<Reference>,
+);
 
 impl Panel {
     pub(super) fn request_access(&mut self, here: Location) {
         let Some(c) = self.config.clone() else { return };
         let wake = self.wake.clone();
         let (tx, rx) = mpsc::sync_channel(1);
-        self.reader = Some(Lease(Arc::new(Mutex::new(rx))));
+        let (open, requested) = mpsc::sync_channel(1);
+        self.reader = Some(Lease(Arc::new(Mutex::new(rx)), open));
         self.model.other_domains = false;
         self.model.busy = true;
         self.model.notice = "Choose an item in the Mere window.".into();
@@ -38,6 +42,9 @@ impl Panel {
                             )
                             .await
                             .map_err(|_| "Owner timed out")??;
+                            if let Ok(id) = requested.try_recv() {
+                                client.inspect(here.home, id, true).await?;
+                            }
                             if tx.send(Ok(value)).is_err() {
                                 return Ok::<_, String>(());
                             }

@@ -1,5 +1,6 @@
 //! Portable disclosure and picker. The native or browser owner holds
 //! addresses and live grants. This view receives only permitted labels.
+pub mod shared;
 use cambium::{
     TextFieldMode, TextInput, TitleBarSlot, button, caret_field_children, el, field_element, on_key,
 };
@@ -12,6 +13,7 @@ pub enum Action {
     Browse(usize),
     Together(usize),
     Open,
+    Inspect,
     Default,
     Name(TextInput),
     Create,
@@ -185,6 +187,9 @@ pub fn view<S: 'static>(
             }
             if let Some(title) = &m.current {
                 body.push(Box::new(el("h3", title.clone())));
+                if !m.invited && m.together.is_empty() {
+                    body.push(item("Open in Mere viewer…".into(), Action::Inspect));
+                }
             }
             if let Some(label) = &m.linking {
                 body.push(Box::new(el("p", format!("Link from {label}"))));

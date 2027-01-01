@@ -139,6 +139,7 @@ enum Op {
     Ask(Uuid, String, Command),
     Poll(Uuid, Uuid),
     Cancel(Uuid),
+    Inspect(catchment::HomeId, pandect::common_graph::Reference, bool),
 }
 #[derive(Serialize, Deserialize, Debug)]
 enum Out {
@@ -162,6 +163,18 @@ impl Client {
         match self.exchange(Op::RequestRead(home)).await? {
             Out::Ack => Ok(()),
             _ => Err("Missing reader".into()),
+        }
+    }
+    pub async fn inspect(
+        &mut self,
+        home: catchment::HomeId,
+        item: pandect::common_graph::Reference,
+        temporary: bool,
+    ) -> Result<(), String> {
+        self.0.open_session().await.map_err(err)?;
+        match self.exchange(Op::Inspect(home, item, temporary)).await? {
+            Out::Ack => Ok(()),
+            _ => Err("The owner viewer did not respond.".into()),
         }
     }
     pub async fn temporary_read(&mut self) -> Result<Option<super::common::Reading>, String> {
