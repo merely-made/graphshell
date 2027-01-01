@@ -145,12 +145,15 @@ pub use connections::{AppConnectionV1, ConnectionLedger, LedgerEntry};
 pub type I2pStatusReader =
     Arc<dyn Fn() -> crate::resident_holder::HolderI2pStatusV1 + Send + Sync>;
 
+pub type HolderNoteReader = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+
 #[derive(Clone)]
 pub struct ResidentStatusSource(
     Arc<RwLock<ResidentStatusV1>>,
     crate::resident_events::EventLog,
     Arc<std::sync::OnceLock<crate::resident_services::ServiceReport>>,
     Arc<std::sync::OnceLock<I2pStatusReader>>,
+    Arc<std::sync::OnceLock<HolderNoteReader>>,
 );
 
 impl ResidentStatusSource {
@@ -158,6 +161,7 @@ impl ResidentStatusSource {
         Self(
             Arc::new(RwLock::new(status)),
             Default::default(),
+            Arc::default(),
             Arc::default(),
             Arc::default(),
         )
@@ -176,6 +180,10 @@ impl ResidentStatusSource {
         let _ = self.3.set(reader);
     }
 
+    pub fn set_holder_note(&self, reader: HolderNoteReader) {
+        let _ = self.4.set(reader);
+    }
+
     pub fn read(&self) -> ResidentStatusV1 {
         let mut status = self.0.read().expect("status is never poisoned").clone();
         if let Some(report) = self.2.get() {
@@ -183,6 +191,9 @@ impl ResidentStatusSource {
         }
         if let Some(i2p) = self.3.get() {
             status.i2p = Some(i2p());
+        }
+        if let Some(note) = self.4.get() {
+            status.holder_note = note();
         }
         status
     }

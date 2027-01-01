@@ -25,14 +25,14 @@ mod common;
 
 const PATIENCE: Duration = Duration::from_secs(60);
 
-struct Publisher {
-    log: [u8; 32],
-    hint: String,
-    serving: tokio::task::JoinHandle<()>,
+pub(super) struct Publisher {
+    pub(super) log: [u8; 32],
+    pub(super) hint: String,
+    pub(super) serving: tokio::task::JoinHandle<()>,
 }
 
 impl Publisher {
-    async fn start(editions: u8) -> Self {
+    pub(super) async fn start(editions: u8) -> Self {
         let signer = SigningKey::generate();
         let mut writer = EditionWriter::new(signer.clone());
         let store = Holder::new(MemoryBackend::new());

@@ -1,17 +1,13 @@
 #[cfg(feature = "i2p")]
 mod enabled {
-    use std::cell::RefCell;
     use std::path::Path;
     use std::rc::Rc;
     use std::sync::Arc;
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
 
     use muniment::{MemoryBackend, RedbBackend};
     use murm_holder::HolderNode;
-    use murm_resolve::{
-        Ask, Carrier, Hint, Local, Pull, PullError, TransportAdapter, i2p_adapter, release_alpn,
-    };
-    use murm_sync::StreamSyncOutcome;
+    use murm_resolve::release_alpn;
     use murm_sync::sync_lane::SyncLane;
     use personae::{Ed25519Keypair, UnassociatedKeypair};
     use release_gateway::Gateway;
@@ -23,13 +19,13 @@ mod enabled {
     use zeroize::Zeroize;
 
     use super::super::i2p::{
-        FIRST_SESSION_RETRY, HEALTHY_SESSION_RUN, I2pRouter, MAX_SESSION_RETRY, TransientWarmer,
+        FIRST_SESSION_RETRY, HEALTHY_SESSION_RUN, I2pRouter, MAX_SESSION_RETRY,
     };
     use super::super::i2p_keys::{RECEIVING_KEY_FILE, WEB_KEY_FILE, load_or_create_key};
+    use super::super::iroh_logs::{I2pService, IrohLogs};
     use super::super::{ACCEPT_RETRY, MAX_READERS};
 
     const WEB_CONNECTIONS: usize = 128;
-    const RESOLVE_CONNECT_TIMEOUT: Duration = Duration::from_secs(90);
 
     pub(in crate::resident_holder) struct I2pReceiving {
         router: I2pRouter,
@@ -77,6 +73,7 @@ mod enabled {
         pub async fn serve(
             self,
             node: Rc<HolderNode<RedbBackend>>,
+            logs: IrohLogs,
             changed: Rc<Notify>,
             mut stopped: watch::Receiver<bool>,
         ) {
@@ -107,7 +104,7 @@ mod enabled {
                     &transport,
                     &self.signer,
                     &lane,
-                    &node,
+                    (&node, &logs),
                     &changed,
                     &mut stopped,
                 )
@@ -134,7 +131,7 @@ mod enabled {
         transport: &Arc<I2pTransport>,
         signer: &Arc<Ed25519Keypair>,
         lane: &Rc<SyncLane>,
-        node: &Rc<HolderNode<RedbBackend>>,
+        (node, logs): (&Rc<HolderNode<RedbBackend>>, &IrohLogs),
         changed: &Rc<Notify>,
         stopped: &mut watch::Receiver<bool>,
     ) {
@@ -161,7 +158,11 @@ mod enabled {
             };
             let lane = lane.clone();
             let signer = signer.clone();
-            let service = node.service().with_signer(signer.clone());
+            let service = I2pService {
+                logs: logs.clone(),
+                node: node.clone(),
+                inner: node.service().with_signer(signer.clone()),
+            };
             let changed = changed.clone();
             readers.spawn_local(async move {
                 let _slot = slot;
@@ -174,97 +175,6 @@ mod enabled {
                 }
                 changed.notify_one();
             });
-        }
-    }
-
-    pub(in crate::resident_holder) struct I2pResolveCarrier {
-        warmer: TransientWarmer,
-        status_tx: watch::Sender<Option<String>>,
-        cached: RefCell<Option<(I2pSession, Rc<TransportAdapter<I2pTransport>>)>>,
-    }
-
-    impl I2pResolveCarrier {
-        pub fn new(
-            router: I2pRouter,
-            stopped: watch::Receiver<bool>,
-        ) -> (
-            Self,
-            watch::Receiver<Option<String>>,
-            watch::Receiver<u64>,
-        ) {
-            let warmer = router.spawn_transient_warmer(stopped);
-            let ready_rx = warmer.watch_ready();
-            let (status_tx, status_rx) = watch::channel(None);
-            (
-                Self {
-                    warmer,
-                    status_tx,
-                    cached: RefCell::new(None),
-                },
-                status_rx,
-                ready_rx,
-            )
-        }
-
-        fn ready_adapter(&self) -> Option<(I2pSession, Rc<TransportAdapter<I2pTransport>>)> {
-            let Some(session) = self.warmer.current() else {
-                *self.cached.borrow_mut() = None;
-                self.status_tx.send_replace(Some("waiting for I2P".into()));
-                return None;
-            };
-            self.status_tx.send_replace(None);
-            if let Some((cached_session, adapter)) = self.cached.borrow().as_ref()
-                && cached_session.is_alive()
-            {
-                return Some((cached_session.clone(), adapter.clone()));
-            }
-            let carrier_key = UnassociatedKeypair::generate();
-            let transport = I2pTransport::new(session.clone(), &carrier_key, Vec::new())
-                .with_connect_timeout(RESOLVE_CONNECT_TIMEOUT);
-            let mut noise_seed = UnassociatedKeypair::generate().to_seed();
-            let noise_key = Ed25519Keypair::from_seed(noise_seed);
-            noise_seed.zeroize();
-            let adapter = Rc::new(i2p_adapter(transport, noise_key));
-            *self.cached.borrow_mut() = Some((session.clone(), adapter.clone()));
-            Some((session, adapter))
-        }
-    }
-
-    impl Carrier for I2pResolveCarrier {
-        fn name(&self) -> &'static str {
-            "i2p"
-        }
-
-        fn routes<'a>(&'a self, ask: &'a Ask<'a>) -> Local<'a, Vec<murm_resolve::Route>> {
-            Box::pin(async move {
-                if !ask.hints.iter().any(|hint| matches!(hint, Hint::I2p(_))) {
-                    return Vec::new();
-                }
-                let Some((_, adapter)) = self.ready_adapter() else {
-                    tracing::info!("waiting for I2P before refreshing an I2P-hinted log");
-                    return Vec::new();
-                };
-                adapter.routes(ask).await
-            })
-        }
-
-        fn pull<'a>(
-            &'a self,
-            route: &'a murm_resolve::Route,
-            ask: &'a Ask<'a>,
-            session: Pull,
-        ) -> Local<'a, Result<StreamSyncOutcome, PullError>> {
-            Box::pin(async move {
-                let Some((_, adapter)) = self.ready_adapter() else {
-                    return Err(PullError::Unusable);
-                };
-                let outcome = adapter.pull(route, ask, session).await;
-                if outcome.is_err() {
-                    *self.cached.borrow_mut() = None;
-                    self.warmer.drop_session();
-                }
-                outcome
-            })
         }
     }
 
@@ -373,12 +283,11 @@ mod enabled {
 
     use muniment::{MemoryBackend, RedbBackend};
     use murm_holder::HolderNode;
-    use murm_resolve::{Ask, Carrier, Local, Pull, PullError};
-    use murm_sync::StreamSyncOutcome;
     use release_gateway::Gateway;
     use tokio::sync::{Notify, watch};
 
     use super::super::i2p::{I2pRouter, MISSING_FEATURE};
+    use super::super::iroh_logs::IrohLogs;
 
     pub(in crate::resident_holder) struct I2pReceiving(Infallible);
 
@@ -398,44 +307,10 @@ mod enabled {
         pub async fn serve(
             self,
             _node: Rc<HolderNode<RedbBackend>>,
+            _logs: IrohLogs,
             _changed: Rc<Notify>,
             _stopped: watch::Receiver<bool>,
         ) {
-            match self.0 {}
-        }
-    }
-
-    pub(in crate::resident_holder) struct I2pResolveCarrier(Infallible);
-
-    impl I2pResolveCarrier {
-        pub fn new(
-            router: I2pRouter,
-            _stopped: watch::Receiver<bool>,
-        ) -> (
-            Self,
-            watch::Receiver<Option<String>>,
-            watch::Receiver<u64>,
-        ) {
-            let _ = router.settings();
-            unreachable!("I2pRouter is uninhabited without the i2p feature")
-        }
-    }
-
-    impl Carrier for I2pResolveCarrier {
-        fn name(&self) -> &'static str {
-            match self.0 {}
-        }
-
-        fn routes<'a>(&'a self, _ask: &'a Ask<'a>) -> Local<'a, Vec<murm_resolve::Route>> {
-            match self.0 {}
-        }
-
-        fn pull<'a>(
-            &'a self,
-            _route: &'a murm_resolve::Route,
-            _ask: &'a Ask<'a>,
-            _session: Pull,
-        ) -> Local<'a, Result<StreamSyncOutcome, PullError>> {
             match self.0 {}
         }
     }
@@ -465,4 +340,4 @@ mod enabled {
     }
 }
 
-pub(super) use enabled::{I2pReceiving, I2pResolveCarrier, I2pWeb};
+pub(super) use enabled::{I2pReceiving, I2pWeb};

@@ -33,14 +33,19 @@ mod release_holder;
 #[cfg(feature = "i2p")]
 mod release_i2p;
 #[cfg(feature = "i2p")]
+mod release_i2p_apart;
+#[cfg(feature = "i2p")]
 mod release_i2p_fixes;
 #[cfg(feature = "i2p")]
 mod release_i2p_policy;
 #[cfg(feature = "i2p")]
 mod release_i2p_publish;
+#[cfg(feature = "i2p")]
+mod release_i2p_waits;
 #[cfg(feature = "tor")]
 mod release_onion;
 mod release_publish;
+mod release_relay_only;
 mod release_web;
 mod residue_verdict_classifier;
 mod vault_lock_doors;

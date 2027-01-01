@@ -135,8 +135,10 @@ retain their own cleanup requirements.
 ## Installation and SSH
 
 Desktop builds ship `mere-panel` beside `djinn`. Build both from `host/`:
-`cargo build --release -p mere-resident --features tor,i2p --bin djinn -p mere-panel --bin mere-panel`
-(omit `--features tor,i2p` if you want neither Tor onion nor I2P release serving in that binary).
+`cargo build --release -p mere-resident --bin djinn -p mere-panel --bin mere-panel`.
+To let Djinn also use Tor and I2P for releases, add the features:
+`cargo build --release -p mere-resident --features tor,i2p --bin djinn -p mere-panel --bin mere-panel`.
+The `i2p` feature brings in C code (`libz-sys`).
 The Linux and Windows installers pick up the sibling executable when present.
 `djinn --show-mere-panel @local` opens the panel with **Browse meres** available.
 Use `domain@mere-uuid`, optionally followed by `/session-uuid`, for a
@@ -656,9 +658,12 @@ To put some of those logs on the web, add:
 in `coop_relay_urls`: web pages are allowed only when every enabled way in hides
 IP addresses, so the holder never learns a publisher's address and the publisher
 never learns the holder's. Relay-only iroh, I2P and Tor hide addresses; a direct
-iroh peer ticket or a `noise+tcp://` hint does not. Direct `noise+tcp://` hints
-are refused whenever `web` is enabled, `relay_only` is on, or `iroh` is off,
-naming the offending entry in status and logging only its list index. When using
+iroh peer ticket or a `noise+tcp://` hint does not. A holder with `web`, or with
+`iroh` off, refuses to open with a `noise+tcp://` hint, and one with `web` also
+refuses a direct peer ticket. Status names the entry, and the log gives only its
+list index. `relay_only` without `web` refuses neither: it hides this computer
+from iroh peers, and `noise+tcp://` hints are still followed directly. With `i2p`
+on as well, those hints are skipped and `holder_note` says so. When using
 iroh, the publisher must be relay-only as well, or its device can still tell the
 holder its address through the relay. The relay sees both. See
 [`release-gateway`](../../crates/system/release-gateway/README.md) for what is
@@ -668,7 +673,7 @@ In a build with the `tor` feature, `"onion": true` beside `logs` also serves
 them as a Tor onion service, and `listener` can then be left out. The address is
 written to the log when the holder opens and stays the same across restarts; its
 key is in `release-holder/<persona>/tor/`, readable by whoever can read that
-folder.
+folder. The first start takes a minute or so before Tor can reach it.
 
 In a build with the `i2p` feature (`--features i2p`, or `--features i2p,tor` for
 both), Djinn can receive releases, refresh from `i2p:` hints, serve Murm readers
@@ -699,11 +704,24 @@ and serve web pages over I2P without any relay or iroh endpoint:
 ```
 
 Turning on `"i2p": true` in `holder` leaves `"iroh": true` on by default unless
-you set `"iroh": false` beside it. When both `iroh` and `i2p` are on, Djinn
-keeps logs that were received or hinted over I2P alone out of iroh discovery
-topics and iroh refresh queries, yet holding the same log on both carriers still
-lets an observer match the two identities. Set `"iroh": false` (I2P only, as
-shown above) when hiding that link matters. `i2p:` hints in `logs` are followed
+you set `"iroh": false` beside it. When both are on, a log that came over I2P
+alone stays off iroh: Djinn neither announces it nor looks for it there, and
+anyone who asks for it over iroh is told that it is not held. That covers reads,
+pages, pushes and acknowledgements. To have a log on both, add an iroh hint
+(`peer:` or `noise+tcp://`) to its entry. Holding the same log on both still lets
+an observer match the two identities, so set `"iroh": false` (I2P only, as shown
+above) when hiding that link matters.
+
+Djinn records which logs came over iroh in `release-holder/<persona>/iroh-logs.json`,
+whichever carriers are on. Logs held from before that record existed count as iroh
+logs, unless the holder already had an I2P receiving key. If the record cannot be
+read or written, `holder_note` in `--resident-status` says so, and a log without an
+iroh hint may then stay off iroh. A holder with `i2p` off announces every listed
+log over iroh, including those that came over I2P earlier.
+
+Each I2P holder that a hint names has its own wait after a failure, from 15 seconds
+up to `refresh_minutes`, so one that is gone does not hold up the others. `i2p:`
+hints in `logs` are followed
 only when `"i2p": true` is turned on for the holder; when `i2p` is off, `i2p:`
 hints are skipped, noted once in `--resident-status` (`holder_note`), and open
 zero I2P routers.
@@ -763,8 +781,8 @@ The log's key is made and kept by the vault and links to no persona. The first
 release makes it; the site's status card then shows the log, which each holder
 has to list before it will take anything. The card says `replication pending`
 until every holder has confirmed it keeps both the release and its pages. The
-resident keeps trying with increasing retry delays, and asks again
-after a restart. With the vault locked the site still opens, and its release
+resident tries each holder again on its own schedule, from every 15 seconds up
+to every hour, and asks again after a restart. With the vault locked the site still opens, and its release
 waits.
 
 `relay_only` is on by default; iroh holders then require a relay in

@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use murm_holder::{
     Dial, HolderTarget, IrohDialer, Reach, Replication, Round, push, push_content, request_acks,
@@ -12,8 +13,8 @@ use tokio::sync::watch;
 use transport::content::HeldContent;
 use transport::{IrohTransport, PeerAddr, PeerID, decode_peer_ticket};
 
-use super::{MAX_HOLDERS, ReleaseLaneSettings};
-use crate::resident_holder::{I2pRouter, I2pSettings, MISSING_I2P_FEATURE};
+use super::{FIRST_RETRY, LAST_RETRY, MAX_HOLDERS, ReleaseLaneSettings};
+use crate::resident_holder::{HolderWaits, I2pRouter, I2pSettings, MISSING_I2P_FEATURE, Turn};
 
 pub(super) const I2P_TICKET_PREFIX: &str = "mi2p1.";
 
@@ -33,7 +34,10 @@ impl PlannedHolder {
     pub fn hint(&self) -> String {
         match &self.route {
             HolderRoute::Iroh { .. } => {
-                format!("peer:{}", crate::settings::hex32(&self.target.holder.to_bytes()))
+                format!(
+                    "peer:{}",
+                    crate::settings::hex32(&self.target.holder.to_bytes())
+                )
             },
             HolderRoute::I2p { ticket } => format!("i2p:{ticket}"),
         }
@@ -55,9 +59,8 @@ pub(super) fn parse_holders(settings: &ReleaseLaneSettings) -> Result<Vec<Planne
                 },
             )
         } else {
-            let (holder, addrs) = decode_peer_ticket(ticket).map_err(|_| {
-                format!("holders[{index}] is not a valid holder ticket: {ticket}")
-            })?;
+            let (holder, addrs) = decode_peer_ticket(ticket)
+                .map_err(|_| format!("holders[{index}] is not a valid holder ticket: {ticket}"))?;
             if settings.relay_only && !addrs.iter().any(|a| matches!(a, PeerAddr::Relay(_))) {
                 return Err(format!(
                     "holders[{index}] names no relay, and this lane is relay-only: {ticket}"
@@ -100,7 +103,11 @@ pub(super) struct PublisherCarriers {
     iroh_binds: usize,
     i2p: Option<i2p_dial::I2pDialerPool>,
     owned_router: Option<I2pRouter>,
+    retries: (Duration, Duration),
 }
+
+/// The rounds with one holder, and the I2P client session they used.
+type Sent = (Vec<Round>, Option<u64>);
 
 impl PublisherCarriers {
     pub async fn bind(
@@ -132,6 +139,7 @@ impl PublisherCarriers {
             false => Some(bind_iroh(&iroh_tickets, relay_only, policy, &iroh_binds).await?),
         };
 
+        let mut retries = (FIRST_RETRY, LAST_RETRY);
         let (i2p, owned_router) = match i2p_tickets.is_empty() {
             true => (None, None),
             false => {
@@ -143,12 +151,14 @@ impl PublisherCarriers {
                         (opened.clone(), Some(opened))
                     },
                 };
+                let times = router.times();
+                retries = (times.first_retry, times.last_retry);
                 (
                     Some(i2p_dial::I2pDialerPool::new(
-                        router,
+                        &router,
                         i2p_tickets,
                         stopped.clone(),
-                    )?),
+                    )),
                     owned,
                 )
             },
@@ -159,6 +169,7 @@ impl PublisherCarriers {
             iroh_binds: iroh_binds.load(Ordering::SeqCst),
             i2p,
             owned_router,
+            retries,
         })
     }
 
@@ -166,10 +177,31 @@ impl PublisherCarriers {
         self.iroh_binds
     }
 
-    pub async fn wait_i2p_ready(&mut self) {
-        match &mut self.i2p {
-            Some(pool) => pool.wait_ready().await,
-            None => std::future::pending().await,
+    pub fn waits(&self) -> HolderWaits {
+        HolderWaits::new(self.retries.0, self.retries.1)
+    }
+
+    pub fn turn(&self, planned: &PlannedHolder, waits: &HolderWaits) -> Turn {
+        let holder = planned.target.holder.to_bytes();
+        match (&planned.route, &self.i2p) {
+            (HolderRoute::I2p { .. }, Some(pool)) => waits.turn_over_i2p(&holder, pool.session()),
+            _ => waits.turn(&holder),
+        }
+    }
+
+    pub fn i2p_ready(&self) -> bool {
+        self.i2p
+            .as_ref()
+            .is_some_and(|pool| pool.session().is_some())
+    }
+
+    pub fn sessions(&self) -> Option<watch::Receiver<u64>> {
+        self.i2p.as_ref().map(i2p_dial::I2pDialerPool::sessions)
+    }
+
+    pub fn renew(&self, stale: u64) {
+        if let Some(pool) = &self.i2p {
+            pool.renew(stale);
         }
     }
 
@@ -180,7 +212,7 @@ impl PublisherCarriers {
         chain: &EditionChain,
         snapshot: &Arc<HeldContent>,
         replication: &mut Replication,
-    ) -> Result<Vec<Round>, String> {
+    ) -> Result<Sent, String> {
         let one = std::slice::from_ref(&planned.target);
         match &planned.route {
             HolderRoute::Iroh { .. } => {
@@ -189,14 +221,16 @@ impl PublisherCarriers {
                     .as_ref()
                     .ok_or_else(|| "no iroh carrier is open for this holder".to_string())?;
                 let dialer = IrohDialer::new(carrier.clone());
-                Ok(run_rounds(&dialer, one, log, chain, snapshot, replication).await)
+                let rounds = run_rounds(&dialer, one, log, chain, snapshot, replication);
+                Ok((rounds.await, None))
             },
             HolderRoute::I2p { .. } => {
                 let pool = self
                     .i2p
                     .as_mut()
                     .ok_or_else(|| MISSING_I2P_FEATURE.to_string())?;
-                pool.send(one, log, chain, snapshot, replication).await
+                let (rounds, session) = pool.send(one, log, chain, snapshot, replication).await?;
+                Ok((rounds, Some(session)))
             },
         }
     }
@@ -263,22 +297,19 @@ mod i2p_dial {
     use stickleback::edition::EditionChain;
     use tokio::sync::watch;
     use transport::content::HeldContent;
-    use transport::i2p::I2pSession;
     use transport::i2p_transport::I2pTransport;
     use zeroize::Zeroize;
 
     use super::run_rounds;
     use crate::resident_holder::{I2pRouter, TransientWarmer};
 
-    const DIAL_CONNECT_TIMEOUT: Duration = Duration::from_secs(90);
-
     pub(super) struct I2pDialerPool {
         warmer: TransientWarmer,
-        ready_rx: watch::Receiver<u64>,
+        connect: Duration,
         tickets: Vec<String>,
         carrier_key: UnassociatedKeypair,
         noise_seed: [u8; 32],
-        current: Option<(u64, I2pSession, TransportDialer<I2pTransport>)>,
+        current: Option<(u64, TransportDialer<I2pTransport>)>,
     }
 
     impl Drop for I2pDialerPool {
@@ -289,26 +320,30 @@ mod i2p_dial {
 
     impl I2pDialerPool {
         pub fn new(
-            router: I2pRouter,
+            router: &I2pRouter,
             tickets: Vec<String>,
             stopped: watch::Receiver<bool>,
-        ) -> Result<Self, String> {
-            let warmer = router.spawn_transient_warmer(stopped);
-            let ready_rx = warmer.watch_ready();
-            let carrier_key = UnassociatedKeypair::generate();
-            let noise_seed = UnassociatedKeypair::generate().to_seed();
-            Ok(Self {
-                warmer,
-                ready_rx,
+        ) -> Self {
+            Self {
+                warmer: router.spawn_transient_warmer(stopped),
+                connect: router.times().connect,
                 tickets,
-                carrier_key,
-                noise_seed,
+                carrier_key: UnassociatedKeypair::generate(),
+                noise_seed: UnassociatedKeypair::generate().to_seed(),
                 current: None,
-            })
+            }
         }
 
-        pub async fn wait_ready(&mut self) {
-            let _ = self.ready_rx.changed().await;
+        pub fn session(&self) -> Option<u64> {
+            self.warmer.epoch()
+        }
+
+        pub fn sessions(&self) -> watch::Receiver<u64> {
+            self.warmer.watch_ready()
+        }
+
+        pub fn renew(&self, stale: u64) {
+            self.warmer.renew(stale);
         }
 
         pub async fn send(
@@ -318,40 +353,25 @@ mod i2p_dial {
             chain: &EditionChain,
             snapshot: &Arc<HeldContent>,
             replication: &mut Replication,
-        ) -> Result<Vec<Round>, String> {
-            let Some(session) = self.warmer.current() else {
+        ) -> Result<(Vec<Round>, u64), String> {
+            let Some((epoch, session)) = self.warmer.current() else {
                 self.current = None;
                 return Err("waiting for I2P".into());
             };
-            let epoch = *self.ready_rx.borrow_and_update();
-            if self
-                .current
-                .as_ref()
-                .is_none_or(|(seen_epoch, s, _)| *seen_epoch != epoch || !s.is_alive())
-            {
-                let transport =
-                    I2pTransport::new(session.clone(), &self.carrier_key, Vec::new())
-                        .with_connect_timeout(DIAL_CONNECT_TIMEOUT);
+            if self.current.as_ref().is_none_or(|(seen, _)| *seen != epoch) {
+                let transport = I2pTransport::new(session, &self.carrier_key, Vec::new())
+                    .with_connect_timeout(self.connect);
                 for ticket in &self.tickets {
                     transport
                         .add_peer_ticket(ticket)
                         .map_err(|_| "an I2P holder ticket could not be loaded".to_string())?;
                 }
-                let dialer = TransportDialer::new(
-                    "i2p",
-                    transport,
-                    Ed25519Keypair::from_seed(self.noise_seed),
-                );
-                self.current = Some((epoch, session, dialer));
+                let noise = Ed25519Keypair::from_seed(self.noise_seed);
+                self.current = Some((epoch, TransportDialer::new("i2p", transport, noise)));
             }
-            let (_, _, dialer) = self.current.as_ref().expect("dialer was just initialized");
+            let (_, dialer) = self.current.as_ref().expect("dialer was just initialized");
             let rounds = run_rounds(dialer, one, log, chain, snapshot, replication).await;
-            if rounds.iter().any(|round| round.result.is_err()) {
-                // Fresh transient SAM session per redial avoids stale negative LeaseSet state.
-                self.current = None;
-                self.warmer.drop_session();
-            }
-            Ok(rounds)
+            Ok((rounds, epoch))
         }
     }
 }
@@ -366,20 +386,29 @@ mod i2p_dial {
     use tokio::sync::watch;
     use transport::content::HeldContent;
 
-    use crate::resident_holder::{I2pRouter, MISSING_I2P_FEATURE};
+    use crate::resident_holder::I2pRouter;
 
     pub(super) struct I2pDialerPool(Infallible);
 
     impl I2pDialerPool {
         pub fn new(
-            _router: I2pRouter,
+            router: &I2pRouter,
             _tickets: Vec<String>,
             _stopped: watch::Receiver<bool>,
-        ) -> Result<Self, String> {
-            Err(MISSING_I2P_FEATURE.into())
+        ) -> Self {
+            let _ = router.settings();
+            unreachable!("I2pRouter is uninhabited without the i2p feature")
         }
 
-        pub async fn wait_ready(&mut self) {
+        pub fn session(&self) -> Option<u64> {
+            match self.0 {}
+        }
+
+        pub fn sessions(&self) -> watch::Receiver<u64> {
+            match self.0 {}
+        }
+
+        pub fn renew(&self, _stale: u64) {
             match self.0 {}
         }
 
@@ -390,7 +419,7 @@ mod i2p_dial {
             _chain: &EditionChain,
             _snapshot: &Arc<HeldContent>,
             _replication: &mut Replication,
-        ) -> Result<Vec<Round>, String> {
+        ) -> Result<(Vec<Round>, u64), String> {
             match self.0 {}
         }
     }

@@ -1,10 +1,13 @@
 use std::net::SocketAddr;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
 #[cfg(feature = "i2p")]
 mod supervisor;
+#[cfg(feature = "i2p")]
+mod warmer;
 
 pub const MISSING_FEATURE: &str = "this build has no I2P; build it with the `i2p` feature";
 
@@ -75,6 +78,26 @@ impl I2pSettings {
             }
         }
         Ok(())
+    }
+}
+
+/// How long one try to reach an I2P holder lasts, and how the waits between tries grow.
+/// Only tests change these.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug)]
+pub struct I2pTimes {
+    pub connect: Duration,
+    pub first_retry: Duration,
+    pub last_retry: Duration,
+}
+
+impl Default for I2pTimes {
+    fn default() -> Self {
+        Self {
+            connect: Duration::from_secs(90),
+            first_retry: Duration::from_secs(15),
+            last_retry: Duration::from_secs(60 * 60),
+        }
     }
 }
 
@@ -167,13 +190,13 @@ mod router {
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::{Arc, Mutex};
     use std::thread;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
-    use tokio::sync::{Notify, watch};
+    use tokio::sync::watch;
     use transport::i2p::{Bridge, I2pSession, Key, TunnelProfile};
 
     use super::supervisor::run_supervisor;
-    use super::{I2pRouterStateV1, I2pSettings};
+    use super::{I2pRouterStateV1, I2pSettings, I2pTimes};
 
     pub(crate) const FIRST_SESSION_RETRY: Duration = Duration::from_millis(250);
     pub(crate) const MAX_SESSION_RETRY: Duration = Duration::from_secs(60);
@@ -183,6 +206,7 @@ mod router {
 
     struct Inner {
         settings: I2pSettings,
+        times: I2pTimes,
         state_tx: watch::Sender<I2pRouterStateV1>,
         state_rx: watch::Receiver<I2pRouterStateV1>,
         bridge_rx: watch::Receiver<Option<Bridge>>,
@@ -196,6 +220,15 @@ mod router {
 
     impl I2pRouter {
         pub fn open(storage: PathBuf, settings: &I2pSettings) -> Result<Self, String> {
+            Self::open_timed(storage, settings, I2pTimes::default())
+        }
+
+        #[doc(hidden)]
+        pub fn open_timed(
+            storage: PathBuf,
+            settings: &I2pSettings,
+            times: I2pTimes,
+        ) -> Result<Self, String> {
             settings.validate()?;
             let (stop_tx, stop_rx) = watch::channel(false);
             if let Some(sam) = settings.external_sam {
@@ -203,6 +236,7 @@ mod router {
                 let (_bridge_tx, bridge_rx) = watch::channel(Some(Bridge::new(sam)));
                 return Ok(Self(Arc::new(Inner {
                     settings: settings.clone(),
+                    times,
                     state_tx,
                     state_rx,
                     bridge_rx,
@@ -231,6 +265,7 @@ mod router {
                 .map_err(|error| error.to_string())?;
             Ok(Self(Arc::new(Inner {
                 settings: settings.clone(),
+                times,
                 state_tx,
                 state_rx,
                 bridge_rx,
@@ -243,6 +278,10 @@ mod router {
         #[must_use]
         pub fn settings(&self) -> &I2pSettings {
             &self.0.settings
+        }
+
+        pub(crate) fn times(&self) -> I2pTimes {
+            self.0.times
         }
 
         #[must_use]
@@ -263,66 +302,6 @@ mod router {
                     retry_ms: FIRST_SESSION_RETRY.as_millis() as u64,
                     restarts,
                 });
-            }
-        }
-
-        pub(crate) fn spawn_transient_warmer(
-            &self,
-            mut stopped: watch::Receiver<bool>,
-        ) -> TransientWarmer {
-            let slot: Arc<Mutex<Option<I2pSession>>> = Arc::new(Mutex::new(None));
-            let invalidate = Arc::new(Notify::new());
-            let (ready_tx, ready_rx) = watch::channel(0u64);
-            let router = self.clone();
-            let slot_bg = slot.clone();
-            let invalidate_bg = invalidate.clone();
-            tokio::spawn(async move {
-                let mut wait = FIRST_SESSION_RETRY;
-                let mut epoch = 0u64;
-                loop {
-                    if *stopped.borrow() || *router.0.stop_tx.borrow() {
-                        return;
-                    }
-                    let Some(session) = router
-                        .acquire_session(Key::Transient, false, &mut stopped)
-                        .await
-                    else {
-                        return;
-                    };
-                    let opened_at = Instant::now();
-                    *slot_bg
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(session.clone());
-                    epoch = epoch.wrapping_add(1);
-                    let _ = ready_tx.send(epoch);
-                    tokio::select! {
-                        _ = stopped.wait_for(|stop| *stop) => return,
-                        () = session.closed() => {},
-                        () = invalidate_bg.notified() => {},
-                    }
-                    *slot_bg
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
-                    if *stopped.borrow() || *router.0.stop_tx.borrow() {
-                        return;
-                    }
-                    if !session.is_alive() {
-                        router.note_session_closed();
-                    }
-                    if opened_at.elapsed() >= HEALTHY_SESSION_RUN {
-                        wait = FIRST_SESSION_RETRY;
-                    }
-                    tokio::select! {
-                        _ = stopped.wait_for(|stop| *stop) => return,
-                        () = tokio::time::sleep(wait) => {},
-                    }
-                    wait = (wait * 2).min(MAX_SESSION_RETRY);
-                }
-            });
-            TransientWarmer {
-                slot,
-                invalidate,
-                ready_rx,
             }
         }
 
@@ -418,41 +397,6 @@ mod router {
         }
     }
 
-    #[derive(Clone)]
-    pub(crate) struct TransientWarmer {
-        slot: Arc<Mutex<Option<I2pSession>>>,
-        invalidate: Arc<Notify>,
-        ready_rx: watch::Receiver<u64>,
-    }
-
-    impl TransientWarmer {
-        pub fn current(&self) -> Option<I2pSession> {
-            let mut guard = self
-                .slot
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if let Some(session) = guard.as_ref() {
-                if session.is_alive() {
-                    return Some(session.clone());
-                }
-                *guard = None;
-                self.invalidate.notify_one();
-            }
-            None
-        }
-
-        pub fn drop_session(&self) {
-            *self
-                .slot
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
-            self.invalidate.notify_one();
-        }
-
-        pub fn watch_ready(&self) -> watch::Receiver<u64> {
-            self.ready_rx.clone()
-        }
-    }
 }
 
 #[cfg(not(feature = "i2p"))]
@@ -462,7 +406,7 @@ mod router {
 
     use tokio::sync::watch;
 
-    use super::{I2pRouterStateV1, I2pSettings, MISSING_FEATURE};
+    use super::{I2pRouterStateV1, I2pSettings, I2pTimes, MISSING_FEATURE};
 
     #[derive(Clone)]
     pub struct I2pRouter(Infallible);
@@ -475,6 +419,10 @@ mod router {
 
         #[must_use]
         pub fn settings(&self) -> &I2pSettings {
+            match self.0 {}
+        }
+
+        pub(crate) fn times(&self) -> I2pTimes {
             match self.0 {}
         }
 
@@ -495,3 +443,5 @@ mod router {
 }
 
 pub use router::*;
+#[cfg(feature = "i2p")]
+pub(crate) use warmer::TransientWarmer;

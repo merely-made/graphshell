@@ -1111,9 +1111,8 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         .await
     {
         HolderLane::Open(holder) => {
-            if let Some(note) = holder.status_note().map(str::to_owned) {
-                status.update(|s| s.holder_note = Some(note));
-            }
+            let notes = holder.status_notes();
+            status.set_holder_note(Arc::new(move || notes.borrow().clone()));
             if let Some(handle) = holder.i2p_status_handle() {
                 status.set_i2p(Arc::new(move || handle.current()));
             }

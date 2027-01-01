@@ -21,6 +21,7 @@ use super::release_i2p::{
     fetch_http_over_i2p, i2p_only_settings, make_local_release, no_relay_policy,
     open_client_session, open_i2p_holder, push_prepared, resolve_over_i2p, wait_holder_reachable,
 };
+use super::release_i2p_waits::dead_ticket;
 use super::release_web::{common, custody, site};
 
 struct Keys {
@@ -162,21 +163,26 @@ async fn one_resident_publishes_to_an_i2p_holder_resident_and_closes() {
         HolderLane::Off => panic!("holder off on reopen"),
     }
 
-    until(&handle, "the holder's I2P receipt", Duration::from_secs(45), |s| {
-        s.replication == ReplicationStatus::Replicated
-    })
+    until(
+        &handle,
+        "the holder's I2P receipt",
+        Duration::from_secs(45),
+        |s| s.replication == ReplicationStatus::Replicated,
+    )
     .await;
     pub_resident.shutdown().await.unwrap();
 
     let resolved_bytes =
         resolve_over_i2p(fixture.bridge(), &ticket, log, Duration::from_secs(10)).await;
     let session = open_client_session(fixture.bridge(), Duration::from_secs(5)).await;
-    let transport = I2pTransport::new(session.clone(), &UnassociatedKeypair::generate(), Vec::new())
-        .with_connect_timeout(Duration::from_secs(10));
-    let resolver = Resolver::new().with(i2p_adapter(
-        transport,
-        Ed25519Keypair::from_seed([31; 32]),
-    ));
+    let transport = I2pTransport::new(
+        session.clone(),
+        &UnassociatedKeypair::generate(),
+        Vec::new(),
+    )
+    .with_connect_timeout(Duration::from_secs(10));
+    let resolver =
+        Resolver::new().with(i2p_adapter(transport, Ed25519Keypair::from_seed([31; 32])));
     let hints = [Hint::parse(&format!("i2p:{ticket}")).unwrap()];
     let resolved = resolver
         .resolve(&LogAddress::new(log, "index.gmi"), &hints)
@@ -190,12 +196,16 @@ async fn one_resident_publishes_to_an_i2p_holder_resident_and_closes() {
             .contains(&format!("i2p:{ticket}")),
         "signed edition embeds i2p: hint"
     );
-    assert_eq!(resolved_bytes, site("Published over I2P.").encode().unwrap());
+    assert_eq!(
+        resolved_bytes,
+        site("Published over I2P.").encode().unwrap()
+    );
 
     let path = format!("/{}/", hex32(&log));
     let html = tokio::time::timeout(Duration::from_secs(10), async {
         loop {
-            let reply = fetch_http_over_i2p(&session, &web_b32, &path, Duration::from_secs(5)).await;
+            let reply =
+                fetch_http_over_i2p(&session, &web_b32, &path, Duration::from_secs(5)).await;
             if reply.starts_with("HTTP/1.1 200") {
                 return reply;
             }
@@ -241,8 +251,9 @@ async fn a_held_release_opens_over_public_i2p_after_its_publisher_leaves() {
         pair: Ed25519Keypair::from_seed([29; 32]),
         locked: AtomicBool::new(false),
     });
+    let nobody = dead_ticket();
     let pub_settings = ReleaseLaneSettings {
-        holders: vec![holder_ticket.clone()],
+        holders: vec![nobody.clone(), holder_ticket.clone()],
         relay_only: true,
     };
     let publisher = ReleasePublisher::open_with_i2p(
@@ -286,7 +297,12 @@ async fn a_held_release_opens_over_public_i2p_after_its_publisher_leaves() {
         &publisher.handle(),
         "the holder's public I2P confirmation",
         Duration::from_secs(900),
-        |s| s.replication == ReplicationStatus::Replicated,
+        |s| match &s.replication {
+            ReplicationStatus::Pending { awaiting } => {
+                awaiting.len() == 1 && nobody.contains(&hex32(&awaiting[0]))
+            },
+            _ => false,
+        },
     )
     .await;
     println!(
@@ -342,8 +358,13 @@ async fn a_held_release_opens_over_public_i2p_after_its_publisher_leaves() {
     let refused =
         fetch_http_over_i2p(&browser, &web_b32, &bad_path, Duration::from_secs(120)).await;
     assert!(refused.starts_with("HTTP/1.1 404"), "{refused}");
-    let about =
-        fetch_http_over_i2p(&browser, &web_b32, "/gateway.json", Duration::from_secs(120)).await;
+    let about = fetch_http_over_i2p(
+        &browser,
+        &web_b32,
+        "/gateway.json",
+        Duration::from_secs(120),
+    )
+    .await;
     assert!(
         about.contains("\"i2p\"") && about.contains("i2p_first_hop"),
         "{about}"

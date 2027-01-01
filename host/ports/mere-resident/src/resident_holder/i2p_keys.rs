@@ -19,10 +19,16 @@ pub(super) fn load_or_create_key(root: &Path, name: &str) -> Result<Unassociated
     create_key(&dir, &path, name)
 }
 
+/// Whether this holder was ever given an I2P receiving address. True when that is unclear.
+pub(super) fn receiving_key_exists(root: &Path) -> bool {
+    let key = root.join("i2p").join(RECEIVING_KEY_FILE);
+    key.try_exists().unwrap_or(true)
+}
+
 fn read_key(path: &Path) -> Result<UnassociatedKeypair, String> {
     check_owner_file(path)?;
-    let mut raw =
-        std::fs::read(path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
+    let mut raw = std::fs::read(path)
+        .map_err(|error| format!("could not read {}: {error}", path.display()))?;
     let parsed = parse_sealed_key(&raw, path);
     raw.zeroize();
     parsed
@@ -78,7 +84,10 @@ fn ensure_owner_dir(dir: &Path) -> Result<(), String> {
             .permissions()
             .mode();
         if mode & 0o077 != 0 {
-            return Err(format!("{} is readable by other local accounts", dir.display()));
+            return Err(format!(
+                "{} is readable by other local accounts",
+                dir.display()
+            ));
         }
     }
     #[cfg(windows)]
@@ -224,7 +233,11 @@ fn check_windows_owner_acl(path: &Path) -> Result<(), String> {
 
 #[cfg(windows)]
 fn decode_utf16_le(bytes: &[u8]) -> String {
-    let start = if bytes.starts_with(&[0xFF, 0xFE]) { 2 } else { 0 };
+    let start = if bytes.starts_with(&[0xFF, 0xFE]) {
+        2
+    } else {
+        0
+    };
     let units: Vec<u16> = bytes[start..]
         .chunks_exact(2)
         .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
@@ -278,7 +291,10 @@ mod tests {
         let persona = InMemoryProvider::from_seed([41; 32]);
         let receiving = load_or_create_key(dir.path(), RECEIVING_KEY_FILE).unwrap();
         let web = load_or_create_key(dir.path(), WEB_KEY_FILE).unwrap();
-        assert_ne!(receiving.public_key().to_bytes(), web.public_key().to_bytes());
+        assert_ne!(
+            receiving.public_key().to_bytes(),
+            web.public_key().to_bytes()
+        );
         for other in [
             persona.master_public_key().to_bytes(),
             persona

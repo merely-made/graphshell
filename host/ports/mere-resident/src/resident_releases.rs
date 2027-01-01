@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread;
@@ -5,13 +6,13 @@ use std::time::Duration;
 
 use chirograph::CardValueV1;
 use dramatis_resident::custody_host::ResidentCustody;
-use murm_holder::{Replication, ReplicationStatus, Round};
+use murm_holder::{DialError, Replication, ReplicationStatus, Round, RoundError};
 use murm_sync::overlay::HostPolicy;
 use serde::{Deserialize, Serialize};
 use site_model::PublishedSnapshotV1;
 use tokio::sync::{oneshot, watch};
 
-use crate::resident_holder::I2pRouter;
+use crate::resident_holder::{HolderWaits, I2pRouter, Turn, until_a_turn};
 
 mod carriers;
 mod journal;
@@ -218,6 +219,8 @@ impl ReleasePublisher {
                         journal,
                         keys,
                         holders,
+                        waits: carriers.waits(),
+                        problems: BTreeMap::new(),
                         carriers,
                         told,
                     };
@@ -264,6 +267,8 @@ struct Lane {
     holders: Vec<PlannedHolder>,
     carriers: PublisherCarriers,
     replication: Option<Replication>,
+    waits: HolderWaits,
+    problems: BTreeMap<[u8; 32], String>,
     told: watch::Sender<ReleaseStatus>,
 }
 
@@ -276,50 +281,36 @@ impl Lane {
         let mut retry = FIRST_RETRY;
         loop {
             let wanted = wants.borrow_and_update().clone();
-            let settled = match self.prepare(wanted.as_deref().map(Vec::as_slice)) {
+            let signed = self.prepare(wanted.as_deref().map(Vec::as_slice));
+            match &signed {
                 Err(problem) => {
                     tracing::warn!(%problem, "published site has no signed release yet");
-                    self.tell(Some(problem));
-                    false
+                    self.tell(Some(problem.clone()));
                 },
-                Ok(()) => {
-                    self.tell(None);
-                    tokio::select! {
-                        _ = stopped.wait_for(|stop| *stop) => break,
-                        changed = wants.changed() => match changed {
-                            Ok(()) => {
-                                retry = FIRST_RETRY;
-                                continue;
-                            },
-                            Err(_) => break,
-                        },
-                        problem = self.send() => {
-                            let settled = !matches!(
-                                self.told.borrow().replication,
-                                ReplicationStatus::Pending { .. }
-                            );
-                            if !settled {
-                                self.tell(problem);
-                            }
-                            settled
-                        },
-                    }
-                },
-            };
-            let wait = async {
-                match settled {
-                    true => std::future::pending().await,
-                    false => tokio::time::sleep(retry).await,
+                Ok(()) => self.tell(self.problem()),
+            }
+            let work = async {
+                if signed.is_err() {
+                    return tokio::time::sleep(retry).await;
                 }
+                self.send().await;
+                self.tell(self.problem());
+                self.next_turn().await;
             };
             tokio::select! {
                 _ = stopped.wait_for(|stop| *stop) => break,
                 changed = wants.changed() => match changed {
-                    Ok(()) => retry = FIRST_RETRY,
+                    Ok(()) => {
+                        retry = FIRST_RETRY;
+                        self.waits.all_due();
+                        self.problems.clear();
+                    },
                     Err(_) => break,
                 },
-                () = self.carriers.wait_i2p_ready(), if !settled => retry = FIRST_RETRY,
-                () = wait => retry = (retry * 2).min(LAST_RETRY),
+                () = work => retry = match signed {
+                    Ok(()) => FIRST_RETRY,
+                    Err(_) => (retry * 2).min(LAST_RETRY),
+                },
             }
         }
         self.carriers.shutdown().await;
@@ -337,48 +328,93 @@ impl Lane {
         Ok(())
     }
 
-    async fn send(&mut self) -> Option<String> {
+    /// Sends the release to each holder whose turn has come and that has not confirmed it.
+    async fn send(&mut self) {
         let (Some(log), Some(chain), Some(snapshot), Some(replication)) = (
             self.journal.log,
             &self.journal.chain,
             &self.journal.snapshot,
             &mut self.replication,
         ) else {
-            return None;
+            return;
         };
-        let mut problem = None;
         for planned in &self.holders {
             let holder = planned.target.holder.to_bytes();
-            let awaited = matches!(
-                replication.status(),
-                ReplicationStatus::Pending { awaiting } if awaiting.contains(&holder)
-            );
-            if !awaited {
+            let hidden = matches!(planned.route, HolderRoute::I2p { .. });
+            let name = crate::settings::hex32(&holder);
+            if !awaits(replication, &holder) {
                 continue;
             }
-            let failed = match self
+            match self.carriers.turn(planned, &self.waits) {
+                Turn::Now => {},
+                Turn::At(_) => continue,
+                Turn::Session { .. } => {
+                    if !self.carriers.i2p_ready() {
+                        let waiting = format!("holder {name}: waiting for I2P");
+                        self.problems.insert(holder, waiting);
+                    }
+                    continue;
+                },
+            }
+            let sent = self
                 .carriers
                 .send_one(planned, log, chain, snapshot, replication)
-                .await
-            {
-                Ok(rounds) => refusal(rounds, matches!(planned.route, HolderRoute::I2p { .. })),
+                .await;
+            let (problem, stale) = match sent {
+                Ok((rounds, session)) => {
+                    let unreached = |round: &Round| {
+                        matches!(round.result, Err(RoundError::Dial(DialError::Lane(_))))
+                    };
+                    let stale = session.filter(|_| rounds.iter().any(unreached));
+                    (refusal(rounds, hidden), stale)
+                },
                 Err(reason) => {
-                    if matches!(planned.route, HolderRoute::I2p { .. }) {
+                    if hidden {
                         tracing::warn!("an I2P holder is not yet reachable");
                     } else {
                         tracing::warn!(%reason, "a holder is not yet reachable");
                     }
-                    Some(format!(
-                        "holder {}: {reason}",
-                        crate::settings::hex32(&holder)
-                    ))
+                    (Some(format!("holder {name}: {reason}")), None)
                 },
             };
-            problem = failed.or(problem);
+            match problem {
+                Some(problem) => self.problems.insert(holder, problem),
+                None => self.problems.remove(&holder),
+            };
+            if !awaits(replication, &holder) {
+                self.waits.answered(&holder);
+            } else if self.carriers.turn(planned, &self.waits) == Turn::Now {
+                self.waits.failed(holder, stale);
+            }
             let status = replication.status();
             self.told.send_modify(|told| told.replication = status);
         }
-        problem
+    }
+
+    /// Returns once some holder that has not confirmed the release may be tried again.
+    async fn next_turn(&self) {
+        let awaited = |planned: &&PlannedHolder| {
+            let holder = planned.target.holder.to_bytes();
+            let ready = self.journal.chain.is_some() && self.journal.snapshot.is_some();
+            let replication = self.replication.as_ref().filter(|_| ready);
+            replication.is_some_and(|replication| awaits(replication, &holder))
+        };
+        let turns = || {
+            let awaited = self.holders.iter().filter(awaited);
+            awaited
+                .map(|planned| self.carriers.turn(planned, &self.waits))
+                .collect()
+        };
+        let renew = |stale| self.carriers.renew(stale);
+        until_a_turn(turns, self.carriers.sessions(), renew).await;
+    }
+
+    fn problem(&self) -> Option<String> {
+        let named = |planned: &PlannedHolder| {
+            let holder = planned.target.holder.to_bytes();
+            self.problems.get(&holder).cloned()
+        };
+        self.holders.iter().rev().find_map(named)
     }
 
     fn tell(&self, problem: Option<String>) {
@@ -389,6 +425,13 @@ impl Lane {
         status.problem = problem;
         self.told.send_replace(status);
     }
+}
+
+fn awaits(replication: &Replication, holder: &[u8; 32]) -> bool {
+    matches!(
+        replication.status(),
+        ReplicationStatus::Pending { awaiting } if awaiting.contains(holder)
+    )
 }
 
 fn refusal(rounds: Vec<Round>, hidden_peer: bool) -> Option<String> {

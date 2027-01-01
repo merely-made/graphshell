@@ -20,18 +20,22 @@ use crate::sync::personal_sync_host::PersonalSyncHost;
 mod i2p;
 mod i2p_holder;
 mod i2p_keys;
+mod i2p_refresh;
+mod iroh_logs;
 mod lane;
 mod onion;
 mod own_devices;
+mod waits;
 
 pub use i2p::{
     HolderI2pStatusHandle, HolderI2pStatusV1, I2pEndpointStatusV1, I2pRouter, I2pRouterStateV1,
-    I2pSettings, MISSING_FEATURE as MISSING_I2P_FEATURE,
+    I2pSettings, I2pTimes, MISSING_FEATURE as MISSING_I2P_FEATURE,
 };
 #[cfg(feature = "i2p")]
 pub(crate) use i2p::TransientWarmer;
 use lane::{Lane, Opened};
 pub use own_devices::{HeldHere, OwnDeviceSettings, PairedShelf, leave_with};
+pub(crate) use waits::{HolderWaits, Turn, until_a_turn};
 
 pub const HOLDER_LABEL: &[u8] = b"release-holder";
 pub(super) const MAX_READERS: usize = 16;
@@ -184,7 +188,7 @@ impl HolderLaneSettings {
     }
 
     fn validate_address_hiding(&self) -> Result<(), String> {
-        if self.relay_only || self.web.is_some() {
+        if self.web.is_some() {
             for (index, ticket) in self.peer_tickets.iter().enumerate() {
                 let (_, addrs) = decode_peer_ticket(ticket).map_err(|_| {
                     format!("peer_tickets[{index}] is not a valid peer ticket: {ticket}")
@@ -196,7 +200,7 @@ impl HolderLaneSettings {
                 }
             }
         }
-        if !self.iroh || self.relay_only || self.web.is_some() {
+        if !self.iroh || self.web.is_some() {
             for (log_index, entry) in self.logs.iter().enumerate() {
                 for (hint_index, raw_hint) in entry.hints.iter().enumerate() {
                     if matches!(Hint::parse(raw_hint), Ok(Hint::NoiseTcp { .. })) {
@@ -320,7 +324,7 @@ pub struct ResidentHolder {
     onion: Option<String>,
     i2p_web: Option<String>,
     i2p_status: Option<HolderI2pStatusHandle>,
-    status_note: Option<String>,
+    status_notes: watch::Receiver<Option<String>>,
     iroh_binds: usize,
     own: Option<mpsc::Sender<own_devices::Arrival>>,
     stop: watch::Sender<bool>,
@@ -389,7 +393,7 @@ impl ResidentHolder {
             onion,
             i2p_web,
             i2p_status,
-            status_note,
+            status_notes,
             iroh_binds,
         } = opened
             .await
@@ -401,7 +405,7 @@ impl ResidentHolder {
             onion,
             i2p_web,
             i2p_status,
-            status_note,
+            status_notes,
             iroh_binds,
             own,
             stop,
@@ -438,8 +442,14 @@ impl ResidentHolder {
     }
 
     #[must_use]
-    pub fn status_note(&self) -> Option<&str> {
-        self.status_note.as_deref()
+    pub fn status_note(&self) -> Option<String> {
+        self.status_notes.borrow().clone()
+    }
+
+    /// Follows the status note, which may gain an entry while the holder is open.
+    #[must_use]
+    pub fn status_notes(&self) -> watch::Receiver<Option<String>> {
+        self.status_notes.clone()
     }
 
     #[must_use]
