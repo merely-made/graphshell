@@ -18,12 +18,12 @@ mod enabled {
     use transport::security::SetupLimits;
     use zeroize::Zeroize;
 
+    use super::super::MAX_READERS;
     use super::super::i2p::{
         FIRST_SESSION_RETRY, HEALTHY_SESSION_RUN, I2pRouter, MAX_SESSION_RETRY,
     };
     use super::super::i2p_keys::{RECEIVING_KEY_FILE, WEB_KEY_FILE, load_or_create_key};
     use super::super::iroh_logs::{I2pService, IrohLogs};
-    use super::super::{ACCEPT_RETRY, MAX_READERS};
 
     const WEB_CONNECTIONS: usize = 128;
 
@@ -149,11 +149,11 @@ mod enabled {
             };
             let accepted = match accepted {
                 Ok(accepted) => accepted,
-                Err(_) if !session.is_alive() => return,
                 Err(_) => {
-                    tracing::warn!("release holder could not accept an I2P reader");
-                    tokio::time::sleep(ACCEPT_RETRY).await;
-                    continue;
+                    if session.is_alive() {
+                        tracing::warn!("release holder stopped accepting over I2P, reopening");
+                    }
+                    return;
                 },
             };
             let lane = lane.clone();

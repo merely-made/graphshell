@@ -294,3 +294,7 @@ opt-level = 3
 # emissary-core 0928cf3 still carries `debug_assert!(false)` on stale peer RouterInfos in `transport::ssu2::peer_test`.
 [profile.dev.package.emissary-core]
 debug-assertions = false
+
+# I2P handshakes are too slow without this in a debug build. Cargo ignores the same entry in Murm's Cargo.toml.
+[profile.dev.package.curve25519-dalek]
+opt-level = 3

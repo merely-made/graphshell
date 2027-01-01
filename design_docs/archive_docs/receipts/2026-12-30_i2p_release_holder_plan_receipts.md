@@ -54,3 +54,28 @@ The start times are approximate. In runs 3 to 8 each try at the real holder ende
 - Control B: the `i2p,tor` build of the fixed code. Runs 1 and 2 used that build, before the last merge of `main` and a formatting pass. Tunnels up at 57.9 s, then no confirmation within 900 s.
 
 Code without the fixes failed the same way in the same hours, so these runs point to public I2P as reached from this computer that evening. They do not prove it, and the final tree has no passing live run yet.
+
+## 2027-01-01. Accept loop, and a fast clock
+
+Z-PC, idle during the live runs. Murm from its branch `i2p-in-djinn` with the accept-loop fix, Graphshell `main` merged at 6eb3121ca, and git dependencies refreshed to their current `main`.
+
+### The accept loop
+
+On Murm 404c52f, two new tests in `crates/transport/src/i2p_transport_tests.rs` fail: `an_accept_that_fails_leaves_the_next_dial_answered` (the next dial found the destination unreachable) and `a_closed_session_ends_accepting_with_an_error` (`accept` waited for ever). Both pass with the fix, as do the Murm workspace (419 tests) and `a_holder_still_answers_after_accepts_that_failed` in `release_i2p_waits.rs`.
+
+### Public I2P
+
+Debug builds, the same command as above, a holder that does not exist listed first:
+
+| Run | Outbound tunnels built | Outbound builds failed | Result |
+|---|---|---|---|
+| 1, 14:55 | not logged | not logged | failed: the holder was not reachable within 600 s |
+| 2, 15:06 | 0 | not logged | failed the same way; 12 inbound tunnels built |
+| 3, 15:17 | 5 | 543 | failed the same way; 13 inbound tunnels built |
+| Diagnostic, 15:34 | 17 | 25 | passed in 275.2 s: tunnels up at 46.4 s, confirmed at 139.9 s, read by Murm at 244.0 s, web page at 272.3 s |
+
+Three NTP servers put the computer's clock 21.8 s ahead. Windows last ran its time sync task on 2026-12-22, and its time service was stopped. Emissary gives a message 8 s to live and drops one that has expired with no allowance for clock error, so on this clock a reply stamped elsewhere can arrive already expired.
+
+The diagnostic run used a scratch copy of Emissary 0928cf3 whose only change subtracts 21.84 s from the system time. It is evidence for the cause and does not count as a pass of the final code. All 3 streams that reached the holder's ticket were accepted, each finished Noise setup in 1.8 to 2.3 s, and no accept failed, so the live runs do not show the accept-loop fault happening.
+
+The clock's offset during runs 3 to 8 of 2026-12-31 was not measured, so it may or may not explain them.

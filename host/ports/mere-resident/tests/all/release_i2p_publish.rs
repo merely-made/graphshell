@@ -221,9 +221,33 @@ async fn one_resident_publishes_to_an_i2p_holder_resident_and_closes() {
     fixture.shutdown().await;
 }
 
+/// Prints what the carriers and the router's streams do, with the time since the start. Only the
+/// named fields are printed: Emissary's others name destinations.
+fn log_i2p_streams() {
+    use tracing_subscriber::fmt::{format::debug_fn, time::uptime};
+
+    let fields = debug_fn(|out, field, value| match field.name() {
+        "message" => write!(out, "{value:?}"),
+        "after" | "carrier" | "cause" | "error" | "wait" | "waited" => {
+            write!(out, " {field}={value:?}")
+        },
+        _ => Ok(()),
+    });
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(
+            "off,transport=debug,mere_resident=debug,emissary=info,emissary::sam::session=debug,emissary::tunnel::pool=debug",
+        )
+        .with_timer(uptime())
+        .with_ansi(false)
+        .with_test_writer()
+        .fmt_fields(fields)
+        .try_init();
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "uses the live I2P network"]
 async fn a_held_release_opens_over_public_i2p_after_its_publisher_leaves() {
+    log_i2p_streams();
     let started = std::time::Instant::now();
     let temp = tempfile::tempdir().unwrap();
     let custody = custody(temp.path());

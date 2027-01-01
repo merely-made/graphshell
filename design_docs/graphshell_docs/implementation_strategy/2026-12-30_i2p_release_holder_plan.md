@@ -60,6 +60,8 @@ Choices made for this implementation that Mark has not ruled on:
 - With `relay_only` and I2P both on, `noise+tcp://` hints are skipped and `holder_note` says so. With `relay_only` alone they are followed directly, as on `main`.
 - A failed I2P refresh waits per holder from `15 s`, doubling up to `refresh_minutes` or one hour, whichever is shorter. The publisher waits per holder from `15 s` up to one hour, over iroh as well as I2P.
 - With I2P turned off again, every listed log is announced over iroh, including those that came over I2P, because iroh behaves as before when I2P is not in the settings.
+- After `transport.accept` ends on a live session, the holder closes that session and opens a new one.
+- Djinn neither checks the computer's clock nor says when a wrong one may be keeping I2P down.
 
 ## Findings
 
@@ -81,6 +83,11 @@ Choices made for this implementation that Mark has not ruled on:
   - A refresh stores a log over iroh before the holder learns how it came, so a holder stopped in between forgot that. It now records the log before it is stored, and takes the record back if nothing was kept (`Recorded` in `resident_holder/iroh_logs.rs`).
   - With the router's thread gone, the closed session channel was always ready: the refresh ran 211 times and the publisher's status changed 94,458 times in 4 s. A closed channel now means that no session will come.
   - With an external SAM bridge, `I2pRouter::shutdown` reaches nobody, because its stop channel has no receiver and `send` then keeps the old value. The lanes stop on their own signal, so nothing outlives Djinn. Left as it is.
+- 2027-01-01:
+  - Murm's accept loop ended for good at the first failed accept, and the holder went on saying it was reachable. Murm now accepts again after a growing wait and returns an error once it has stopped, and the holder then reopens its session.
+  - Emissary drops any message past its expiry, with 8 s to live and no allowance for clock error. On a clock 22 s ahead, most outbound tunnel builds failed and the live test never got a reachable holder. With the time corrected inside a scratch copy of Emissary, it passed.
+  - A session that takes over 300 s to open is given up, but Emissary goes on building it and refuses the next try for the same address as a duplicate. In run 2 every retry by the holder was refused until the test ended. Not fixed.
+  - Cargo ignores a dependency's profile settings, so `curve25519-dalek` was unoptimised in debug builds here. `host/Cargo.toml` now sets it.
 
 ## Progress
 

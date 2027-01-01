@@ -14,11 +14,12 @@ use personae::{Ed25519Keypair, UnassociatedKeypair};
 use release_gateway::HttpListenerPolicyV1;
 use transport::i2p::anonymous_i2p_key;
 use transport::i2p::fixture::SamFixture;
+use transport::i2p_transport::I2pTransport;
 use transport::{IrohTransport, Transport};
 
 use super::release_i2p::{
-    i2p_only_settings, make_local_release, no_relay_policy, open_i2p_holder, push_prepared,
-    wait_holder_reachable,
+    i2p_only_settings, make_local_release, no_relay_policy, open_client_session, open_i2p_holder,
+    push_prepared, wait_holder_reachable,
 };
 use super::release_i2p_fixes::{Keys, open_dual_holder};
 use super::release_web::{custody, page, site};
@@ -325,4 +326,43 @@ async fn a_lost_router_makes_neither_lane_spin() {
         refreshes <= 1 && changes <= 2,
         "{refreshes} refreshes, {changes} status changes"
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_holder_still_answers_after_accepts_that_failed() {
+    let fixture = SamFixture::start().await;
+    let temp = tempfile::tempdir().unwrap();
+    let router = router(temp.path(), &fixture, GROWING);
+    let custody = custody(&temp.path().join("custody"));
+    let root = temp.path().join("holder");
+    let probe = open_i2p_holder(
+        &root,
+        &custody,
+        i2p_only_settings(&[]),
+        Some(router.clone()),
+    );
+    let probe = probe.await.unwrap();
+    let ticket = probe.i2p_ticket().unwrap().to_owned();
+    probe.close().await.unwrap();
+
+    let (log, chain, content) = make_local_release(&ticket, false).await;
+    let holder = open_i2p_holder(&root, &custody, i2p_only_settings(&[log]), Some(router));
+    let holder = holder.await.unwrap();
+    wait_holder_reachable(&holder, true, PATIENCE).await;
+    fixture.drop_accepted(2);
+    let session = open_client_session(fixture.bridge(), PATIENCE).await;
+    for _ in 0..2 {
+        let dialer = I2pTransport::new(
+            session.clone(),
+            &UnassociatedKeypair::generate(),
+            Vec::new(),
+        )
+        .with_connect_timeout(PATIENCE);
+        let peer = dialer.add_peer_ticket(&ticket).unwrap();
+        let dropped = dialer.connect(peer, release_alpn()).await;
+        assert!(dropped.is_err(), "the bridge dropped this stream");
+    }
+    push_prepared(fixture.bridge(), &ticket, log, &chain, &content, PATIENCE).await;
+    holder.close().await.unwrap();
+    fixture.shutdown().await;
 }
