@@ -142,6 +142,7 @@ impl Request {
             ));
         }
         let mut output = format!("Persona {}", reservoir.persona().as_uuid());
+        output.push_str("\nBefore enabling personal sync, review Trash. Supported histories include recoverable sessions and their referenced files. Unused files stay on this device.");
         for home in homes {
             output.push_str(&format!("\n{}", describe(&home)));
         }
@@ -204,6 +205,8 @@ mod tests {
         let created = r.homes().await.unwrap().pop().unwrap();
         assert!(!created.access.allows("turnstone"));
         assert_eq!(created.replication, Replication::Local);
+        let preview = parse(&["--meres"]).unwrap().apply(&r).await.unwrap();
+        assert!(preview.contains("Trash") && preview.contains("referenced files"));
         parse(&[
             "--set-mere",
             &created.id.0.to_string(),

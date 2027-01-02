@@ -245,6 +245,8 @@ impl Native {
                 selected.sort();
                 self.prepare(r, routes, readers, &access, key, selected)
                     .await?;
+            } else if plan.destination.is_empty() {
+                return Err(STALE.into());
             } else if i < end {
                 if !self.picked.remove(&(i - n)) {
                     self.picked.insert(i - n);
@@ -298,7 +300,7 @@ impl Native {
                 .required
                 .iter()
                 .any(|l| l.trim().is_empty() || l.chars().any(char::is_control))
-            || plan.destination.is_empty()
+            || (plan.destination.is_empty() && plan.optional.is_empty())
             || !self.catalog.contains(&plan.item)
             || selected
                 .iter()
@@ -308,6 +310,15 @@ impl Native {
         }
         validate_items(&plan.optional)?;
         let store = r.shared.store().await?;
+        if plan.destination.is_empty() {
+            self.previous = None;
+            self.approved = false;
+            self.source = None;
+            self.picked.clear();
+            self.links.clear();
+            self.plan = Some(plan);
+            return Ok(());
+        }
         let receipts = a.receipts(r).await?;
         self.previous = receipts.iter().find(|entry| entry.same(a, &plan)).cloned();
         self.approved = false;
@@ -360,6 +371,9 @@ impl Native {
                 "Include"
             };
             actions.push(format!("{mark} · {}", extra.title));
+        }
+        if plan.destination.is_empty() {
+            return Ok((text, actions));
         }
         if let Some(prior) = self.previous.as_ref() {
             text.push_str("\nAlready copied. The earlier copy is unchanged.");

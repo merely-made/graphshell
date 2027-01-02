@@ -141,6 +141,66 @@ This is integration, not another storage or editing protocol.
 
   Links: area The stack · draws on personal-meres D18, personal-meres D29 · plans personal-meres · summary A new note carries its saved content, not a former writer's authority.
 
+- **D34. Campaign save (Mark, 2027-01-02).** Refines personal-meres D29. “One playable copy at the selected verified save. Keep the other branches and invitations at the source. (Recommended)”
+
+  Links: area The stack · draws on personal-meres D29 · plans personal-meres · summary One selected version starts a playable campaign.
+
+- **D35. Message archive (Mark, 2027-01-02).** Refines personal-meres D29. “Let me select sent, received or unsent material, with voice and contact details as inert records. Never send it or merge live contacts. (Recommended)”
+
+  Links: area The stack · draws on personal-meres D29 · plans personal-meres · summary The archive cannot send or reconfigure a recipient.
+
+- **D36. Copied consultation (Mark, 2027-01-02).** Refines personal-meres D29. “A fresh consultation that preserves the time, exact draw and immutable evidence, without reusing its request token. (Recommended)”
+
+  Links: area The stack · draws on personal-meres D29 · plans personal-meres · summary The new occasion has its own identity, not a replay of an old request.
+
+- **D37. Consultation inputs (Mark, 2027-01-02).** Refines personal-meres D23. “Show and require approval for the necessary inputs. Leave reflections and optional context out unless chosen. Never create personal facts automatically. (Recommended)”
+
+  Links: area The stack · draws on personal-meres D23 · plans personal-meres · summary Only selected evidence and context enter the receiving consultation.
+
+- **D38. Audio region (Mark, 2027-01-02).** Refines personal-meres D23. “Verify and copy only the required passage. Offer linked takes individually. Leave sibling takes and device setups behind. (Recommended)”
+
+  Links: area The stack · draws on personal-meres D23 · plans personal-meres · summary Copy a verified excerpt and only the chosen takes.
+
+- **D39. Practice kind (Mark, 2027-01-02).** Refines personal-meres D29. “Keep its kind. Add a working Set as inactive and a saved Set as a new saved entry. (Recommended)”
+
+  Links: area The stack · draws on personal-meres D29 · plans personal-meres · summary A copy does not replace the active practice.
+
+- **D40. Private listening notes (Mark, 2027-01-02).** Refines personal-meres D15. “Only when explicitly selected and the destination audience is provably the same or narrower. Otherwise require changing it in Redshank first. (Recommended)”
+
+  Links: area The stack · draws on personal-meres D15 · plans personal-meres · summary Require proof before moving private words to another library.
+
+- **D41. Episode sources (Mark, 2027-01-02).** Refines personal-meres D23. “Require explicit transfer and verification of playable bytes. Copy URLs without subscribing or fetching. Offer transcripts and notes separately. (Recommended)”
+
+  Links: area The stack · draws on personal-meres D23 · plans personal-meres · summary Move verified audio or the URL, never an unusable device handle.
+
+- **D42. Empty seats (Mark, 2027-01-02).** Refines personal-meres D34. “Keep unoccupied seats and in-game labels needed for play. Remove identities, grants, sharing and control on the copy only. (Recommended)”
+
+  Links: area The stack · draws on personal-meres D34 · plans personal-meres · summary A seat is a game record, not an invitation.
+
+- **D43. Device media (Mark, 2027-01-02).** Refines mere:reservoir D11. “Keep the files sealed locally now. On explicit sync, transfer the referenced bodies under the destination’s rules, preserving item identities. Block incomplete histories and explain why. (Recommended)”
+
+  Links: area The stack · draws on mere:reservoir D11 · plans personal-meres · summary Sync only verified media without changing owner record identity.
+
+- **D44. Media on demand (Mark, 2027-01-02).** Refines personal-meres D43. “Keep that behavior. Verify each original before publishing the history, fetch and verify files on open, and distinguish remote files from offline copies. (Recommended)”
+
+  Links: area The stack · draws on personal-meres D43 · plans personal-meres · summary Verify before publication and fetch verified bytes on demand.
+
+- **D45. Recoverable sessions (Mark, 2027-01-02).** Refines personal-meres D43. “Include them as trashed, disclose this before enabling sync, and exclude unreferenced files. (Recommended)”
+
+  Links: area The stack · draws on personal-meres D43 · plans personal-meres · summary Keep Trash status and disclose its files before opting in.
+
+- **D46. Older readers (Mark, 2027-01-02).** Refines personal-meres D43. “Allow capable devices to sync. Use a versioned record that older readers refuse rather than displaying a broken history. Keep unaffected histories compatible. (Recommended)”
+
+  Links: area The stack · draws on personal-meres D43 · plans personal-meres · summary Keep plain history compatible and refuse unsupported media bindings.
+
+- **D47. Legacy recordings (Mark, 2027-01-02).** Refines personal-meres D43. “Keep that history local and identify the missing recordings. Offer to make reviewed portable copies of the selected passages through Woodshed, preserving the originals. (Recommended)”
+
+  Links: area The stack · draws on personal-meres D43 · plans personal-meres · summary Name the missing material in Woodshed and offer only reviewed passages.
+
+- **D48. Required destination (Mark, 2027-01-02).** Applies personal-meres D27. “Show the destination journal in review. Use the sole journal if there is one, offer a choice when there are several, and allow a new journal. (Recommended)”
+
+  Links: area The stack · draws on personal-meres D27 · plans personal-meres · summary Owners can require a destination choice before approval.
+
 ## Phases and done-conditions
 
 ### Physical mesh
@@ -186,6 +246,31 @@ session. Check the durable graph in another process while there is live
 state to lose. Record real presentation separately from protocol tests.
 Repeat the mesh and prior failed resident agreements on the published
 P6a repair.
+
+An owner may return a comparison with choices but without a destination
+precondition. Show its choices and withhold approval, links and installation
+until a fresh comparison names a destination. Older desks already reject
+an empty destination. A finished review still requires an exact recheck.
+
+### Device media on explicit sync
+
+Count files referenced by validated records, not everything in the local
+media directory. Verify each sealed source against the owning store and
+recheck custody before making a mesh copy. Replacing a transport address
+inside a project also changes its revision. Instead, preserve the original
+record and bind its existing reference to the new sealed transport inside
+the protected domain history. Refuse an incomplete or unrecognized set
+before publishing it. A retry after interruption must recover without
+duplicating a line or substituting a different version. Test missing and
+corrupt bodies, an unrelated staged file, the wrong Mere, multiple owners,
+restart and a second device obtaining the exact bytes from the history.
+
+Include recoverable sessions as trashed and name this scope before opt-in.
+An earlier reader must reject an affected line from its first operation.
+Make original, cached and remote availability distinct. When a device-only
+recording blocks the history, the trusted window directs the user to the
+Woodshed owner to identify the affected Sets and review portable excerpts.
+Neither the diagnostic nor a link gives another app the old recording.
 
 ### Application storage and graph
 
@@ -324,7 +409,43 @@ Keep ordinary commands and independent single-role tools intact.
   destination. [Local media](../../../host/ports/mere-resident/src/resident_mere/local_media.rs)
   now uses the same owner protocol, with sealed storage scoped to the
   Mere and vault, and verifies length and content on read. It can reopen
-  bodies without enrolling the device. A history with device-only media
-  is not yet transferable. The carry path reports local coverage rather
-  than publishing unresolved addresses. How a later opt-in to replication
-  should handle these bodies remains open.
+  bodies without enrolling the device. At this checkpoint the carry
+  path still left such histories local. D43 resolves the transfer rule.
+- 2027-01-02. [Validated media slots](../../../host/ports/mere-resident/src/sync/domain_graph/references.rs)
+  name the files in practice, recorder, listening, conversation, campaign
+  and private project records. Verify files before writing the history.
+  [The transfer](../../../host/ports/mere-resident/src/resident_mere/causal_endpoint/promotion.rs)
+  seals the bytes again under the destination domain. It does not rewrite
+  a project revision, campaign, journal or item. A protected edit binds
+  the original reference to the mesh locator; check the writer, scope,
+  record slot, length and content. Rebuild this index from accepted
+  operations after restart. A matching file on disk alone proves nothing.
+  [The paired-resident check](../../../host/ports/mere-resident/src/sync/domain_transfer_tests.rs)
+  covers damaged media, owner status, identity, refusing unrelated files
+  and altered addresses, and a second resident opening the cached bytes
+  after restart.
+
+- 2027-01-02. The [physical check](../../../host/scripts/personal_meres_fleet.py)
+  passed twice between Y-PC (Linux) and O-PC (Windows), once with each
+  device holding the original. Each run used a fresh disposable persona
+  and a direct keyed LAN connection initiated by O-PC. The receiving resident
+  reported a remote file, fetched and verified the 310,000-byte synthetic
+  body from the other device, refused an altered address and reopened the
+  cached body after both residents restarted. The private target stayed
+  restricted. A return edit, link withdrawal, narrower policy after offline
+  changes and revocation all crossed the devices. The controller carried
+  enrollment and barriers, not the file. This uses a test validator for the
+  music slot. It does not qualify every application. The reverse dial
+  and both directions between O-PC and Z-PC did not complete keying.
+- 2027-01-02. When a reader opened the new Mere before the history
+  arrived, the next edit could keep the reader’s empty session and
+  retire the original by UUID order. The
+  [session list](../../../host/ports/mere-resident/src/resident_mere/causal_endpoint/history.rs)
+  now omits the untouched automatic starter of an additional Mere
+  while a live authored session exists. An edited starter, deliberate
+  sessions and the underlying history are preserved. Both physical
+  reruns checked the exact store, session and node after restart. A
+  [regression test](../../../host/ports/mere-resident/src/sync/domain_home_tests.rs)
+  forces the extra mint irrespective of arrival order. A reader overtaken
+  during a graph download can ask for one new authorized snapshot and
+  discard the stale download. This never repeats an edit.

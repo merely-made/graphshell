@@ -183,6 +183,7 @@ impl DomainProtection {
 }
 
 pub struct DomainMedia<'a> {
+    pub(crate) transferred: crate::sync::domain_graph::promotion::Bindings,
     pub(crate) sync: &'a PersonalSyncHost,
     pub(crate) cache: &'a DomainMediaCache,
     pub(crate) protection: &'a DomainProtection,
@@ -195,6 +196,38 @@ impl DomainMedia<'_> {
             return Err("domain media requires a current personal-graph key".into());
         }
         Ok(())
+    }
+
+    /// Describe the transferred history without fetching files or treating
+    /// an evictable cache entry as a durable offline promise.
+    pub(crate) async fn transfer_status(&self) -> Result<Option<String>, String> {
+        self.available()?;
+        let mut stored = 0;
+        let mut cached = 0;
+        let mut remote = 0;
+        let held: std::collections::BTreeSet<_> = self.cache.entries.lock().await
+            .iter().map(|entry| entry.hash).collect();
+        for reference in self.transferred.files() {
+            if reference.origin_device == self.sync.node_id() {
+                let lease = BlobLease::new(
+                    self.sync.blob_scope, PERSONAL_STAGE_LEASE, origin(reference).as_bytes(),
+                ).map_err(err)?;
+                if self.sync.blobs.lease_hash(&lease).await.map_err(err)?
+                    != Some(BlobHash::from_bytes(reference.transport))
+                {
+                    return Err("A transferred original is unavailable.".into());
+                }
+                stored += 1;
+            } else if held.contains(&reference.transport) {
+                cached += 1;
+            } else {
+                remote += 1;
+            }
+        }
+        self.available()?;
+        Ok((stored + cached + remote > 0).then(|| format!(
+            "Transferred files · Stored here: {stored} · Cached: {cached} · Remote: {remote}"
+        )))
     }
 
     pub async fn stage(&self, body: &[u8]) -> Result<MereBlobRef, String> {
@@ -226,6 +259,7 @@ impl DomainMedia<'_> {
 
     pub async fn read(&self, reference: &MereBlobRef) -> Result<Vec<u8>, String> {
         self.available()?;
+        let reference = self.transferred.resolve(reference)?;
         if reference.mere != self.protection.record.id {
             return Err("blob belongs to another mere".into());
         }
@@ -293,6 +327,7 @@ impl DomainMedia<'_> {
     /// Drops this device's copy, and stops serving it when this device staged it.
     pub async fn withdraw(&self, reference: &MereBlobRef) -> Result<(), String> {
         self.available()?;
+        let reference = self.transferred.resolve(reference)?;
         if reference.mere != self.protection.record.id {
             return Err("blob belongs to another mere".into());
         }

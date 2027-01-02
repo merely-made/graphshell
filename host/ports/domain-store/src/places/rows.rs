@@ -24,6 +24,9 @@ impl Panel {
                 History::Unavailable => "unavailable",
             };
             m.coverage.push(format!("{} · {mode}", owner.domain));
+            if let Some(detail) = &owner.detail {
+                m.coverage.push(detail.clone());
+            }
         }
         let label = |i: usize| format!("{} · {}", reading.facts[i].label, reading.facts[i].domain);
         if let Some(i) = reading

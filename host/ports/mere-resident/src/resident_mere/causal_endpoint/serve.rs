@@ -63,7 +63,7 @@ impl MereRoutes {
         &self,
         record: &MereRecord,
         keys: &ReservoirCustody,
-        carried: Option<Vec<Carried>>,
+        carried: Option<Box<Carried>>,
     ) -> Result<ResidentEndpointRoute, String> {
         let domain = record.domain.as_str();
         let route_key = record.route_key();
@@ -91,11 +91,15 @@ impl MereRoutes {
                 .await?,
         );
         if let Some(sessions) = carried
-            && let Err(reason) = self.carry(record, &graph, sessions).await
+            && let Err(reason) = self.carry(record, &graph, *sessions).await
         {
+            self.inner.carry_failures.lock().await.insert(
+                record.id, "Sync interrupted. Restore access to the source history and files, then reopen.",
+            );
             graph.shutdown().await?;
             return Err(reason);
         }
+        self.inner.carry_failures.lock().await.remove(&record.id);
         let home_access = self.homes()?.guard(record)?;
         let register =
             |catalog: &mut graphshell_host::endpoint_catalog::ResidentEndpointCatalog| {
@@ -146,7 +150,7 @@ impl MereRoutes {
                                 view = endpoint.view()?;
                             }
                         }
-                        endpoint.attached = lines(&view)
+                        endpoint.attached = lines(&endpoint.mere, &view)
                             .into_iter()
                             .find(|(_, (_, head))| !view.revisions[head].state.trashed)
                             .map(|(id, _)| id);

@@ -123,6 +123,12 @@ impl ReservoirEndpoint {
             badges: Vec::new(),
         };
         for owner in &reading.owners {
+            if let Some(detail) = &owner.detail {
+                card.values.push(CardValueV1 {
+                    label: format!("{} sync", owner.domain),
+                    value: detail.clone(),
+                });
+            }
             card.values.push(CardValueV1 {
                 label: owner.domain.clone(),
                 value: match owner.history {

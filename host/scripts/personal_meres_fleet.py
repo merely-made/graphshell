@@ -5,7 +5,7 @@ the same test executable to the compatible peer. Set the two private IPv4
 addresses explicitly. Both host names and endpoint addresses are checked.
 Requires a known SSH host key. Never supply an existing persona: enrollment
 material is generated afresh in memory and sent only over the child pipes
-and SSH. The controller does not transfer home records, edits or links.
+and SSH. The controller does not transfer home records, files, edits or links.
 """
 import argparse
 import base64
@@ -105,7 +105,8 @@ def verify(args):
         if args.reverse:
             hosts.reverse()
         peers = []
-        for spec, role in zip(hosts, ("origin", "sibling")):
+        roles = ("origin-reader", "sibling-writer") if args.publish_from_sibling else ("origin", "sibling")
+        for spec, role in zip(hosts, roles):
             peer = Peer(*spec, role, args.windows)
             resources.callback(peer.close)
             peers.append(peer)
@@ -130,8 +131,9 @@ def verify(args):
             if peer.expect("keyed") != spec[3]:
                 raise RuntimeError("unexpected peer path")
         print(socket.gethostname(), args.host, "separate listed devices, keyed direct LAN paths", flush=True)
-        for stage in ("prepared", "restricted", "return-edit", "detached",
-                      "offline-choices", "narrow-after-restart", "revoked"):
+        print("Original on", hosts[int(args.publish_from_sibling)][0] or socket.gethostname(), flush=True)
+        for stage in ("prepared", "verified-file", "restricted", "return-edit", "detached",
+                      "offline-choices", "file-after-restart", "narrow-after-restart", "revoked"):
             if stage == "restricted" and left.expect("reference") != right.expect("reference"):
                 raise RuntimeError("owner references differ across devices")
             for peer in peers:
@@ -156,5 +158,7 @@ if __name__ == "__main__":
     parser.add_argument("--windows", action="store_true", help="Windows peer with PowerShell")
     parser.add_argument("--enrollment-wait", type=int, choices=range(91), default=0, metavar="SECONDS",
                         help="time for the origin clock to catch up with the peer document")
+    parser.add_argument("--publish-from-sibling", action="store_true",
+                        help="publish from the second device on the same connection")
     parser.add_argument("--reverse", action="store_true", help="let the local machine dial")
     verify(parser.parse_args())

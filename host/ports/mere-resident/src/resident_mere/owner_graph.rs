@@ -243,7 +243,7 @@ impl MereRoutes {
                 .ok_or("This mere is unavailable.")?;
             replica.check_access()?;
             let view = replica.view().await.map_err(|e| e.to_string())?;
-            let lines = causal_endpoint::lines(&view);
+            let lines = causal_endpoint::lines(mere, &view);
             for (id, (_, head)) in &lines {
                 if !view.revisions[head].state.trashed {
                     reading.sessions.push((*id, id.as_uuid().to_string()));

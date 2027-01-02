@@ -2,6 +2,7 @@ mod cards;
 mod carry;
 mod history;
 pub(super) mod media;
+mod promotion;
 mod serve;
 use super::*;
 use cards::card;
@@ -82,7 +83,7 @@ impl CausalEndpoint {
             resources: Default::default(),
         };
         let view = endpoint.view()?;
-        let live: Vec<SessionId> = lines(&view)
+        let live: Vec<SessionId> = lines(&endpoint.mere, &view)
             .into_iter()
             .filter(|(_, (_, head))| !view.revisions[head].state.trashed)
             .map(|(id, _)| id)
@@ -106,11 +107,17 @@ impl CausalEndpoint {
 
     fn selected(
         &self,
+        view: &DomainView,
         current: &BTreeMap<SessionId, (SessionId, RevisionId)>,
     ) -> Result<(SessionId, SessionId, RevisionId), String> {
         let id = self
             .attached
             .filter(|id| current.contains_key(id))
+            .or_else(|| {
+                current.iter().find_map(|(id, (_, head))| {
+                    (!view.revisions[head].state.trashed).then_some(*id)
+                })
+            })
             .or_else(|| current.keys().next().copied())
             .ok_or("this mere has no session")?;
         let (line, head) = current[&id];
@@ -124,7 +131,7 @@ impl CausalEndpoint {
         let mut hash = blake3::Hasher::new();
         hash.update(self.mere.id.0.as_bytes());
         if scope == MERE_GRAPH {
-            if let Ok((alias, _, _)) = self.selected(&lines(view)) {
+            if let Ok((alias, _, _)) = self.selected(view, &lines(&self.mere, view)) {
                 hash.update(alias.as_uuid().as_bytes());
             }
         }
@@ -192,7 +199,7 @@ impl CausalEndpoint {
     fn invoke_checked(&mut self, intent: IntentInvocation) -> Result<IntentResult, String> {
         let view = self.view()?;
         let scope = intent.session.0.as_str();
-        let current = lines(&view);
+        let current = lines(&self.mere, &view);
         let (epoch, revision) = self.position(scope, &view);
         if intent.observed_epoch != epoch || intent.observed_revision != revision {
             return Ok(IntentResult::stale(epoch, revision));
@@ -221,7 +228,7 @@ impl CausalEndpoint {
         {
             let payload: ApplyEditsV1 =
                 chirograph::wire::decode(&intent.payload).map_err(|e| e.to_string())?;
-            let (alias, line, head) = self.selected(&current)?;
+            let (alias, line, head) = self.selected(&view, &current)?;
             if self.disclosed.get(&alias) != Some(&(line, head))
                 || payload.expected_revision.is_some_and(|r| r != revision)
             {
@@ -354,7 +361,7 @@ impl ProjectionSource for CausalEndpoint {
         let (epoch, revision) = self.position(scope, &view);
         self.seen.insert(scope.into(), (epoch, revision));
         if scope == MERE_GRAPH {
-            self.disclosed = lines(&view);
+            self.disclosed = lines(&self.mere, &view);
         }
         let kind = if scope == MERE_GRAPH {
             session_item::SESSION_ITEM_SOURCE
