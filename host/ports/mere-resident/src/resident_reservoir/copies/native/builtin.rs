@@ -30,11 +30,14 @@ impl Access {
     ) -> Result<Answer, String> {
         if !self.internal() {
             let answer = r.shared.imports.ask(self, task).await?;
-            if !matches!(&answer, Answer::Installed(_)) {
+            if !matches!(&answer, Answer::Installed(_) | Answer::InstalledIn(..)) {
                 let store = r.shared.store().await?;
                 self.check(routes, &store, readers).await?;
             }
             return Ok(answer);
+        }
+        if matches!(task, Task::InstallIn(..)) {
+            return Err(STALE.into());
         }
         // No external call while holding the policy guard. Excludes home
         // policy and replication changes until the domain write finishes.
@@ -61,7 +64,7 @@ impl Access {
             personal_facts::DOMAIN => Box::pin(facts::answer(&mut pair, task, check)).await?,
             _ => return Err(STALE.into()),
         };
-        if !matches!(&answer, Answer::Installed(_)) {
+        if !matches!(&answer, Answer::Installed(_) | Answer::InstalledIn(..)) {
             self.check(routes, &store, readers).await?;
         }
         Ok(answer)
@@ -107,7 +110,7 @@ fn title(name: &str) -> String {
 
 fn request(task: &Task) -> (&str, &[String]) {
     match task {
-        Task::Catalog => unreachable!(),
+        Task::Catalog | Task::InstallIn(..) => unreachable!(),
         Task::Plan(key, options) => (key, options),
         Task::Install(plan) => (&plan.item.key, &plan.selected),
     }

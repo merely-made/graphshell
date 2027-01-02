@@ -143,6 +143,7 @@ async fn native_imports_bind_audience_owner_and_private_version() {
                         source_node: None,
                     })
                 },
+                Task::InstallIn(..) => panic!("unscoped owner"),
                 Task::Install(plan) => {
                     // A search invitation changed after dispatch. An unverifiable
                     // audience must refuse the owner's final write check.

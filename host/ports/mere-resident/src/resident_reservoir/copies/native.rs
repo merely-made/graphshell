@@ -1,6 +1,6 @@
 //! Disclosure and installation are two distinct decisions. A comparison
 //! borrows the exact connected owner that made it, even after app restarts.
-use super::super::imports::{Answer, Confirmed, Item, Location, Pair, Plan, Task};
+use super::super::imports::{Answer, Confirmed, Item, Location, Pair, Plan, SessionTarget, Task};
 use super::*;
 mod builtin;
 mod install;
@@ -91,6 +91,7 @@ pub(super) struct Native {
     active: Option<Access>,
     catalog: Vec<Item>,
     plan: Option<Plan>,
+    target: Option<SessionTarget>,
     approved: bool,
     previous: Option<Receipt>,
     source: Option<Reference>,
@@ -105,6 +106,8 @@ struct Receipt {
     item: String,
     selected: Vec<String>,
     confirmed: Confirmed,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    session: Option<SessionId>,
     source: Option<Reference>,
     destination: Option<Reference>,
 }
@@ -282,7 +285,7 @@ impl Native {
         key: String,
         selected: Vec<String>,
     ) -> Result<(), String> {
-        let Answer::Plan(plan) = a
+        let Some((plan, target)) = a
             .ask(
                 r,
                 routes,
@@ -290,10 +293,16 @@ impl Native {
                 Task::Plan(key.clone(), selected.clone()),
             )
             .await?
+            .comparison()
         else {
             return Err(STALE.into());
         };
         if plan.item.key != key
+            || target.as_ref().is_some_and(|t| {
+                plan.destination.is_empty()
+                    || t.existing.is_some_and(|id| id.as_uuid().is_nil())
+                    || t.selector.as_ref().is_some_and(|s| !selected.contains(s))
+            })
             || plan.selected != selected
             || plan.version.is_empty()
             || plan
@@ -311,6 +320,7 @@ impl Native {
         validate_items(&plan.optional)?;
         let store = r.shared.store().await?;
         if plan.destination.is_empty() {
+            self.target = None;
             self.previous = None;
             self.approved = false;
             self.source = None;
@@ -320,7 +330,11 @@ impl Native {
             return Ok(());
         }
         let receipts = a.receipts(r).await?;
-        self.previous = receipts.iter().find(|entry| entry.same(a, &plan)).cloned();
+        self.previous = receipts
+            .iter()
+            .find(|entry| entry.same(&a.app, &plan, target.as_ref()))
+            .cloned();
+        self.target = target;
         self.approved = false;
         self.picked.clear();
         self.links.clear();

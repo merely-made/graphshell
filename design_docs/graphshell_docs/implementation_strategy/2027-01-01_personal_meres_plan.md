@@ -1,6 +1,6 @@
 # Personal Meres in applications
 
-**Status: in progress, 2027-01-01.** Verify the private mesh on physical
+**Status: in progress, 2027-01-02.** Verify the private mesh on physical
 devices and bind the common graph and reviewed authoring tools to product
 surfaces. Applies reservoir D5–D14 in
 `mere/design_docs/mere_docs/implementation_strategy/2026-10-28_reservoir_plan.md`
@@ -201,6 +201,10 @@ This is integration, not another storage or editing protocol.
 
   Links: area The stack · draws on personal-meres D27 · plans personal-meres · summary Owners can require a destination choice before approval.
 
+- **D49. Destination identity (Mark, 2027-01-02).** Refines personal-meres D21 and D48. “Recognize the same copy in A whether it was automatic or selected. Allow a separately reviewed copy into B or a new journal. (Recommended)”
+
+  Links: area The stack · draws on personal-meres D21, personal-meres D48 · plans personal-meres · summary Match the confirmed destination session, not the choice used to reach it.
+
 ## Phases and done-conditions
 
 ### Physical mesh
@@ -227,6 +231,10 @@ validation and durable read-back, then store private evidence outside
 both public graphs. A lost reply is not permission to replay a command.
 Check fresh identity, repeated and later versions, preservation of the
 original, reopen, and required and optional bodies for each adapter.
+Where a Mere holds several histories, match an earlier copy only in its
+confirmed session. Check both an automatic choice later made explicit and
+a freshly created journal later selected by name. Retain the exact
+destination precondition for every write, including a link-only review.
 
 The [owner interface](../../../host/ports/mere-resident/src/resident_reservoir/imports.rs)
 carries labels, a selected version, optional keys, required disclosures,
@@ -297,6 +305,14 @@ Keep ordinary commands and independent single-role tools intact.
   can bind a persona and home for its workers. Its ordinary join and open
   still select the default partition. Applications must explicitly carry a
   different choice. A default-domain grant is not an additional-home grant.
+
+- 2027-01-02. A destination option can disappear when one session remains.
+  The [receipt](../../../host/ports/mere-resident/src/resident_reservoir/copies/native/install.rs)
+  now records the session confirmed by the owner after reopening the copy.
+  A scoped comparison excludes only the nominated selector from content
+  matching. The picker and revision are still part of approval. Graph links
+  require a unique endpoint in that session; the receipt does not require a
+  public node. Older unscoped receipts still match unscoped reviews.
 
 ## Progress
 
@@ -449,3 +465,7 @@ Keep ordinary commands and independent single-role tools intact.
   forces the extra mint irrespective of arrival order. A reader overtaken
   during a graph download can ask for one new authorized snapshot and
   discard the stale download. This never repeats an edit.
+
+- 2027-01-02. Added session-specific review and confirmation to the native
+  owner mailbox. A new history needs its own review and names its actual
+  session only after installation.

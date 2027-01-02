@@ -3,6 +3,7 @@
 //! asks the broker to hold the source body or construct a candidate graph.
 pub use super::choices::Location;
 use ostiary::declaration::AppDeclaration;
+use pandect::SessionId;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,6 +41,17 @@ pub struct Confirmed {
     pub node: Option<String>,
 }
 
+/// An owner may put several independent histories in one Mere. The session
+/// identifies the history, not its current revision. A new one is named only
+/// after the owner has reopened it. A selector chooses where, not what, to copy.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionTarget {
+    /// None requests a fresh history. Never match that request to a prior copy.
+    pub existing: Option<SessionId>,
+    /// Exact selected option, absent when the owner chose the only destination.
+    pub selector: Option<String>,
+}
+
 pub type Check = std::sync::Arc<dyn Fn() -> Result<(), String> + Send + Sync>;
 
 /// Called off the async runtime on one worker. Refuse ambiguous material.
@@ -49,6 +61,28 @@ pub trait Owner: Send + 'static {
     fn catalog(&mut self, pair: Pair) -> Result<Vec<Item>, String>;
     fn plan(&mut self, pair: Pair, key: &str, selected: &[String]) -> Result<Plan, String>;
     fn install(&mut self, pair: Pair, plan: &Plan, check: Check) -> Result<Confirmed, String>;
+
+    /// Return the target alongside the comparison from the same snapshot.
+    fn compare(
+        &mut self,
+        pair: Pair,
+        key: &str,
+        selected: &[String],
+    ) -> Result<(Plan, Option<SessionTarget>), String> {
+        self.plan(pair, key, selected).map(|plan| (plan, None))
+    }
+
+    /// Only for comparisons with a session target. Confirm the installed
+    /// history separately from any optional common-graph endpoint.
+    fn install_in(
+        &mut self,
+        _pair: Pair,
+        _plan: &Plan,
+        _target: &SessionTarget,
+        _check: Check,
+    ) -> Result<(Confirmed, SessionId), String> {
+        Err("This owner does not support session-specific imports.".into())
+    }
 }
 
 use super::client::Client;
@@ -66,6 +100,7 @@ pub(super) enum Task {
     Catalog,
     Plan(String, Vec<String>),
     Install(Plan),
+    InstallIn(Plan, SessionTarget),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -73,6 +108,18 @@ pub(super) enum Answer {
     Catalog(Vec<Item>),
     Plan(Plan),
     Installed(Confirmed),
+    PlanIn(Plan, SessionTarget),
+    InstalledIn(Confirmed, SessionId),
+}
+
+impl Answer {
+    pub(super) fn comparison(self) -> Option<(Plan, Option<SessionTarget>)> {
+        match self {
+            Self::Plan(p) => Some((p, None)),
+            Self::PlanIn(p, target) => Some((p, Some(target))),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -197,16 +244,35 @@ pub(super) fn execute(
     check()?;
     match task {
         Task::Catalog => owner.catalog(pair).map(Answer::Catalog),
-        Task::Plan(key, selected) => owner.plan(pair, &key, &selected).map(Answer::Plan),
-        Task::Install(plan) => {
-            if plan.destination.is_empty() {
-                return Err("Choose a destination before approving the copy.".into());
-            }
-            if owner.plan(pair, &plan.item.key, &plan.selected)? != plan {
-                return Err("The owner’s comparison changed. Review again.".into());
-            }
-            check()?;
-            owner.install(pair, &plan, check).map(Answer::Installed)
+        Task::Plan(key, selected) => match owner.compare(pair, &key, &selected)? {
+            (plan, None) => Ok(Answer::Plan(plan)),
+            (plan, Some(target)) => Ok(Answer::PlanIn(plan, target)),
+        },
+        Task::Install(plan) => apply(owner, pair, plan, None, check),
+        Task::InstallIn(plan, target) => apply(owner, pair, plan, Some(target), check),
+    }
+}
+
+fn apply(
+    owner: &mut dyn Owner,
+    pair: Pair,
+    plan: Plan,
+    target: Option<SessionTarget>,
+    check: Check,
+) -> Result<Answer, String> {
+    if plan.destination.is_empty() {
+        return Err("Choose a destination before approving the copy.".into());
+    }
+    let (current, scope) = owner.compare(pair, &plan.item.key, &plan.selected)?;
+    if current != plan || scope != target {
+        return Err("The owner’s comparison changed. Review again.".into());
+    }
+    check()?;
+    match target {
+        None => owner.install(pair, &plan, check).map(Answer::Installed),
+        Some(target) => {
+            let (confirmed, session) = owner.install_in(pair, &plan, &target, check)?;
+            Ok(Answer::InstalledIn(confirmed, session))
         },
     }
 }

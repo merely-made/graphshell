@@ -3189,6 +3189,14 @@ summary = "Owners can require a destination choice before approval."
 draws_on = ["personal-meres D27"]
 plans = ["personal-meres"]
 
+[decisions."personal-meres D49"]
+title = "Destination identity (Mark, 2027-01-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Match the confirmed destination session, not the choice used to reach it."
+draws_on = ["personal-meres D21", "personal-meres D48"]
+plans = ["personal-meres"]
+
 [decisions."platform-qualification D1"]
 title = "Contextual navigation keeps every visit and branch (Mark, 2026-12-03)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_platform_qualification_plan.md"
