@@ -9,8 +9,39 @@ use graphshell_endpoint::{
 use notochord::{AdmittedSession, RevocationLedger};
 use tokio::io::{AsyncRead, AsyncWrite};
 
+use crate::endpoint_catalog::ResidentEndpointSession;
 use crate::lifecycle::SessionAuthority;
 use crate::session_loop::{SessionLoopError, SessionSummary, serve_admitted_session_with};
+
+/// Bind resume to the same Open as Snapshot on all three resident doors.
+pub async fn serve_resident_session<S, N, L>(
+    session: &mut AdmittedSession<S>,
+    authority: &SessionAuthority,
+    revocations: &RwLock<RevocationLedger>,
+    endpoint: &mut ResidentEndpointSession,
+    now_ms: N,
+    poll_interval: Duration,
+    is_live: L,
+) -> Result<SessionSummary, SessionLoopError>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+    N: Fn() -> u64,
+    L: Fn(&ResidentEndpointSession) -> bool,
+{
+    serve_admitted_session_with(
+        session,
+        authority,
+        revocations,
+        endpoint,
+        &mut ResidentEndpointSession::resume_at,
+        now_ms,
+        Some((poll_interval, |ep: &mut ResidentEndpointSession| {
+            ep.poll_notice().map_err(|error| error.to_string())
+        })),
+        move |ep| ep.is_live() && is_live(ep),
+    )
+    .await
+}
 
 pub async fn serve_admitted_session_notifying<E, S, F, N, RF>(
     session: &mut AdmittedSession<S>,
@@ -41,7 +72,7 @@ where
         authority,
         revocations,
         endpoint,
-        resume,
+        &mut |endpoint: &mut E, request, _| resume(endpoint, request),
         now_ms,
         Some((poll_interval, |endpoint: &mut E| {
             endpoint.poll_notice().map_err(|error| error.to_string())
@@ -82,7 +113,7 @@ where
         authority,
         revocations,
         endpoint,
-        resume,
+        &mut |endpoint: &mut E, request, _| resume(endpoint, request),
         now_ms,
         Some((poll_interval, |endpoint: &mut E| {
             endpoint.poll_notice().map_err(|e| e.to_string())

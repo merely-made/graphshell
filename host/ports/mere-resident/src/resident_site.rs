@@ -220,6 +220,7 @@ impl ProjectionCatalog for PublishedSiteEndpoint {
 impl ProjectionSource for PublishedSiteEndpoint {
     type Error = String;
     fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, Self::Error> {
+        crate::resident_projection::check_card_version(request.version)?;
         if request.session != Self::session() {
             return Err("published-site snapshot names another session".into());
         }
@@ -262,7 +263,7 @@ impl ProjectionSource for PublishedSiteEndpoint {
             }],
         );
         Ok(ProjectionSnapshot {
-            version: ProtocolVersion::V1,
+            version: request.version,
             session: Self::session(),
             scene: SceneSnapshot::from_dense(SceneEpoch(1), Revision(1), scene)
                 .map_err(|error| format!("{error:?}"))?,

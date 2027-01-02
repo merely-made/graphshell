@@ -361,3 +361,24 @@ folds, diffs, tombstones and malformed references separately.
   times. Growth events count observed capacity changes, not pages.
   P7 verified privately. Native mount and tree were measured separately;
   these timings exclude drawing, a product browser mount and deployment.
+
+## 2027-01-01: Resident agreement
+
+O-PC, Graphshell `f33eeef4e` plus the D32 repair, before the RDF switch.
+The broker offered 1.0 and the resident produced 1.3. The new strict host
+correctly refused it. Seven Windows cases failed (`res-full-before.log`).
+The following logs are under `Code/testing/graphshell/2027-01-01-p6a/`:
+
+- `res-fix2.log`: 12 passed across `embedded_reservoir_two_process`,
+  `embedded_reservoir_validation` and `resident_status`, including the
+  seven regressions. Three subprocess entry points are not standalone tests.
+- `res-libs4.log`: 5 door, 58 host and 30 resident tests passed in the
+  targeted run. Real reservoir and resumable routes answered offers 1.0
+  through 1.4 with the lower of the offer and 1.3. The identity carrier
+  refused a pre-Open 1.3 request after agreeing to 1.0, then accepted
+  the negotiated request. Separate controls reject a bad Open, a changed
+  session, a mixed diff batch and a producer ignoring the agreement.
+- `res-joint2.log`: 9 domain-store tests passed with `places`, including
+  the opt-in two-owner review with `authoring_joint.wasm`. The first
+  invocation stopped at the disposable directory name guard. The same
+  binary ran with an unused `joint-test-settings` root.

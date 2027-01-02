@@ -349,7 +349,7 @@ mod tests {
             Quad::new(
                 NamedNode::new("urn:book").unwrap(),
                 NamedNode::new("urn:title").unwrap(),
-                Literal::new_language_tagged_literal("Paris", lang).unwrap(),
+                Literal::new_language_tagged("Paris", lang).unwrap(),
                 graph.clone(),
             )
         };

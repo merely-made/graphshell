@@ -4,10 +4,10 @@ use super::*;
 fn single_valued_lifecycle_metadata_rejects_conflicts_independent_of_quad_order() {
     use oxrdf::{Literal, NamedNode, Triple};
 
-    let named = |iri: &str| Term::NamedNode(NamedNode::new(iri).unwrap());
-    let literal = |value: &str| Term::Literal(Literal::new_simple_literal(value));
-    let datetime = |value: &str| {
-        Term::Literal(Literal::new_typed_literal(
+    let named = |iri: &'static str| Term::NamedNode(NamedNode::new(iri).unwrap());
+    let literal = |value: &'static str| Term::Literal(Literal::from(value));
+    let datetime = |value: &'static str| {
+        Term::Literal(Literal::new_typed_unchecked(
             value,
             NamedNode::new_unchecked("http://www.w3.org/2001/XMLSchema#dateTime"),
         ))
@@ -122,7 +122,7 @@ fn identical_single_valued_lifecycle_metadata_duplicates_are_accepted() {
     let reifier = NamedNode::new(mere::reifier::statement_reifier_id("duplicate")).unwrap();
     let reifies = NamedNode::new(RDF_REIFIES).unwrap();
     let predicate = NamedNode::new(MERE_LAST_ASSERTED_AT).unwrap();
-    let date = Literal::new_typed_literal(
+    let date = Literal::new_typed_unchecked(
         "1970-01-01T00:00:42Z",
         NamedNode::new_unchecked("http://www.w3.org/2001/XMLSchema#dateTime"),
     );
@@ -157,10 +157,10 @@ fn conflicting_reifies_targets_are_rejected_independent_of_quad_order() {
     use oxrdf::{NamedNode, Triple};
 
     let reifier_iri = mere::reifier::statement_reifier_id("target-conflict");
-    let reifier = NamedNode::new(&reifier_iri).unwrap();
+    let reifier = NamedNode::new(reifier_iri.clone()).unwrap();
     let reifies = NamedNode::new(RDF_REIFIES).unwrap();
     let predicate = NamedNode::new("https://predicate.test/rel").unwrap();
-    let target_quad = |object: &str| {
+    let target_quad = |object: &'static str| {
         Quad::new(
             reifier.clone(),
             reifies.clone(),
@@ -196,7 +196,7 @@ fn identical_reifies_target_duplicates_are_accepted() {
     use oxrdf::{NamedNode, Triple};
 
     let reifier_iri = mere::reifier::statement_reifier_id("target-duplicate");
-    let reifier = NamedNode::new(&reifier_iri).unwrap();
+    let reifier = NamedNode::new(reifier_iri.clone()).unwrap();
     let target = Quad::new(
         reifier.clone(),
         NamedNode::new(RDF_REIFIES).unwrap(),
@@ -235,7 +235,7 @@ fn partial_withdrawal_time_without_activity_is_preserved_as_tombstone() {
     let invalidated_at = Quad::new(
         reifier,
         NamedNode::new(PROV_INVALIDATED_AT_TIME).unwrap(),
-        Literal::new_typed_literal(
+        Literal::new_typed_unchecked(
             "1970-01-01T00:00:30Z",
             NamedNode::new_unchecked("http://www.w3.org/2001/XMLSchema#dateTime"),
         ),
@@ -266,11 +266,11 @@ fn supplied_last_asserted_time_survives_without_lifecycle_marker() {
         )),
         GraphName::DefaultGraph,
     );
-    let timestamp = |predicate: &str, second: &str| {
+    let timestamp = |predicate: &'static str, second: &str| {
         Quad::new(
             reifier.clone(),
             NamedNode::new(predicate).unwrap(),
-            Literal::new_typed_literal(
+            Literal::new_typed_unchecked(
                 format!("1970-01-01T00:00:{second}Z"),
                 NamedNode::new_unchecked("http://www.w3.org/2001/XMLSchema#dateTime"),
             ),
@@ -310,7 +310,7 @@ fn method_version_without_method_iri_is_rejected() {
     let method_version = Quad::new(
         reifier,
         NamedNode::new(MERE_METHOD_VERSION).unwrap(),
-        Literal::new_simple_literal("1"),
+        Literal::from("1"),
         GraphName::DefaultGraph,
     );
 

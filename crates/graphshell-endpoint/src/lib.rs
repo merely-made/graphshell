@@ -129,6 +129,17 @@ mod projection_contract {
         }
 
         fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, Self::Error>;
+
+        /// Resume carries a cursor, not a protocol version. Session hosts pass
+        /// their agreement separately so a fresh keyframe is built for this peer.
+        /// Fixed-version sources still have their replies checked by the host.
+        fn resume_at(
+            &mut self,
+            request: ResumeRequest,
+            _version: chirograph::ProtocolVersion,
+        ) -> Result<ResumeReply, Self::Error> {
+            self.resume(request)
+        }
     }
 
     pub trait ProjectionNoticeSource {

@@ -10,8 +10,16 @@ type Navigation = StemmaSnapshot<String, String, NodeHistoryOwner, ()>;
 pub(super) fn write(trail: &Navigation, out: &mut Writer) -> Result<()> {
     for (index, entry) in trail.entries.iter().enumerate() {
         let row = out.row("entry", index, "Page");
-        out.set(&row, "entryKey", Literal::from(entry.key.as_str()));
-        out.set(&row, "address", Literal::from(entry.payload.as_str()));
+        out.set(
+            &row,
+            "entryKey",
+            Literal::from(entry.key.as_str().to_owned()),
+        );
+        out.set(
+            &row,
+            "address",
+            Literal::from(entry.payload.as_str().to_owned()),
+        );
         out.set(&row, "firstSeenMs", unsigned(entry.first_seen_at_ms));
         out.set(&row, "lastSeenMs", unsigned(entry.last_seen_at_ms));
         out.set(&row, "visitCount", unsigned(entry.visit_count));

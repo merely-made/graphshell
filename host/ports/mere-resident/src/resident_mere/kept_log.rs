@@ -305,10 +305,11 @@ impl ResidentEndpoint for LogEndpoint {
         &mut self,
         request: ProjectionRequest,
     ) -> Result<ProjectionSnapshot, CarrierFailure> {
+        crate::resident_projection::check_card_version(request.version)?;
         self.check()?;
         Self::named(&request.session)?;
         Ok(ProjectionSnapshot {
-            version: ProtocolVersion::V1,
+            version: request.version,
             session: request.session,
             scene: SceneSnapshot::from_dense(SceneEpoch(1), Revision(1), Scene::new())
                 .map_err(|error| format!("{error:?}"))?,

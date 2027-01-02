@@ -411,6 +411,7 @@ impl ProjectionSource for ReservoirEndpoint {
     type Error = String;
 
     fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, Self::Error> {
+        crate::resident_projection::check_card_version(request.version)?;
         let revision = self.revision();
         let cards = self.for_session(&request.session)?;
         let mut scene = Scene::new();
@@ -452,7 +453,7 @@ impl ProjectionSource for ReservoirEndpoint {
             );
         }
         Ok(ProjectionSnapshot {
-            version: ProtocolVersion::V1,
+            version: request.version,
             session: request.session,
             scene: SceneSnapshot::from_dense(EPOCH, revision, scene)
                 .map_err(|error| format!("{error:?}"))?,

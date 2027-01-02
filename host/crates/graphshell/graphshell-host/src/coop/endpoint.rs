@@ -86,12 +86,7 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> ProjectionSour
     fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, String> {
         self.check_session(&request.session)?;
         let data = self.data()?;
-        let snapshot = snapshot(
-            &data,
-            self.context.session().clone(),
-            &mut self.resources,
-            true,
-        )?;
+        let snapshot = snapshot(&data, request, &mut self.resources, true)?;
         self.seen = Some(Self::position(&data)?);
         self.served = self.seen;
         Ok(snapshot)
@@ -217,9 +212,19 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> ResumableProje
 {
     type Error = String;
     fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, String> {
+        self.resume_at(request, ProtocolVersion::V1)
+    }
+    fn resume_at(
+        &mut self,
+        request: ResumeRequest,
+        version: ProtocolVersion,
+    ) -> Result<ResumeReply, String> {
         self.check_session(&request.session)?;
-        self.snapshot(self.request())
-            .map(|s| ResumeReply::Snapshot(Box::new(s)))
+        self.snapshot(ProjectionRequest {
+            version,
+            ..self.request()
+        })
+        .map(|s| ResumeReply::Snapshot(Box::new(s)))
     }
 }
 impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> ProjectionNoticeSource
@@ -257,10 +262,14 @@ impl<B> Drop for Endpoint<B> {
 
 pub(super) fn snapshot(
     data: &Data,
-    session: ProjectionSession,
+    request: ProjectionRequest,
     resources: &mut BTreeMap<ContentHash, Vec<u8>>,
     native_edits: bool,
 ) -> Result<ProjectionSnapshot, String> {
+    if request.version.common(ProtocolVersion::V1) != Some(request.version) {
+        return Err("unsupported Co-op projection version".into());
+    }
+    let session = request.session;
     let card = PortableCardV1 {
         title: format!("Shared graph {}", data.graph.as_uuid()),
         values: vec![CardValueV1 {
@@ -364,7 +373,7 @@ pub(super) fn snapshot(
         }
     }
     Ok(ProjectionSnapshot {
-        version: ProtocolVersion::V1,
+        version: request.version,
         session,
         scene: scenotime::SceneSnapshot::from_dense(data.epoch, data.revision, scene)
             .map_err(|e| format!("{e:?}"))?,

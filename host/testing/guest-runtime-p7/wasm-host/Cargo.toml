@@ -1,4 +1,5 @@
 [package]
+rust-version = "1.101"
 name = "guest-runtime-p7-wasm-host"
 version = "0.0.1"
 edition = "2024"

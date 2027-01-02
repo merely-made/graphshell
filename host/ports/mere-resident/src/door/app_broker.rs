@@ -39,9 +39,7 @@ use graphshell_host::endpoint_catalog::{
 };
 use graphshell_host::lifecycle::SessionAuthority;
 use graphshell_host::session_loop::{SessionSummary, serve_admitted_session};
-use graphshell_host::session_notices::{
-    serve_admitted_session_notifying, serve_admitted_session_notifying_checked,
-};
+use graphshell_host::session_notices::serve_resident_session;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AppBrokerError {
@@ -447,11 +445,10 @@ where
                 let _ = ready_tx.send(Ok(()));
                 handle.block_on(async move {
                     let revocations = StdRwLock::new(revocations);
-                    let mut resume = |endpoint: &mut ResidentEndpointSession, request: ResumeRequest| endpoint.resume(request);
                     tokio::select! {
                         biased;
                         _ = async { if !*cancellation.borrow() { let _ = cancellation.changed().await; } } => Err(graphshell_host::session_loop::SessionLoopError::Notices("projection offer withdrawn".into())),
-                        result = serve_admitted_session_notifying_checked(&mut admitted, &authority, &revocations, &mut endpoint, &mut resume, crate::door::browser_host::now_ms, notice_poll_interval, ResidentEndpointSession::is_live) => result,
+                        result = serve_resident_session(&mut admitted, &authority, &revocations, &mut endpoint, crate::door::browser_host::now_ms, notice_poll_interval, |_| true) => result,
                     }
                 })
             });
@@ -474,18 +471,14 @@ where
         } else {
             spawn_tracked_with_handle(async move {
                 let revocations = StdRwLock::new(revocations);
-                let mut resume = |endpoint: &mut ResidentEndpointSession,
-                                  request: ResumeRequest| {
-                    endpoint.resume(request)
-                };
-                serve_admitted_session_notifying(
+                serve_resident_session(
                     &mut admitted,
                     &authority,
                     &revocations,
                     &mut endpoint,
-                    &mut resume,
                     crate::door::browser_host::now_ms,
                     notice_poll_interval,
+                    |_| true,
                 )
                 .await
             })

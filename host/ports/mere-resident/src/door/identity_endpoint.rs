@@ -293,7 +293,10 @@ impl<A: IdentityAuthority + ?Sized> IdentityEndpoint<A> {
         Ok(snapshot)
     }
 
-    fn build_snapshot(&mut self) -> Result<ProjectionSnapshot, IdentityEndpointError> {
+    fn build_snapshot(
+        &mut self,
+        version: ProtocolVersion,
+    ) -> Result<ProjectionSnapshot, IdentityEndpointError> {
         let snapshot = self.observe()?;
         let mut cards = project_identity(&snapshot)
             .into_iter()
@@ -406,7 +409,7 @@ impl<A: IdentityAuthority + ?Sized> IdentityEndpoint<A> {
         self.resources = resources;
         self.instance_actions = instance_actions;
         Ok(ProjectionSnapshot {
-            version: ProtocolVersion::V1,
+            version,
             session: self.session(),
             scene,
             presentation,
@@ -460,10 +463,12 @@ impl<A: IdentityAuthority + ?Sized> ProjectionSource for IdentityEndpoint<A> {
     type Error = IdentityEndpointError;
 
     fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, Self::Error> {
-        if request.session != self.session() || request.version.major != ProtocolVersion::V1.major {
+        if request.session != self.session()
+            || crate::resident_projection::check_card_version(request.version).is_err()
+        {
             return Err(IdentityEndpointError::WrongSession);
         }
-        self.build_snapshot()
+        self.build_snapshot(request.version)
     }
 }
 

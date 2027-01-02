@@ -1,4 +1,5 @@
 [package]
+rust-version.workspace = true
 name = "graphshell-rdf-trail"
 version = "0.1.0"
 edition.workspace = true
@@ -11,8 +12,8 @@ publish = false
 hodograph.workspace = true
 kernel.workspace = true
 mere.workspace = true
-oxrdf = "0.3"
-oxttl = "0.2"
+oxrdf.workspace = true
+oxttl.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 uuid.workspace = true

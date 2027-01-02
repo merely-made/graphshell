@@ -339,6 +339,7 @@ impl ProjectionCatalog for CausalEndpoint {
 impl ProjectionSource for CausalEndpoint {
     type Error = String;
     fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, String> {
+        crate::resident_projection::check_card_version(request.version)?;
         let view = self.view()?;
         let scope = request.session.0.as_str();
         let cards = self.cards(scope, &view)?;
@@ -352,7 +353,14 @@ impl ProjectionSource for CausalEndpoint {
         } else {
             SESSIONS_SOURCE
         };
-        let frame = card_projection(&cards, request.session.clone(), kind, epoch, revision)?;
+        let frame = card_projection(
+            request.version,
+            &cards,
+            request.session.clone(),
+            kind,
+            epoch,
+            revision,
+        )?;
         let resources = cards
             .into_iter()
             .flat_map(|c| std::iter::once(c.bytes).chain(c.media))
@@ -424,8 +432,17 @@ impl ProjectionNoticeSource for CausalEndpoint {
 impl ResumableProjectionSource for CausalEndpoint {
     type Error = String;
     fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, String> {
-        let projection = self
-            .describe()
+        self.resume_at(request, chirograph::ProtocolVersion::V1)
+    }
+
+    fn resume_at(
+        &mut self,
+        request: ResumeRequest,
+        version: chirograph::ProtocolVersion,
+    ) -> Result<ResumeReply, String> {
+        let mut descriptor = self.describe();
+        descriptor.at_version(version)?;
+        let projection = descriptor
             .projections
             .into_iter()
             .find(|p| p.request.session == request.session)

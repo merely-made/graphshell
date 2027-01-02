@@ -17,12 +17,10 @@ use crate::door::resident_identity::ResidentIdentity;
 use armillary::tasks::spawn_tracked_with_handle;
 use ostiary::route::ResidentEndpointRoute;
 use ostiary::wire::BrowserChallenge;
-use graphshell_host::endpoint_catalog::{
-    ResidentEndpointCatalog, ResidentEndpointCatalogError, ResidentEndpointSession,
-};
+use graphshell_host::endpoint_catalog::{ResidentEndpointCatalog, ResidentEndpointCatalogError};
 use graphshell_host::lifecycle::SessionAuthority;
 use graphshell_host::session_loop::{SessionLoopError, SessionSummary, serve_admitted_session};
-use graphshell_host::session_notices::serve_admitted_session_notifying;
+use graphshell_host::session_notices::serve_resident_session;
 
 #[derive(Debug, thiserror::Error)]
 pub enum BrowserHostError {
@@ -217,18 +215,14 @@ where
             let mut endpoint = catalog.open(route.id(), &endpoint_context)?;
             spawn_tracked_with_handle(async move {
                 let revocations = RwLock::new(revocations);
-                let mut resume = |endpoint: &mut ResidentEndpointSession,
-                                  request: ResumeRequest| {
-                    endpoint.resume(request)
-                };
-                serve_admitted_session_notifying(
+                serve_resident_session(
                     &mut admitted,
                     &authority,
                     &revocations,
                     &mut endpoint,
-                    &mut resume,
                     now_ms,
                     route.notice_poll_interval(),
+                    |_| true,
                 )
                 .await
             })

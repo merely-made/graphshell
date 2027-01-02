@@ -100,7 +100,7 @@ fn four_formats_preserve_the_complete_assertion_profile() {
 
 #[test]
 fn two_classic_literal_reifiers_retain_ids_and_sources() {
-    let object: Term = oxrdf::Literal::new_language_tagged_literal("bonjour", "fr")
+    let object: Term = oxrdf::Literal::new_language_tagged("bonjour", "fr")
         .unwrap()
         .into();
     let base = quad(
@@ -235,7 +235,7 @@ fn nonclassic_reifiers_keep_existing_known_field_attachment() {
         quad(
             &wrapper,
             mere::RDFS_LABEL,
-            oxrdf::Literal::new_language_tagged_literal("bonjour", "fr")
+            oxrdf::Literal::new_language_tagged("bonjour", "fr")
                 .unwrap()
                 .into(),
             graph.clone(),
@@ -243,7 +243,7 @@ fn nonclassic_reifiers_keep_existing_known_field_attachment() {
         quad(
             &wrapper,
             mere::PROV_GENERATED_AT_TIME,
-            oxrdf::Literal::new_simple_literal("1970-01-01T00:00:00Z").into(),
+            oxrdf::Literal::from("1970-01-01T00:00:00Z").into(),
             graph.clone(),
         ),
         quad(
@@ -255,7 +255,7 @@ fn nonclassic_reifiers_keep_existing_known_field_attachment() {
         quad(
             &wrapper,
             "https://annotation.test/note",
-            oxrdf::Literal::new_simple_literal("retained").into(),
+            oxrdf::Literal::from("retained").into(),
             GraphName::DefaultGraph,
         ),
     ];

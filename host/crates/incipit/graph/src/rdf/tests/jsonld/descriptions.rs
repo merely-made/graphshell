@@ -322,7 +322,7 @@ fn unsupported_metadata_stays_descriptive_and_extra_annotations_are_retained() {
     for (predicate, value) in [
         (
             mere::PROV_GENERATED_AT_TIME,
-            oxrdf::Literal::new_typed_literal(
+            oxrdf::Literal::new_typed_unchecked(
                 "not a date",
                 NamedNode::new_unchecked(mere::XSD_DATETIME),
             )
@@ -330,7 +330,7 @@ fn unsupported_metadata_stays_descriptive_and_extra_annotations_are_retained() {
         ),
         (
             mere::PROV_GENERATED_AT_TIME,
-            oxrdf::Literal::new_typed_literal(
+            oxrdf::Literal::new_typed_unchecked(
                 "1960-01-01T00:00:00Z",
                 NamedNode::new_unchecked(mere::XSD_DATETIME),
             )
@@ -338,7 +338,7 @@ fn unsupported_metadata_stays_descriptive_and_extra_annotations_are_retained() {
         ),
         (
             mere::PROV_WAS_ATTRIBUTED_TO,
-            oxrdf::Literal::new_simple_literal("not an agent IRI").into(),
+            oxrdf::Literal::from("not an agent IRI").into(),
         ),
         (
             mere::RDFS_LABEL,
@@ -346,7 +346,7 @@ fn unsupported_metadata_stays_descriptive_and_extra_annotations_are_retained() {
         ),
         (
             mere::RDFS_LABEL,
-            oxrdf::Literal::new_language_tagged_literal("bonjour", "fr")
+            oxrdf::Literal::new_language_tagged("bonjour", "fr")
                 .unwrap()
                 .into(),
         ),
@@ -387,7 +387,7 @@ fn unsupported_metadata_stays_descriptive_and_extra_annotations_are_retained() {
     valid.push(quad(
         &wrapper,
         mere::PROV_GENERATED_AT_TIME,
-        oxrdf::Literal::new_typed_literal(
+        oxrdf::Literal::new_typed_unchecked(
             "1970-01-01T00:00:00Z",
             NamedNode::new_unchecked(mere::XSD_DATETIME),
         )
@@ -397,7 +397,7 @@ fn unsupported_metadata_stays_descriptive_and_extra_annotations_are_retained() {
     valid.push(quad(
         &wrapper,
         mere::RDFS_LABEL,
-        oxrdf::Literal::new_simple_literal("label").into(),
+        oxrdf::Literal::from("label").into(),
         GraphName::DefaultGraph,
     ));
     valid.push(quad(
@@ -409,7 +409,7 @@ fn unsupported_metadata_stays_descriptive_and_extra_annotations_are_retained() {
     valid.push(quad(
         &wrapper,
         "https://annotation.test/evidence",
-        oxrdf::Literal::new_language_tagged_literal("preuve", "fr")
+        oxrdf::Literal::new_language_tagged("preuve", "fr")
             .unwrap()
             .into(),
         GraphName::DefaultGraph,

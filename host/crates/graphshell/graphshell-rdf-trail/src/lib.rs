@@ -32,7 +32,7 @@ pub fn export(graph: &Graph, origin: Uuid) -> Result<String> {
         history: named(format!("{HISTORY}{origin}")),
         quads: Vec::new(),
     };
-    out.write(&scope, rdf::TYPE.into_owned(), vocab("BrowsingTrail"));
+    out.write(&scope, rdf::TYPE, vocab("BrowsingTrail"));
     let snapshot = graph.to_snapshot_at(0);
     for node in &snapshot.nodes {
         let id = Uuid::parse_str(&node.node_id).map_err(|err| err.to_string())?;
@@ -41,7 +41,7 @@ pub fn export(graph: &Graph, origin: Uuid) -> Result<String> {
         out.set(
             &subject,
             "address",
-            Literal::from(node.address.as_url_str()),
+            Literal::from(node.address.as_url_str().to_owned()),
         );
     }
     navigation::write(snapshot.navigation.snapshot(), &mut out)?;
@@ -117,7 +117,7 @@ pub fn reopen(text: &str) -> Result<ReopenedTrail> {
 }
 
 fn named(value: impl Into<String>) -> NamedNode {
-    NamedNode::new_unchecked(value)
+    NamedNode::new_unchecked(value.into())
 }
 
 fn vocab(local: &str) -> NamedNode {
@@ -146,7 +146,7 @@ fn uuid_of(node: &NamedNode, what: &str) -> Result<Uuid> {
 }
 
 fn unsigned(value: u64) -> Literal {
-    Literal::new_typed_literal(value.to_string(), oxrdf::vocab::xsd::UNSIGNED_LONG)
+    Literal::new_typed_unchecked(value.to_string(), oxrdf::vocab::xsd::UNSIGNED_LONG)
 }
 
 fn enum_term(value: impl serde::Serialize) -> Result<NamedNode> {
@@ -183,7 +183,7 @@ impl Writer {
     }
 
     fn history_kind(&mut self, subject: &NamedNode, class: &str) {
-        self.history_set(subject, rdf::TYPE.into_owned(), vocab(class));
+        self.history_set(subject, rdf::TYPE, vocab(class));
         let history = self.history.clone();
         self.history_set(subject, named(DERIVED_FROM), history);
     }
@@ -193,7 +193,7 @@ impl Writer {
     }
 
     fn kind(&mut self, subject: &NamedNode, class: &str) {
-        self.write(subject, rdf::TYPE.into_owned(), vocab(class));
+        self.write(subject, rdf::TYPE, vocab(class));
         self.write(subject, named(DERIVED_FROM), self.scope.clone());
     }
 
@@ -303,7 +303,7 @@ impl Reader {
 
     fn text(&self, node: &NamedNode, property: &str) -> Result<String> {
         match self.get(node, property)? {
-            Term::Literal(value) if value.datatype() == oxrdf::vocab::xsd::STRING => {
+            Term::Literal(value) if value.datatype() == &oxrdf::vocab::xsd::STRING => {
                 Ok(value.value().into())
             },
             _ => Err(format!("expected a string {property} on {node}")),
@@ -312,7 +312,7 @@ impl Reader {
 
     fn uint(&self, node: &NamedNode, property: &str) -> Result<u64> {
         match self.get(node, property)? {
-            Term::Literal(value) if value.datatype() == oxrdf::vocab::xsd::UNSIGNED_LONG => value
+            Term::Literal(value) if value.datatype() == &oxrdf::vocab::xsd::UNSIGNED_LONG => value
                 .value()
                 .parse()
                 .map_err(|_| format!("invalid unsigned {property} on {node}")),

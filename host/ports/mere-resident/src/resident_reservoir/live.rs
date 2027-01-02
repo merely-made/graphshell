@@ -197,7 +197,10 @@ impl Client {
         }
         let snapshot = self
             .0
-            .snapshot(super::ReservoirEndpoint::request())
+            .snapshot(chirograph::ProjectionRequest {
+                version: self.0.projection_version(),
+                ..super::ReservoirEndpoint::request()
+            })
             .await
             .map_err(err)?;
         let intent = IntentInvocation {

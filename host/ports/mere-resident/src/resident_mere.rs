@@ -895,9 +895,18 @@ impl ProjectionNoticeSource for AccessEndpoint {
 impl ResumableProjectionSource for AccessEndpoint {
     type Error = String;
     fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, String> {
+        self.resume_at(request, chirograph::ProtocolVersion::V1)
+    }
+
+    fn resume_at(
+        &mut self,
+        request: ResumeRequest,
+        version: chirograph::ProtocolVersion,
+    ) -> Result<ResumeReply, String> {
         self.check()?;
-        let projection = self
-            .describe()
+        let mut descriptor = self.describe();
+        descriptor.at_version(version)?;
+        let projection = descriptor
             .projections
             .into_iter()
             .find(|offer| offer.request.session == request.session)
@@ -1131,6 +1140,7 @@ fn lifecycle_action(intent: &str, label: &str, explanation: &str) -> AdvertisedA
 }
 
 fn card_projection(
+    version: ProtocolVersion,
     cards: &[SessionsCard],
     session: ProjectionSession,
     source_kind: &str,
@@ -1180,7 +1190,7 @@ fn card_projection(
         );
     }
     Ok(ProjectionSnapshot {
-        version: ProtocolVersion::V1,
+        version,
         session,
         scene: SceneSnapshot::from_dense(epoch, revision, scene)
             .map_err(|error| format!("{error:?}"))?,
@@ -1452,13 +1462,17 @@ impl MereEndpoint {
         actions
     }
 
-    fn sessions_snapshot(&mut self) -> Result<ProjectionSnapshot, String> {
+    fn sessions_snapshot(
+        &mut self,
+        version: ProtocolVersion,
+    ) -> Result<ProjectionSnapshot, String> {
         let cards = self.session_cards()?;
-        self.cards_snapshot(cards, Self::sessions_session(), SESSIONS_SOURCE)
+        self.cards_snapshot(version, cards, Self::sessions_session(), SESSIONS_SOURCE)
     }
 
     fn cards_snapshot(
         &mut self,
+        version: ProtocolVersion,
         cards: Vec<SessionsCard>,
         session: ProjectionSession,
         source_kind: &str,
@@ -1469,7 +1483,14 @@ impl MereEndpoint {
         } else {
             self.seen_sessions = revision.0;
         }
-        card_projection(&cards, session, source_kind, SESSIONS_EPOCH, revision)
+        card_projection(
+            version,
+            &cards,
+            session,
+            source_kind,
+            SESSIONS_EPOCH,
+            revision,
+        )
     }
 
     fn archive_session() -> ProjectionSession {
@@ -2195,27 +2216,36 @@ impl ProjectionSource for MereEndpoint {
     type Error = String;
 
     fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, Self::Error> {
+        if request.session.0 != MERE_GRAPH {
+            crate::resident_projection::check_card_version(request.version)?;
+        } else if !request.version.supported() {
+            return Err("This graph protocol version is unavailable.".into());
+        }
         match request.session.0.as_str() {
-            MERE_SESSIONS => self.sessions_snapshot(),
+            MERE_SESSIONS => self.sessions_snapshot(request.version),
             MERE_ARCHIVE => {
                 let cards = self.archive_cards()?;
-                self.cards_snapshot(cards, Self::archive_session(), ARCHIVE_SOURCE)
+                self.cards_snapshot(
+                    request.version,
+                    cards,
+                    Self::archive_session(),
+                    ARCHIVE_SOURCE,
+                )
             },
-            MERE_NOTES => self.notes_snapshot(),
+            MERE_NOTES => self.notes_snapshot(request.version),
             MERE_GRAPH => {
                 if let Some(scene) = &self.history.scene {
-                    if request.version.major != ProtocolVersion::V1.major {
-                        return Err("This graph protocol version is unavailable.".into());
-                    }
-                    return Ok(scene.snapshot.clone());
+                    // History holds a logical scene, not an already sealed envelope.
+                    return Ok(ProjectionSnapshot {
+                        version: request.version,
+                        ..scene.snapshot.clone()
+                    });
                 }
                 let host = Arc::clone(&self.host);
                 let app = self.app.clone();
                 let shared = Arc::clone(&self.shared);
                 let history = &self.history;
-                let handoff = self.handoff
-                    && self.handoff_checked != Some(self.attached)
-                    && request.version.major == ProtocolVersion::V1.major;
+                let handoff = self.handoff && self.handoff_checked != Some(self.attached);
                 let attached = self.attached;
                 let snapshot = run(async move {
                     let _attention = if handoff {

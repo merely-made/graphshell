@@ -75,7 +75,7 @@ where
         authority,
         revocations,
         endpoint,
-        resume,
+        &mut |endpoint: &mut E, request, _| resume(endpoint, request),
         now_ms,
         None::<(Duration, NoNotices<E>)>,
         |_| true,
@@ -99,7 +99,7 @@ where
     <E as PresentationSource>::Error: Display,
     <E as IntentSink>::Error: Display,
     S: AsyncRead + AsyncWrite + Unpin,
-    F: FnMut(&mut E, ResumeRequest) -> Result<ResumeReply, RF>,
+    F: FnMut(&mut E, ResumeRequest, chirograph::ProtocolVersion) -> Result<ResumeReply, RF>,
     RF: Into<CarrierFailure>,
     N: Fn() -> u64,
     P: FnMut(&mut E) -> Result<Option<CarrierNotice>, String>,
@@ -197,7 +197,14 @@ where
             answered += 1;
             continue;
         }
-        let session_plane = match dispatch_common(endpoint, request, resume) {
+        let requested = match &request.body {
+            chirograph::CarrierRequestBody::Snapshot(q) => Some(q.session.clone()),
+            chirograph::CarrierRequestBody::Resume(q) => Some(q.session.clone()),
+            _ => None,
+        };
+        let session_plane = match dispatch_common(endpoint, request, &mut |ep, cursor| {
+            resume(ep, cursor, supported)
+        }) {
             Ok(mut response) => {
                 match &mut response.body {
                     Ok(CarrierResponseBody::Descriptor(d)) => {
@@ -215,16 +222,16 @@ where
                             response = failure(id, err)
                         }
                     },
-                    Ok(CarrierResponseBody::Snapshot(s)) if s.version != supported => {
+                    Ok(CarrierResponseBody::Snapshot(s))
+                        if s.version != supported || requested.as_ref() != Some(&s.session) =>
+                    {
                         response = failure(id, "snapshot outside agreement".into())
                     },
                     Ok(CarrierResponseBody::Resume(reply)) => {
-                        let valid = match reply {
-                            ResumeReply::Current(_) => true,
-                            ResumeReply::Snapshot(s) => s.version == supported,
-                            ResumeReply::Diffs(ds) => ds.iter().all(|d| d.version == supported),
-                        };
-                        if !valid {
+                        if !requested
+                            .as_ref()
+                            .is_some_and(|session| reply.agrees(supported, session))
+                        {
                             response = failure(id, "resume outside agreement".into())
                         }
                     },

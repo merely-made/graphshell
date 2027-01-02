@@ -1,5 +1,5 @@
 [package]
-rust-version = "1.97.1"
+rust-version = "1.101"
 name = "graphshell-host"
 version = "0.0.2"
 edition.workspace = true
@@ -132,7 +132,7 @@ clip = [
 test-support = ["mere-host"]
 
 [dependencies]
-oxrdf = { version = "0.3", optional = true }
+oxrdf = { workspace = true, optional = true }
 accesskit.workspace = true
 uxtree.workspace = true
 ostiary = { workspace = true, optional = true }

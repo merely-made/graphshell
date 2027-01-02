@@ -76,7 +76,10 @@ impl client::Client {
         self.0.open_session().await.map_err(|e| e.to_string())?;
         let snapshot = self
             .0
-            .snapshot(ReservoirEndpoint::request())
+            .snapshot(chirograph::ProjectionRequest {
+                version: self.0.projection_version(),
+                ..ReservoirEndpoint::request()
+            })
             .await
             .map_err(|e| e.to_string())?;
         let intent = IntentInvocation {

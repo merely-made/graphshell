@@ -1211,6 +1211,18 @@ and shares the selected list into accessible views. An action can work
 live without a catalog. Saving checks the complete advertisement,
 witness and admitted provider against C1b, never a table position.
 
+**2027-01-01, resident agreement (D32).** The
+[app broker](../../../host/crates/graphshell/graphshell-door/src/projection.rs)
+offers 1.3. Its returned descriptor is the source for requests, not the
+owner's unbound catalog. Resident card producers build the agreed minor,
+including for a 1.0 peer. A resume cursor carries position, not protocol:
+the [session](../../../host/crates/graphshell/graphshell-host/src/session_loop.rs)
+supplies the agreement separately to `resume_at`. This also works before
+the first snapshot. A shared observation may serve different minors to
+different peers. Validate the session and minor of each emitted keyframe
+and diff before sealing. Reject a mismatch rather than relabeling it.
+See [resident tests](../../archive_docs/receipts/2026-12-29_stack_components_plan_receipts.md#2027-01-01-resident-agreement).
+
 [Host accounting](../../../crates/chirograph/src/budget.rs) charges
 private input, checked dense tables and expansion separately from
 allocator observations. A lease follows a staged value; a rejected open
@@ -1226,7 +1238,7 @@ codec, not a second implementation here.
 - **2027-01-01, D31–D38.** [Projection 1.3](../../../crates/chirograph/src/lib.rs)
   and [envelope v1](../../../crates/chirograph/src/envelope.rs) have
   different versions. [MereHost](../../../host/crates/graphshell/graphshell-host/src/mere_host.rs)
-  checks the major on request; client diff handling does likewise.
+  previously checked only the major on request, as did client diff handling.
   Joining relay minors by itself does not establish end-to-end support.
   The encoder materializes a CBOR value, and the default
   [wire size callbacks](../../../crates/chirograph/src/resume.rs) seal

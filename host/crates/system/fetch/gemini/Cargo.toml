@@ -2,7 +2,7 @@
 name = "mere-fetch-gemini"
 version.workspace = true
 edition.workspace = true
-rust-version = "1.97.1"
+rust-version = "1.101"
 license.workspace = true
 repository.workspace = true
 description = "Host admission, cancellation and pinned trust for Gemini document loads."

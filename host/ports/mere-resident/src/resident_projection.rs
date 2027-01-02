@@ -17,6 +17,16 @@ use notochord::{
 };
 use transport::Transport;
 
+/// Card endpoints advertise the legacy ceiling. A request can narrow it,
+/// never switch the encoding on its own (also applies to direct calls).
+pub(crate) fn check_card_version(version: chirograph::ProtocolVersion) -> Result<(), &'static str> {
+    if version.common(chirograph::ProtocolVersion::V1) == Some(version) {
+        Ok(())
+    } else {
+        Err("unsupported resident card protocol version")
+    }
+}
+
 pub const RESIDENT_PROJECTION_LABEL: &[u8] = b"resident-projection";
 
 const REMOTE_NOTICE_POLL: Duration = Duration::from_millis(50);

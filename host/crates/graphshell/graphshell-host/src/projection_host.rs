@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use chirograph::{ProjectionSession, ResumeRequest};
+use chirograph::ProjectionSession;
 use notochord::{AdmittedSession, LocalNetworkPolicy, RevocationLedger};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::task::JoinHandle;
@@ -11,12 +11,10 @@ use transport::Transport;
 use crate::carrier::{
     ProjectionAcceptError, ProjectionRefusal, admit_stream, admit_stream_with, projection_alpn,
 };
-use crate::endpoint_catalog::{
-    ResidentEndpointCatalog, ResidentEndpointCatalogError, ResidentEndpointSession,
-};
+use crate::endpoint_catalog::{ResidentEndpointCatalog, ResidentEndpointCatalogError};
 use crate::lifecycle::SessionAuthority;
 use crate::session_loop::{SessionLoopError, SessionSummary};
-use crate::session_notices::serve_admitted_session_notifying_checked;
+use crate::session_notices::serve_resident_session;
 #[cfg(feature = "webrtc-session")]
 use crate::webrtc_session::{HostedInvite, JoinError, ServedJoin, serve_webrtc_join_with};
 use ostiary::route::ResidentEndpointRoute;
@@ -301,15 +299,11 @@ impl ResidentProjectionHost {
         let live = LiveSession::enter(Arc::clone(&self.live));
         let handle = tokio::spawn(async move {
             let _live = live;
-            let mut resume = |endpoint: &mut ResidentEndpointSession, request: ResumeRequest| {
-                endpoint.resume(request)
-            };
-            serve_admitted_session_notifying_checked(
+            serve_resident_session(
                 &mut admitted,
                 &authority,
                 &revocations,
                 &mut endpoint,
-                &mut resume,
                 now_ms,
                 interval,
                 move |_| is_live(),

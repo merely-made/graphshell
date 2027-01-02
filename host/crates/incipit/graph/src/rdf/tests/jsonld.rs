@@ -21,8 +21,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 fn quad(subject: &str, predicate: &str, object: Term, graph: GraphName) -> Quad {
     Quad::new(
-        NamedNode::new(subject).unwrap(),
-        NamedNode::new(predicate).unwrap(),
+        NamedNode::new(subject.to_owned()).unwrap(),
+        NamedNode::new(predicate.to_owned()).unwrap(),
         object,
         graph,
     )
@@ -38,8 +38,14 @@ fn classic_record(
     let wrapper = statement_reifier_id(handle);
     [
         (RDF_TYPE, NamedNode::new_unchecked(RDF_STATEMENT).into()),
-        (RDF_SUBJECT, NamedNode::new(base_subject).unwrap().into()),
-        (RDF_PREDICATE, NamedNode::new(predicate).unwrap().into()),
+        (
+            RDF_SUBJECT,
+            NamedNode::new(base_subject.to_owned()).unwrap().into(),
+        ),
+        (
+            RDF_PREDICATE,
+            NamedNode::new(predicate.to_owned()).unwrap().into(),
+        ),
         (RDF_OBJECT, object),
     ]
     .into_iter()
