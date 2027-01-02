@@ -365,6 +365,30 @@ the four-study composition and the [product checks](#adoption-and-acceptance-by-
 
   Links: area The stack · draws on command-surfaces D47, command-surfaces D43, pane-workspace D14 · plans command-surfaces C8a · summary Preserve the selected operations and let the author include proven producers or replace them with typed inputs.
 
+- **D49. A direct clip to a pinned note (Mark, 2027-01-02).** Refines D33 and applies D41.
+  “Save once when I invoke the command directly with an exact selection and a pinned note. Review scripts, one-offs and ambiguous selections. (Recommended)”
+  A workflow is a program, not a direct gesture. Clip and link still reviews both changes. The owner must recheck the source, pin, permission and revision even without a prompt.
+
+  Links: area The stack · draws on command-surfaces D33, command-surfaces D41, turnstone:authoring-commands D3 · plans command-surfaces C6c · summary Only a direct invocation with an exact selection and a pinned destination can skip notebook review.
+
+- **D50. Desktop settings in web search (Mark, 2027-01-02).** Refines D35 and D36.
+  “Show usable controls plus searchable explanations for desktop-only settings. (Recommended)”
+  A search hit can explain who owns a setting. That hit is not a disabled copy of the setting and cannot grant its authority to a saved query.
+
+  Links: area The stack · draws on command-surfaces D35, command-surfaces D36 · plans command-surfaces C6d · summary Distinguish usable settings from explanations of settings owned elsewhere.
+
+- **D51. Script arguments (Mark, 2027-01-02).** Refines D24 and D33.
+  “Accept typed values where the command defines them. Reject unknown or unused arguments. (Recommended)”
+  Check every call against its declared input before the first effect. At dispatch recheck the current offer and permission. An invalid percentage must not become a relative zoom or reset.
+
+  Links: area The stack · draws on command-surfaces D24, command-surfaces D33, command-surfaces D43 · plans command-surfaces C6c · summary Validate typed command inputs and reject unused data before running a script batch.
+
+- **D52. Browser file exchange (Mark, 2027-01-02).** Refines D33 and applies Turnstone authoring D3.
+  “Also let me save back to the chosen file when the browser allows it, after checking for conflicting changes.”
+  Open a note or script as a local draft. Let the user export a copy and, with a writable handle, explicitly save back. External files convey neither script grants nor authority to write a notebook. Keep desktop pairing separate.
+
+  Links: area The stack · draws on command-surfaces D33, turnstone:authoring-commands D3 · plans command-surfaces C6c · summary Keep browser storage local and make external writes explicit, permission-bound and conflict checked.
+
 ## Findings
 
 **2027-01-01, C1b.** [Hest](../../../crates/hest/src/declarations.rs)
@@ -2549,9 +2573,12 @@ settings and help at adoption.
   owner confirmed one citation for a passage in that same target.
   A browser presenter forwards input to its writer. It does not gain
   desktop file authority or ownership of the outer browser's settings.
-  Still host-specific: direct pinned saves on desktop versus browser
-  confirmation, file projects versus browser-local records, and the
-  availability of desktop engine, permission and storage controls.
-  How to expose those differences, browser file exchange and new
-  argument-bearing script operations are open design questions, not
-  decisions under D43. See Turnstone's command workspaces plan.
+  D49–D52 supersede the open host questions here. See Turnstone's
+  command workspaces plan for implementation and verification.
+- 2027-01-02. C6c and C6d acceptance: test one direct pinned insertion
+  and the same command from Lua with review, an exact 150% request and
+  an invalid later argument with zero effects, a working web control
+  beside a searchable desktop explanation, and a chosen file changed
+  by another editor. Keep local copies intact on denial or conflict.
+  A download request is not a confirmed write. These rulings do not
+  change operating-system permissions, browser ownership or C8a.

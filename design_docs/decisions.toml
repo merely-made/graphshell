@@ -722,6 +722,38 @@ summary = "Preserve the selected operations and let the author include proven pr
 draws_on = ["command-surfaces D43", "command-surfaces D47", "pane-workspace D14"]
 plans = ["command-surfaces"]
 
+[decisions."command-surfaces D49"]
+title = "A direct clip to a pinned note (Mark, 2027-01-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Only a direct invocation with an exact selection and a pinned destination can skip notebook review."
+draws_on = ["command-surfaces D33", "command-surfaces D41", "turnstone:authoring-commands D3"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D50"]
+title = "Desktop settings in web search (Mark, 2027-01-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Distinguish usable settings from explanations of settings owned elsewhere."
+draws_on = ["command-surfaces D35", "command-surfaces D36"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D51"]
+title = "Script arguments (Mark, 2027-01-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Validate typed command inputs and reject unused data before running a script batch."
+draws_on = ["command-surfaces D24", "command-surfaces D33", "command-surfaces D43"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D52"]
+title = "Browser file exchange (Mark, 2027-01-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Keep browser storage local and make external writes explicit, permission-bound and conflict checked."
+draws_on = ["command-surfaces D33", "turnstone:authoring-commands D3"]
+plans = ["command-surfaces"]
+
 [decisions."common-authoring D1"]
 title = "Separate package (Mark, 2026-12-29)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md"
