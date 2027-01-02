@@ -1,6 +1,6 @@
 # I2P release receiving and web serving in Djinn
 
-**Status: built on branch `i2p-in-djinn`, not merged, 2026-12-31.** Phases 3 to 5 of I2P support in `mere-resident` and `release-gateway` (including publishing to I2P holders as specified in the build brief), paired with `murm/design_docs/2026-12-30_i2p_holder_plan.md`.
+**Status: built and merged to `main`, 2027-01-02.** Phases 3 to 5 of I2P support in `mere-resident` and `release-gateway` (including publishing to I2P holders as specified in the build brief), paired with `murm/design_docs/2026-12-30_i2p_holder_plan.md`.
 
 ## Decisions
 
@@ -98,3 +98,4 @@ Choices made for this implementation that Mark has not ruled on:
 - 2026-12-31: Second review pass built: per-holder waits for refresh and publishing, the `iroh-logs.json` record kept on every carrier, "not held" over iroh for logs held over I2P alone, `relay_only` holders opening as on `main`, and no spinning after a lost router. Current `main` is merged into the branch. Both suites pass. The live test passed once, in 565.0 s, with a nonexistent holder listed first; on the final tree it has not passed yet, and the code without these fixes failed the same way in the same hours. Runs and timings are in the [receipts](../../archive_docs/receipts/2026-12-30_i2p_release_holder_plan_receipts.md).
 - 2027-01-01: Murm accepts again after a failed accept, and the holder reopens a session that stopped accepting. Current `main` is merged at c0ebd8efe and both suites pass. The live test failed three times on a clock 22 s ahead and passed once with the time corrected in a scratch router. It has not passed yet on the final code, which needs the computer's clock set right. Runs are in the [receipts](../../archive_docs/receipts/2026-12-30_i2p_release_holder_plan_receipts.md).
 - 2027-01-02: With the clock right, the live test passed twice, in 282.3 s and 478.6 s, with a nonexistent holder listed first and current `main` merged in both repositories. Every I2P test passes. `mere-resident` still has one failing test and one failing hook that come from `main`, listed in the [receipts](../../archive_docs/receipts/2026-12-30_i2p_release_holder_plan_receipts.md).
+- 2027-01-02: Merged to `main` with Murm on Mark's word. The choices under "Not ruled" merged as built and are still open.

@@ -109,3 +109,7 @@ With Graphshell `main` merged at c05204f35, every I2P test passes, but `mere-res
 - `coop_takes_joined_machines_and_stops_for_removed_ones` failed once in the `i2p,tor` suite because its store was still open in another handle. It passed in the plain suite and in 13 of 13 runs on its own, so it is probably a timing fault.
 - The `house patches` hook reports that two patch tables lack rows Mere has since added. This branch does not change those rows.
 - One build stopped with "can't find crate `mere_resident`", with the disk nearly full. The next build of the same code worked.
+
+### Before the merge to `main`
+
+With Graphshell `main` merged at a452ede9b: the plain suite passes 448 unit and 85 integration tests, the `i2p,tor` suite 449 and 107, and every hook passes, `house patches` included. `registered_domain_validator_survives_ownership_and_refuses_complete_batches` still fails in both suites, for the reason above. The live test was not run again after this merge.
