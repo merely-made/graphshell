@@ -25,6 +25,8 @@ use tokio::sync::Mutex;
 
 mod edits;
 mod history;
+pub(crate) mod promotion;
+pub(crate) mod references;
 mod verdicts;
 use history::History;
 use verdicts::Verdicts;
@@ -37,6 +39,10 @@ pub type DomainView = DomainProjection<SessionId, GraphLine<Graph>>;
 struct TimedRecord {
     at_ms: u64,
     record: GraphRecord,
+    // Some(empty) on the mint of a carried media line keeps pre-v1
+    // readers from displaying an empty or partly transferred session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    media_v1: Option<Vec<promotion::Binding>>,
 }
 
 struct TimedGrammar {
@@ -47,6 +53,7 @@ struct TimedGrammar {
 struct TimedEvent {
     at_ms: u64,
     judged: bool,
+    transfers: Option<promotion::Transfers>,
     event: GraphLineEvent<CapturedDelta>,
 }
 
@@ -65,7 +72,11 @@ impl DomainGrammar for TimedGrammar {
         } else {
             &self.judging
         };
-        kernel::time::with_replay_time(event.at_ms, || grammar.apply(line, bases, &event.event))
+        let state = kernel::time::with_replay_time(event.at_ms, || grammar.apply(line, bases, &event.event))?;
+        if let Some(transfers) = &event.transfers {
+            transfers.verify(&state.graph)?;
+        }
+        Ok(state)
     }
 }
 
@@ -240,6 +251,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
         if !std::ptr::eq(self.transport.blobs(), owner.blobs().as_ref()) {
             return Err("domain media belongs to another device store".into());
         }
+        self.view().await?;
         Ok(self.media_from_cache(owner.domain_media_cache().await?))
     }
 
@@ -251,6 +263,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
             sync: &self.transport,
             cache,
             protection: &self.protection,
+            transferred: self.transferred(),
         }
     }
 
@@ -316,33 +329,9 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
         decode_cbor_strict::<TimedRecord, _>(clear.as_slice())
             .or_else(|_| {
                 decode_cbor_strict::<GraphRecord, _>(clear.as_slice())
-                    .map(|record| TimedRecord { at_ms: 0, record })
+                    .map(|record| TimedRecord { at_ms: 0, record, media_v1: None })
             })
             .map_err(|e| e.to_string())
-    }
-
-    fn extend(
-        &self,
-        view: &mut DomainView,
-        history: &History,
-        read: &BTreeMap<RevisionId, DomainOperation>,
-    ) -> Result<(), String> {
-        let entries = history.entries();
-        view.extend(&self.grammar, entries, |i| {
-            let id = &entries[i].operation;
-            let op = read.get(id).ok_or("an earlier operation is needed")?;
-            let timed = self.opened(op)?;
-            Ok(LineEdit {
-                line: timed.record.line,
-                bases: timed.record.bases,
-                event: TimedEvent {
-                    at_ms: timed.at_ms,
-                    judged: self.verdicts.holds(id),
-                    event: timed.record.event,
-                },
-            })
-        })
-        .map_err(|e| e.to_string())
     }
 
     pub async fn view(&self) -> Result<Arc<DomainView>, String> {
@@ -394,7 +383,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
         (mut view, mut history): (DomainView, History),
     ) -> Result<(DomainView, History), String> {
         let read = history.read_on(log).await?;
-        self.extend(&mut view, &history, &read)?;
+        self.extend(&mut view, &mut history, &read)?;
         let parked = log.pending_operations().await?;
         view.pending
             .extend(parked_dependencies(history.entries(), &parked, &view.pending));
@@ -404,6 +393,14 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
     }
 
     pub async fn author(&self, record: GraphRecord) -> Result<RevisionId, String> {
+        self.author_carrying(record, None).await
+    }
+
+    pub(crate) async fn author_carrying(
+        &self,
+        record: GraphRecord,
+        transferred: Option<&promotion::Bindings>,
+    ) -> Result<RevisionId, String> {
         let _guard = self.authoring.lock().await;
         self.check_access()?;
         let device = self.transport.node_id();
@@ -471,7 +468,10 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
                 &state.graph,
             )?;
         }
-        let clear = encode_cbor(&TimedRecord { at_ms, record }).map_err(|e| e.to_string())?;
+        let media_v1 = transferred
+            .map(|all| all.for_edit(&self.protection, &state.graph, &known.transferred))
+            .transpose()?;
+        let clear = encode_cbor(&TimedRecord { at_ms, record, media_v1 }).map_err(|e| e.to_string())?;
         let sealed =
             self.transport
                 .seals()

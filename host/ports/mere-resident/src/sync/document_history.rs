@@ -70,6 +70,7 @@ impl PrivateHistory {
 
     async fn media<'a>(&'a self, sync: &'a PersonalSyncHost) -> Result<DomainMedia<'a>, String> {
         Ok(DomainMedia {
+            transferred: Default::default(),
             sync,
             cache: self.blobs.domain_media_cache().await?,
             protection: &self.protection,

@@ -470,6 +470,9 @@ impl ProjectionSource for ReservoirEndpoint {
     }
 }
 
+pub(crate) const STALE_RESOURCE: &str =
+    "reservoir resource is no longer current; request a new snapshot";
+
 impl PresentationSource for ReservoirEndpoint {
     type Error = String;
 
@@ -478,7 +481,7 @@ impl PresentationSource for ReservoirEndpoint {
             .into_iter()
             .find(|card| ContentHash::of(&card.bytes) == request.resource)
             .map(|card| card.bytes)
-            .ok_or("reservoir resource is no longer current; request a new snapshot")?;
+            .ok_or(STALE_RESOURCE)?;
         Ok(ResourceResponse {
             session: request.session,
             resource: request.resource,

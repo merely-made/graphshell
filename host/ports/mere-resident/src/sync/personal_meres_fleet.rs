@@ -2,6 +2,7 @@
 //! The controller only relays enrollment and barriers. The peer discovers
 //! all homes, records and links via the private sync services.
 use super::*;
+use super::transfer::{MUSIC, TAKES};
 use crate::resident_reservoir::common::{Change, LINK_INTENT, LINK_SCHEMA, LinkV1};
 use crate::sync::document_history::tests::fleet::{connect, receive, send};
 use catchment::{Home, HomeId};
@@ -73,7 +74,7 @@ async fn populate(side: &Side, name: &str, value: &str) -> (Home, MereRecord, Re
             &side.routes,
             &AppId::new("woodshed"),
             home.id,
-            DomainId::new(OWNED).unwrap(),
+            DomainId::new(MUSIC).unwrap(),
         )
         .await
         .unwrap();
@@ -84,8 +85,47 @@ async fn populate(side: &Side, name: &str, value: &str) -> (Home, MereRecord, Re
     (home, record, found)
 }
 
+fn samples() -> Vec<u8> {
+    (0..310_000u32).map(|i| i.wrapping_mul(137) as u8).collect()
+}
+
+async fn put_sample(side: &Side, record: &MereRecord) {
+    let mut client = side.client(record).await;
+    let body = client.store_body(&samples()).await.unwrap();
+    assert_eq!(body.origin_device, [0; 32]);
+    let mut records = mere_records::keyed::Records::default();
+    records.0.insert(
+        format!("recording-media/{}", blake3::hash(&samples()).to_hex()),
+        serde_json::to_value(&body).unwrap(),
+    );
+    let lines = client.lines().await.unwrap();
+    client.settle("Take", &lines, |graph| TAKES.write(graph, &records)).await.unwrap();
+}
+
+async fn verify_sample(client: &mut Client, side: &Side, record: &MereRecord, origin: bool, reopen: bool) {
+    let lines = client.lines().await.unwrap();
+    let key = format!("recording-media/{}", blake3::hash(&samples()).to_hex());
+    let raw = lines.iter().flat_map(|l| &l.heads)
+        .find_map(|h| TAKES.read(&h.graph).unwrap().0.remove(&key)).unwrap();
+    let body: catchment::MereBlobRef = serde_json::from_value(raw).unwrap();
+    assert_eq!(body.origin_device, [0; 32]);
+    assert_eq!(body.mere, record.id);
+    let detail = |reading: Reading| reading.owners[0].detail.clone().unwrap();
+    let before = detail(side.facts(record).await);
+    let status = if origin { "Stored here: 1" } else if reopen { "Cached: 1" } else { "Remote: 1" };
+    assert!(before.contains(status), "{before}");
+    assert_eq!(client.read_body(&body).await.unwrap(), samples());
+    if !origin {
+        assert!(detail(side.facts(record).await).contains("Cached: 1"));
+    }
+    let mut wrong = body;
+    wrong.content[0] ^= 1;
+    assert!(client.read_body(&wrong).await.is_err());
+}
+
 async fn prepare(side: &Side) -> Reference {
     let (shared, record, source) = populate(side, SHARED, FIRST.1).await;
+    put_sample(side, &record).await;
     let (_, _, target) = populate(side, PRIVATE, "local only").await;
     assert_ne!(source.store, target.store);
     assert_eq!(source.node, target.node);
@@ -175,6 +215,8 @@ async fn exercise(side: &Side, origin: bool, original: Option<Reference>) -> Ref
                 .all(|f| f.reference.store == source.store)
         );
     }
+    verify_sample(&mut client, side, &record, origin, false).await;
+    gate("verified-file").await;
     // Compare independently observed references at the controller, not at the peer.
     send("reference", source);
     gate("restricted").await;
@@ -229,6 +271,8 @@ async fn verify_reopen(side: &Side, origin: bool, original: Reference) {
     let view = side.facts(&record).await;
     assert_eq!(reference(&view, &record), original);
     assert!(view.edges.is_empty());
+    verify_sample(&mut held, side, &record, origin, true).await;
+    gate("file-after-restart").await;
     gate("narrow-after-restart").await;
     if origin {
         let access = HomeAccess {
@@ -260,16 +304,19 @@ async fn verify_reopen(side: &Side, origin: bool, original: Reference) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "two physical machines; run host/scripts/personal_meres_fleet.py"]
 async fn physical_personal_meres() {
-    let origin = match std::env::var("MERE_HISTORY_FLEET_ROLE").as_deref() {
-        Ok("origin") => true,
-        Ok("sibling") => false,
+    // Who issued the ticket and who owns the original file are independent.
+    let (issuer, origin) = match std::env::var("MERE_HISTORY_FLEET_ROLE").as_deref() {
+        Ok("origin") => (true, true),
+        Ok("sibling") => (false, false),
+        Ok("origin-reader") => (true, false),
+        Ok("sibling-writer") => (false, true),
         _ => panic!("use personal_meres_fleet.py"),
     };
     let tmp = tempfile::tempdir().unwrap();
     let person = personae::InMemoryProvider::from_seed(receive().await);
-    let device = connect(origin, &person, tmp.path()).await;
+    let device = connect(issuer, &person, tmp.path()).await;
     let root = tmp.path().join("resident");
-    let first = Side::start(&root, &device, false).await;
+    let first = Side::with_domain(&root, &device, false, MUSIC).await;
     assert!(first.resident.meres().await.unwrap().is_empty());
     let source = if origin {
         Some(prepare(&first).await)
@@ -278,13 +325,13 @@ async fn physical_personal_meres() {
     };
     first.close().await;
     gate("prepared").await;
-    let side = Side::start(&root, &device, true).await;
+    let side = Side::with_domain(&root, &device, true, MUSIC).await;
     let observed = exercise(&side, origin, source).await;
     side.close().await;
     gate("detached").await;
     offline_policy(&root, &device, origin).await;
     gate("offline-choices").await;
-    let side = Side::start(&root, &device, true).await;
+    let side = Side::with_domain(&root, &device, true, MUSIC).await;
     verify_reopen(&side, origin, observed).await;
     side.close().await;
     device.stop().await;

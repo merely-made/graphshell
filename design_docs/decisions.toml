@@ -3077,6 +3077,126 @@ summary = "A new note carries its saved content, not a former writer's authority
 draws_on = ["personal-meres D18", "personal-meres D29"]
 plans = ["personal-meres"]
 
+[decisions."personal-meres D34"]
+title = "Campaign save (Mark, 2027-01-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "One selected version starts a playable campaign."
+draws_on = ["personal-meres D29"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D35"]
+title = "Message archive (Mark, 2027-01-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "The archive cannot send or reconfigure a recipient."
+draws_on = ["personal-meres D29"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D36"]
+title = "Copied consultation (Mark, 2027-01-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "The new occasion has its own identity, not a replay of an old request."
+draws_on = ["personal-meres D29"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D37"]
+title = "Consultation inputs (Mark, 2027-01-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Only selected evidence and context enter the receiving consultation."
+draws_on = ["personal-meres D23"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D38"]
+title = "Audio region (Mark, 2027-01-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Copy a verified excerpt and only the chosen takes."
+draws_on = ["personal-meres D23"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D39"]
+title = "Practice kind (Mark, 2027-01-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "A copy does not replace the active practice."
+draws_on = ["personal-meres D29"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D40"]
+title = "Private listening notes (Mark, 2027-01-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Require proof before moving private words to another library."
+draws_on = ["personal-meres D15"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D41"]
+title = "Episode sources (Mark, 2027-01-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Move verified audio or the URL, never an unusable device handle."
+draws_on = ["personal-meres D23"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D42"]
+title = "Empty seats (Mark, 2027-01-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "A seat is a game record, not an invitation."
+draws_on = ["personal-meres D34"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D43"]
+title = "Device media (Mark, 2027-01-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Sync only verified media without changing owner record identity."
+draws_on = ["mere:reservoir D11"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D44"]
+title = "Media on demand (Mark, 2027-01-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Verify before publication and fetch verified bytes on demand."
+draws_on = ["personal-meres D43"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D45"]
+title = "Recoverable sessions (Mark, 2027-01-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Keep Trash status and disclose its files before opting in."
+draws_on = ["personal-meres D43"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D46"]
+title = "Older readers (Mark, 2027-01-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Keep plain history compatible and refuse unsupported media bindings."
+draws_on = ["personal-meres D43"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D47"]
+title = "Legacy recordings (Mark, 2027-01-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Name the missing material in Woodshed and offer only reviewed passages."
+draws_on = ["personal-meres D43"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D48"]
+title = "Required destination (Mark, 2027-01-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Owners can require a destination choice before approval."
+draws_on = ["personal-meres D27"]
+plans = ["personal-meres"]
+
 [decisions."platform-qualification D1"]
 title = "Contextual navigation keeps every visit and branch (Mark, 2026-12-03)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_platform_qualification_plan.md"

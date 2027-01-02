@@ -25,6 +25,7 @@ pub struct Plan {
     /// Stable owner evidence for this saved content and dependency selection.
     pub version: String,
     /// Exact destination precondition, distinct from the source version.
+    /// Empty only for an unresolved comparison with choices. It cannot be approved.
     pub destination: String,
     pub required: Vec<String>,
     pub optional: Vec<Item>,
@@ -198,6 +199,9 @@ pub(super) fn execute(
         Task::Catalog => owner.catalog(pair).map(Answer::Catalog),
         Task::Plan(key, selected) => owner.plan(pair, &key, &selected).map(Answer::Plan),
         Task::Install(plan) => {
+            if plan.destination.is_empty() {
+                return Err("Choose a destination before approving the copy.".into());
+            }
             if owner.plan(pair, &plan.item.key, &plan.selected)? != plan {
                 return Err("The owner’s comparison changed. Review again.".into());
             }

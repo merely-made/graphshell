@@ -58,20 +58,30 @@ impl Client {
             .find(|p| ReservoirEndpoint::parse_home(&p.request.session) == Some(home))
             .ok_or("unknown Mere")?
             .request;
-        let snapshot = self.0.snapshot(request).await.map_err(err)?;
+        // A peer can publish between the offer and even the last chunk.
+        // Discard that read and obtain one fresh, authorized offer. Never
+        // combine chunks across revisions or retry a write/revoked grant.
+        let mut refresh = true;
+        let (snapshot, bytes) = loop {
+            let snapshot = self.0.snapshot(request.clone()).await.map_err(err)?;
+            if ReservoirEndpoint::parse_home(&snapshot.session) != Some(home) {
+                return Err("wrong Mere".into());
+            }
+            let offer = snapshot
+                .presentation
+                .offers
+                .values()
+                .flatten()
+                .find(|o| o.codec == PresentationCodec::PortableCardV1)
+                .ok_or("missing graph")?;
+            match self.0.resource(snapshot.session.clone(), offer.resource).await {
+                Ok(bytes) => break (snapshot, bytes),
+                Err(ostiary::app_client::AppClientError::Refused(reason))
+                    if refresh && reason == STALE_RESOURCE => refresh = false,
+                Err(e) => return Err(err(e)),
+            }
+        };
         let session = snapshot.session;
-        let offer = snapshot
-            .presentation
-            .offers
-            .values()
-            .flatten()
-            .find(|o| o.codec == PresentationCodec::PortableCardV1)
-            .ok_or("missing graph")?;
-        let bytes = self
-            .0
-            .resource(session.clone(), offer.resource)
-            .await
-            .map_err(err)?;
         let card: PortableCardV1 = serde_json::from_slice(&bytes).map_err(err)?;
         let value = card
             .values
@@ -79,7 +89,7 @@ impl Client {
             .find(|v| v.label == "Graph v1")
             .ok_or("missing graph v1")?;
         let reading: Reading = serde_json::from_str(&value.value).map_err(err)?;
-        if reading.home != home || ReservoirEndpoint::parse_home(&session) != Some(home) {
+        if reading.home != home {
             return Err("wrong Mere".into());
         }
         Ok(Selection {

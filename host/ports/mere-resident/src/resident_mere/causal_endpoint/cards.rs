@@ -5,7 +5,7 @@ impl CausalEndpoint {
         if scope == MERE_MEDIA {
             return Ok(vec![self.media.card()?]);
         }
-        let current = lines(view);
+        let current = lines(&self.mere, view);
         let mut cards = Vec::new();
         if scope == MERE_SESSIONS {
             let mut root = card(
@@ -26,13 +26,14 @@ impl CausalEndpoint {
             cards.push(root);
             let forks = forks(view);
             let position = self.position(scope, view);
+            let attached = self.selected(view, &current).ok().map(|(id, _, _)| id);
             for (&id, &(line, head)) in &current {
                 let state = &view.revisions[&head].state;
                 let mut badges = Vec::new();
                 if view.heads[&line].len() > 1 {
                     badges.push("Concurrent edit".into());
                 }
-                if self.attached == Some(id) {
+                if attached == Some(id) {
                     badges.push("Attached".into());
                 }
                 if state.trashed {
@@ -111,7 +112,7 @@ impl CausalEndpoint {
             if current.is_empty() {
                 return Ok(cards);
             }
-            let (alias, line, head) = self.selected(&current)?;
+            let (alias, line, head) = self.selected(view, &current)?;
             let state = &view.revisions[&head].state;
             let (epoch, revision) = self.position(scope, view);
             let mut values = vec![CardValueV1 {

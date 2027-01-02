@@ -7,6 +7,7 @@ const LOG: u64 = 0;
 
 #[derive(Clone, Default)]
 pub(super) struct History {
+    pub(super) transferred: promotion::Bindings,
     entries: Vec<CausalEntry<u64>>,
     devices: BTreeMap<RevisionId, [u8; 32]>,
     read: BTreeMap<[u8; 32], u32>,

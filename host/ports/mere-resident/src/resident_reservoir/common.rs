@@ -30,6 +30,8 @@ pub enum History {
 pub struct OwnerCoverage {
     pub domain: String,
     pub history: History,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -221,9 +223,12 @@ impl ReservoirEndpoint {
                 && store.allows_record(record.id, app.as_str())
                 && routes.may_list(record, app)
             {
+                let (detail, missing) = routes.history_detail(record).await;
+                incomplete |= missing;
                 owners.push(OwnerCoverage {
                     domain: record.domain.to_string(),
                     history: routes.history_mode(record).await,
+                    detail,
                 });
             }
             match self.disclose(store, record, None).await {

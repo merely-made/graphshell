@@ -67,6 +67,43 @@ impl MereRoutes {
         grants.permits(app, &route).is_ok()
     }
 
+    pub(crate) async fn history_detail(&self, record: &MereRecord) -> (Option<String>, bool) {
+        if let Some(reason) = self.inner.carry_failures.lock().await.get(&record.id) {
+            return (Some((*reason).to_owned()), true);
+        }
+        let Some(blobs) = &self.inner.domain_blobs else {
+            return (None, false);
+        };
+        let Some(graph) = self
+            .inner
+            .causal_served
+            .lock()
+            .await
+            .get(&record.route_key())
+            .cloned()
+        else {
+            return (None, false);
+        };
+        if graph.view().await.is_err() {
+            return (None, true);
+        }
+        if graph.transferred().files().next().is_none() {
+            return (None, false);
+        }
+        let Ok(media) = graph.media(blobs).await else {
+            return (None, true);
+        };
+        match media.transfer_status().await {
+            Ok(detail) => (detail, false),
+            Err(_) => (
+                Some(
+                    "Some transferred files are unavailable. Check access to the originals.".into(),
+                ),
+                true,
+            ),
+        }
+    }
+
     /// Only the active owner can establish availability. A personal
     /// preference by itself is never proof of replication or delivery.
     pub async fn history_mode(&self, record: &MereRecord) -> History {

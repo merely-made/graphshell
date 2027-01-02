@@ -100,6 +100,7 @@ async fn native_imports_bind_audience_owner_and_private_version() {
     ));
     let worker = async {
         let mut installed = 0;
+        let mut needs_journal = 2;
         let item = Item {
             key: "source".into(),
             title: "Reading".into(),
@@ -122,15 +123,22 @@ async fn native_imports_bind_audience_owner_and_private_version() {
                 Task::Catalog => Answer::Catalog(vec![item.clone()]),
                 Task::Plan(key, selected) => {
                     assert_eq!(key, item.key);
+                    let unresolved = needs_journal > 0;
+                    if unresolved {
+                        needs_journal -= 1;
+                        assert!(selected.is_empty());
+                    }
+                    let option = if unresolved || selected.iter().any(|s| s == "journal") {
+                        Item { key: "journal".into(), title: "New journal".into() }
+                    } else {
+                        Item { key: "note".into(), title: "Reflection".into() }
+                    };
                     Answer::Plan(Plan {
                         item: item.clone(),
                         version: "v1".into(),
-                        destination: "empty".into(),
+                        destination: if unresolved { String::new() } else { "empty".into() },
                         required: vec!["Sealed draw".into()],
-                        optional: vec![Item {
-                            key: "note".into(),
-                            title: "Reflection".into(),
-                        }],
+                        optional: vec![option],
                         selected,
                         source_node: None,
                     })
@@ -171,7 +179,7 @@ async fn native_imports_bind_audience_owner_and_private_version() {
         });
         macro_rules! ask {
             ($reply:expr) => {
-                d.respond(&f.reservoir, &f.routes, $reply).await
+                Box::pin(d.respond(&f.reservoir, &f.routes, $reply)).await
             };
         }
         macro_rules! click {
@@ -194,6 +202,12 @@ async fn native_imports_bind_audience_owner_and_private_version() {
                 review
             }};
         }
+        let choices = start!();
+        assert_eq!(choices.actions, vec!["Include · New journal"]);
+        assert!(ask!(Some((choices.token, 1))).is_err());
+        let choices = start!();
+        let named = click!(choices, 0);
+        assert!(named.actions.iter().any(|a| a.contains("Approve selected")));
         let review = start!();
         assert!(ask!(Some((review.token, 2))).is_err());
         let review = start!();

@@ -11,6 +11,9 @@ use graphshell_endpoint::{PresentationSource, ProjectionCatalog, ProjectionSourc
 #[path = "personal_meres_fleet.rs"]
 mod fleet;
 
+#[path = "domain_transfer_tests.rs"]
+mod transfer;
+
 const OWNED: &str = "chosen-music";
 
 struct Side {
@@ -21,6 +24,10 @@ struct Side {
 
 impl Side {
     async fn start(root: &Path, device: &Device, sync: bool) -> Self {
+        Self::with_domain(root, device, sync, OWNED).await
+    }
+
+    async fn with_domain(root: &Path, device: &Device, sync: bool, name: &str) -> Self {
         let resident = ResidentReservoir::open(root, device.keys.clone())
             .await
             .unwrap();
@@ -36,7 +43,7 @@ impl Side {
         );
         grants.update(|t| t.serve(ResidentReservoir::route()));
         let owner = DomainRegistration::new(
-            OWNED,
+            name,
             AppId::new("woodshed"),
             "v1",
             Authority::graph(Arc::new(|_, graph| read(graph).map(drop))),
@@ -74,7 +81,7 @@ impl Side {
             .update(|c| c.open(&route, &context("woodshed")))
             .await
             .unwrap();
-        DomainClient::over(open, OWNED, "woodshed".into())
+        DomainClient::over(open, r.domain.as_str(), "woodshed".into())
     }
     async fn facts(&self, r: &MereRecord) -> Reading {
         self.projection(r).await.2
@@ -108,21 +115,21 @@ impl Side {
             .find(|p| p.request.session.0.ends_with(&id.0.to_string()))
             .unwrap()
             .request;
-        let view = endpoint.snapshot(request).unwrap();
-        let bytes = endpoint
-            .resource(ResourceRequest {
+        let mut refresh = true;
+        let (view, bytes) = loop {
+            let view = endpoint.snapshot(request.clone()).unwrap();
+            let result = endpoint.resource(ResourceRequest {
                 session: view.session.clone(),
-                resource: view
-                    .presentation
-                    .offers
-                    .values()
-                    .flatten()
-                    .next()
-                    .unwrap()
-                    .resource,
-            })
-            .unwrap()
-            .bytes;
+                resource: view.presentation.offers.values().flatten().next().unwrap().resource,
+            });
+            match result {
+                Ok(found) => break (view, found.bytes),
+                Err(e) if refresh && e.message == crate::resident_reservoir::STALE_RESOURCE => {
+                    refresh = false;
+                }
+                Err(e) => panic!("read the offered graph: {e}"),
+            }
+        };
         let card: PortableCardV1 = serde_json::from_slice(&bytes).unwrap();
         (
             endpoint,
@@ -186,11 +193,20 @@ async fn additional_home_carries_supported_history_after_opt_in_without_touching
         far.routes.history_mode(&record).await == History::Personal
     })
     .await;
+    let starter = far.routes.seed_starter(&record).await;
     let mut remote = far.client(&record).await;
     until(&mut remote, "opted-in record reaches its owner", |lines| {
         together(lines).unwrap() == Some(kept(&input))
     })
     .await;
+    // Even a starter that sorts first must not displace the source session.
+    let live = remote.lines().await.unwrap();
+    assert_eq!(live.len(), 1);
+    assert_ne!(live[0].id, starter);
+    change(&mut remote, &[("other", "return edit")]).await;
+    let after = remote.lines().await.unwrap();
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0].id, live[0].id);
     drop(remote);
     assert!(
         far.facts(&record)
