@@ -428,9 +428,13 @@ Turnstone uses `controls::places` for the admitted picker, top-level
 queries, opt-in pins and the dedicated workflow activity. A placed group
 uses its original hit regions and member actions. For D41 the profile
 stores rules and the rendered occurrence carries a target witness. Hosts
-resolve it again before dispatch. Native page zoom is per live Read
-session. The browser publishes its own Forme and canvas observations;
-it cannot borrow a native engine's zoom or notebook operations.
+resolve it again before dispatch. Native zoom is per live Read session.
+The browser has a retained reader and a local Knot owner of its own.
+Its dial reflows one showing at the same 17 stops. A browser-local
+clip returns a revision and citation receipt. Pairing for desktop review
+and keeping a private quotation on the Map are separate choices.
+See `turnstone/design_docs/2026-12-31_command_workspaces_plan.md` and
+`turnstone/design_docs/2026-12-30_authoring_commands_plan.md`.
 
 The local graph in `controls::workflows` is shared. D26's three views
 edit stable sites, explicit wait edges, Boolean gates, selected inputs
@@ -1477,6 +1481,17 @@ exercise the equivalent adjustable control through the accessibility mirror.
 
 ### C6c. Author buttons and groups
 
+**Turnstone host checks (D41).** Activate a button on a split Read view
+while another view has focus. Check which view reflows and which passage
+reaches the destination, including two views of the same document.
+Keep the source identity and current offer through dispatch. Moving
+focus alone must not redirect an action. Close or replace the showing
+before release and expect refusal. Check script arguments before the
+first effect. A script may request review, never confirm its own write.
+For D71 in Turnstone's synthesis plan, transfer the dial to a real
+secondary presenter or, if blocked, float it in the original tab. Keep
+the workspace writer in the original tab throughout.
+
 **D29.** In Customize, put a command on a surface, create a button and
 assign its action, or duplicate a control where it sits. Offer the same
 choices from the library and in place. A draft can be incomplete. Show
@@ -2500,9 +2515,9 @@ settings and help at adoption.
   icon tools, general inspector, guest lifecycle, resident execution and
   cross-product acceptance remain separate from Turnstone's local UI.
 - 2027-01-01. Turnstone now checks the reusable palette for stable
-  placement IDs and migrates old kept and recent commands. “Open zoom
-  dial” is a native placement, distinct from providing page zoom in a
-  browser engine. 180 focused Windows tests passed. A native private
+  placement IDs and migrates old kept and recent commands. The first
+  dial placement used the native engine. 180 focused Windows tests
+  passed. A native private
   desktop run saved a two-step workflow and opened its read-only replay.
   Packaged Chrome runs covered control gestures inside a pinned pane,
   query placement, all three workflow views, step/resume, export/copy
@@ -2520,3 +2535,23 @@ settings and help at adoption.
   Graphshell address package and explicit Turnstone control mappings.
   Saving from a projection checks the current showing. Running a tool
   and confirming an owner result remain separate common-authoring steps.
+- 2027-01-01. C6b–d in Turnstone: selecting another Read showing from a
+  button carries that showing to zoom and notebook dispatch on both
+  hosts. A subject can be shown twice. Keep the requested percentage
+  for each view, not just the last confirmed scale. Both Settings
+  surfaces edit a Lua definition without placing a button. Browser
+  Settings indexes the reader, local notebook, Connections, command
+  permissions and personal scripts alongside the existing sections.
+  A command with no arguments must not silently discard an argument.
+  In packaged Chrome, pressing the detached dial changed the original
+  reader to 110%. A denied popup floated instead. With two readers,
+  one remained at 110% while the pinned one reached 125%. The notebook
+  owner confirmed one citation for a passage in that same target.
+  A browser presenter forwards input to its writer. It does not gain
+  desktop file authority or ownership of the outer browser's settings.
+  Still host-specific: direct pinned saves on desktop versus browser
+  confirmation, file projects versus browser-local records, and the
+  availability of desktop engine, permission and storage controls.
+  How to expose those differences, browser file exchange and new
+  argument-bearing script operations are open design questions, not
+  decisions under D43. See Turnstone's command workspaces plan.
