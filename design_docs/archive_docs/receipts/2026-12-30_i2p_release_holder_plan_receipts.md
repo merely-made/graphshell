@@ -89,3 +89,23 @@ With Graphshell `main` merged at c0ebd8efe and Murm 781c8acc:
 - `prek run --all-files`: every hook passed.
 
 An earlier try on the same day failed because the disk was full and another program was clearing build folders during the build. Neither failure came from the code.
+
+## 2027-01-02. Live runs with the clock right
+
+Mark set the clock. It was within 3 ms of a public NTP server before run 4 and 0.16 s behind it before run 5. Debug builds, the unmodified router, a holder that does not exist listed first:
+
+| Run | Code | Outbound tunnels built | Outbound builds failed | Result |
+|---|---|---|---|---|
+| 4, 03:23 | Graphshell 9cc4c464e, Murm 781c8acc | 17 | 14 | passed in 282.3 s: tunnels up at 23.7 s, confirmed at 122.0 s, read by Murm at 225.1 s, web page at 279.9 s |
+| 5, 05:01 | Graphshell 9cc4c464e, Murm 7fed0e6 | 15 | 139 | passed in 478.6 s: tunnels up at 128.7 s, confirmed at 393.3 s, read by Murm at 446.2 s, web page at 474.4 s |
+
+Neither run logged a failed accept. In run 5 one accepted stream did not finish Noise setup within its 60 s deadline, and the test still passed. Another program's build ran on the computer throughout run 5, so that run was not on an idle machine.
+
+With Murm `main` merged at d32fbe4, Murm's workspace passes (419 tests) with every hook.
+
+With Graphshell `main` merged at c05204f35, every I2P test passes, but `mere-resident`'s two suites and `prek run --all-files` do not fully pass:
+
+- `registered_domain_validator_survives_ownership_and_refuses_complete_batches` fails in both suites. It expects four projections and `main` now offers a fifth, for local media. This branch changes neither file.
+- `coop_takes_joined_machines_and_stops_for_removed_ones` failed once in the `i2p,tor` suite because its store was still open in another handle. It passed in the plain suite and in 13 of 13 runs on its own, so it is probably a timing fault.
+- The `house patches` hook reports that two patch tables lack rows Mere has since added. This branch does not change those rows.
+- One build stopped with "can't find crate `mere_resident`", with the disk nearly full. The next build of the same code worked.
