@@ -33,7 +33,7 @@ This is the canonical index of this repository's active design documents (`DOC_P
 
 ### Implementation strategy (`graphshell_docs/implementation_strategy/`)
 
-- [I2P release receiving and web serving in Djinn](graphshell_docs/implementation_strategy/2026-12-30_i2p_release_holder_plan.md): **built on branch `i2p-in-djinn`, not merged, 2026-12-31**. Shared embedded or external SAMv3 I2P router with healthy backoff reset, unassociated holder and web destinations, address-hiding web rule, and `mi2p1.` publishing in `mere-resident` and `release-gateway`.
+- [I2P release receiving and web serving in Djinn](graphshell_docs/implementation_strategy/2026-12-30_i2p_release_holder_plan.md): **built on branch `i2p-in-djinn`, not merged, 2027-01-01**. Shared embedded or external SAMv3 I2P router with healthy backoff reset, unassociated holder and web destinations, address-hiding web rule, and `mi2p1.` publishing in `mere-resident` and `release-gateway`.
 - [Personal Meres in applications](graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md): physical mesh verification, app selection, links and joint tools.
 - [Common authoring components](graphshell_docs/implementation_strategy/2026-12-29_common_authoring_plan.md): typed authoring worlds, scoped proposals and owner outcomes.
 

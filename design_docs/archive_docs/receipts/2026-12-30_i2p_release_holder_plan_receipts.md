@@ -79,3 +79,13 @@ Three NTP servers put the computer's clock 21.8 s ahead. Windows last ran its ti
 The diagnostic run used a scratch copy of Emissary 0928cf3 whose only change subtracts 21.84 s from the system time. It is evidence for the cause and does not count as a pass of the final code. All 3 streams that reached the holder's ticket were accepted, each finished Noise setup in 1.8 to 2.3 s, and no accept failed, so the live runs do not show the accept-loop fault happening.
 
 The clock's offset during runs 3 to 8 of 2026-12-31 was not measured, so it may or may not explain them.
+
+### Suites on the merged code
+
+With Graphshell `main` merged at c0ebd8efe and Murm 781c8acc:
+
+- `cargo test -p mere-resident`: 434 unit tests and 85 integration tests passed.
+- `cargo test -p mere-resident --features i2p,tor`: 435 unit tests and 107 integration tests passed.
+- `prek run --all-files`: every hook passed.
+
+An earlier try on the same day failed because the disk was full and another program was clearing build folders during the build. Neither failure came from the code.
