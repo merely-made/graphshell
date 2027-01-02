@@ -315,3 +315,58 @@ mod failure_wire {
         }
     }
 }
+
+impl SessionOpened {
+    /// A gate can narrow what was requested. The owner must also
+    /// advertise support. An echoed Open alone cannot upgrade a session.
+    pub fn negotiate(&mut self, requested: ProtocolVersion) -> Result<(), String> {
+        let fail = || "incompatible projection protocol".to_string();
+        let mut version = requested.common(self.version).ok_or_else(fail)?;
+        if self.descriptor.projections.is_empty() {
+            version = version.common(ProtocolVersion::V1).ok_or_else(fail)?;
+        }
+        for offer in &self.descriptor.projections {
+            version = version.common(offer.request.version).ok_or_else(fail)?;
+        }
+        self.version = version;
+        self.descriptor.at_version(version)
+    }
+
+    pub fn check_version(&self, requested: ProtocolVersion) -> Result<(), String> {
+        if self.version.common(requested) != Some(self.version)
+            || self
+                .descriptor
+                .projections
+                .iter()
+                .any(|p| p.request.version != self.version)
+            || self.version == ProtocolVersion::V1_4 && self.descriptor.projections.is_empty()
+        {
+            return Err("projection agreement disagrees with descriptor".into());
+        }
+        Ok(())
+    }
+}
+
+impl EndpointDescriptor {
+    pub fn at_version(&mut self, version: ProtocolVersion) -> Result<(), String> {
+        for offer in &mut self.projections {
+            if offer.request.version.common(version) != Some(version) {
+                return Err("projection version unavailable".into());
+            }
+            offer.request.version = version;
+        }
+        Ok(())
+    }
+}
+
+impl ResumeReply {
+    pub fn agrees(&self, version: ProtocolVersion, session: &ProjectionSession) -> bool {
+        match self {
+            Self::Current(ack) => &ack.session == session,
+            Self::Diffs(ds) => ds
+                .iter()
+                .all(|d| d.version == version && &d.session == session),
+            Self::Snapshot(s) => s.version == version && &s.session == session,
+        }
+    }
+}

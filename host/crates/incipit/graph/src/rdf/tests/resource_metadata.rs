@@ -124,7 +124,7 @@ fn resource_metadata_canonical_subjects_affirmative_types_and_reifiers() {
         quads
             .iter()
             .any(|quad| quad.predicate.as_str() == SKOS_PREF_LABEL
-                && quad.object == Literal::new_simple_literal("Cat").into())
+                && quad.object == Term::Literal(Literal::from("Cat")))
     );
     #[cfg(feature = "query")]
     {
@@ -253,15 +253,9 @@ fn envelope_keeps_paired_definition_and_literal_assertions_with_exact_handles() 
     let mut quads = Vec::new();
     for (predicate, object) in [
         (RDF_TYPE, NamedNode::new_unchecked(SKOS_CONCEPT).into()),
-        (
-            SKOS_PREF_LABEL,
-            Literal::new_simple_literal("Paired").into(),
-        ),
+        (SKOS_PREF_LABEL, Literal::from("Paired").into()),
         (mere::PROV_WAS_ATTRIBUTED_TO, owner.clone().into()),
-        (
-            "urn:predicate:ordinary",
-            Literal::new_simple_literal("value").into(),
-        ),
+        ("urn:predicate:ordinary", Literal::from("value").into()),
     ] {
         push_quad(
             &mut quads,
@@ -274,7 +268,7 @@ fn envelope_keeps_paired_definition_and_literal_assertions_with_exact_handles() 
     let pairs: [(&str, Term, [&str; 2]); 3] = [
         (
             SKOS_PREF_LABEL,
-            Literal::new_simple_literal("Paired").into(),
+            Literal::from("Paired").into(),
             ["", "label\nopaque"],
         ),
         (
@@ -284,7 +278,7 @@ fn envelope_keeps_paired_definition_and_literal_assertions_with_exact_handles() 
         ),
         (
             "urn:predicate:ordinary",
-            Literal::new_simple_literal("value").into(),
+            Literal::from("value").into(),
             ["ordinary opaque", "00000000-0000-0000-0000-000000000002"],
         ),
     ];

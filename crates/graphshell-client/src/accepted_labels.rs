@@ -38,14 +38,19 @@ impl AcceptedLabelChange {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct AcceptedLabels {
+    forward: Vec<usize>,
     instances: BTreeMap<PresentationKey, Vec<InstanceId>>,
     pub(crate) update: Option<AcceptedLabelUpdate>,
 }
 
 impl AcceptedLabels {
-    pub(crate) fn new(presentation: &PresentationManifest) -> Self {
+    pub(crate) fn new(mounted: &crate::MountedScene) -> Self {
         let mut labels = Self::default();
-        for binding in &presentation.bindings {
+        labels
+            .forward
+            .resize(mounted.scene.tables.items.len(), usize::MAX);
+        for (at, binding) in mounted.presentation.bindings.iter().enumerate() {
+            labels.forward[binding.instance.0 as usize] = at;
             labels
                 .instances
                 .entry(binding.key.clone())
@@ -137,6 +142,34 @@ impl LabelChanges {
                 return;
             }
             keys.insert(key.clone());
+        }
+    }
+}
+
+impl crate::ClientState {
+    /// Borrow this showing's definitions. The index is built only after
+    /// validation and never grows from a requested instance number.
+    pub fn offers_for(
+        &self,
+        session: &ProjectionSession,
+        instance: InstanceId,
+    ) -> Option<&[chirograph::SharedOffer]> {
+        let mounted = self.mounted(session)?;
+        let at = *self.labels.get(session)?.forward.get(instance.0 as usize)?;
+        let key = &mounted.presentation.bindings.get(at)?.key;
+        mounted.presentation.offers.get(key).map(Vec::as_slice)
+    }
+}
+
+impl Clone for crate::AccessibleItem {
+    fn clone(&self) -> Self {
+        Self {
+            instance: self.instance,
+            label: self.label.clone(),
+            role: self.role,
+            actions: self.actions.share(),
+            local_actions: self.local_actions.clone(),
+            stands_in_for: self.stands_in_for,
         }
     }
 }

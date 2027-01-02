@@ -87,3 +87,67 @@ E3 reworked under D206 on Graphshell `ab16d9d7`: D7's resident wiring removed, r
 `chirograph::keyframe_reply`. `cargo test -p scenotime -p chirograph -p graphshell-client`: exit 0;
 `cargo test -p graphshell-host --features mere-host --lib`: exit 0, 80 passed; `cargo test -p
 mere-resident --lib` against distillery main `d9a45cc`, fresh resolve: exit 0, 323 passed.
+
+## 2027-01-01 Published-source checks
+
+T-PC, Rust 1.101.0, Graphshell e4a8b660 plus the migration, then the
+documentation-only f33eeef4. Fresh resolutions against Mere f78f1f47,
+Oxigraph 7c342cdc and Rudof 81cd57ef. Host lock 2f97afb1, 1,262 packages.
+The 20 workspace checks include the browser and WASI guests. Refreshed
+settings after Cambium 84394d7a. Four guests build independently against
+published Graphshell contracts and use the checkout contracts when
+embedded. Verified both sets and all ten nested release builds
+(fgg119a, fg120a, fse120a, fc120c, ct120d). The first repeat observer
+selected an authority build without the fixture. The repeat checked
+fresh build output for each fixture and the resulting lock contents.
+
+gst120a: 25 pinned host and service tests, 88 with the Mere host,
+26 with defaults. Graph and RDF trail: 574 with query, 544 without.
+Five ignored in each (two timing tests, two process helpers and a
+fixture writer). With the compiled WASI components the authoring host
+and owner libraries passed 11 and 10 including all opt-in tests.
+The places library has no unit tests. Domain-store passed eight;
+explicitly exercising its ninth test, with two local owners and a
+compiled guest, failed on resident attachment before the edit
+(jt120a). The app broker asked for 1.0 and the reservoir returned 1.3.
+
+The same refusal reproduced independently in res120a. Three of four
+two-process tests failed, as did both validation tests, including
+the encrypted first device. The projection door's five library tests
+passed. The refusal is in the session agreement, before validation.
+See AppBrokerClient::open_session in graphshell-door/src/projection.rs,
+ReservoirEndpoint::snapshot in mere-resident/src/resident_reservoir.rs
+and the version check in graphshell-host/src/session_loop.rs.
+
+## 2027-01-01 Resident agreement with the published RDF suppliers
+
+T-PC, f33eeef4 with the migration and stack components D32. The
+[Windows checks](2026-12-29_stack_components_plan_receipts.md#2027-01-01-resident-agreement)
+used the earlier RDF resolution. The following used the public sources
+recorded above. The original failures remain in jt120a and res120a.
+
+- res123a. Four two-process tests, two validation tests and seven
+  status tests passed. Three child entry points were ignored at top
+  level. One child printed an additional test summary. All seven
+  projection-door tests passed.
+- lib123a. Resident library 429 passed, 11 ignored (browser servers,
+  private restore, physical peers and timing). This includes the
+  reservoir and live resume matrix for offers 1.0 through 1.4 and
+  the identity carrier refusal followed by a successful 1.0 read.
+  Four endpoint projection tests passed.
+- j123a and jt123a. Rebuilt the WASI tools and release line endings
+  with unchanged locks. With authoring_joint.wasm 282e8d8a all nine
+  places tests passed, including component_reviews_two_real_local_offers.
+  The authoring host and owners passed all 21 tests including opt-ins.
+- gst123a and ct123a. All ten nested release guests built again
+  (4 app, 1 authority, 2 document, 2 mod, 1 block). The four roots
+  that bind local contracts matched their standalone controls for
+  all other checked sources. All 20 lock digests held. The default
+  host passed 26 tests. The places library has no unit tests.
+  The eight opt-in owner tests and the joint places test omitted
+  by the default run passed separately in jt123a.
+- The pinned host and service checks passed 25 tests, and 88 with
+  the Mere host. Graph and RDF trail passed 574 with query and 544
+  without, with the same five exclusions in each. native123a passed
+  112 host tests, including refusal of a newer request and both a
+  snapshot and a resume from a producer ignoring an older agreement.

@@ -3,6 +3,7 @@ resolver = "3"
 members = ["trim-bytes", "trim-tree", "withdraw", "shift", "joint"]
 
 [workspace.package]
+rust-version = "1.101"
 version = "0.1.0"
 edition = "2024"
 license = "MPL-2.0"

@@ -33,7 +33,7 @@ async fn transfer(
     source: Source,
     expected: usize,
     reader: Reader,
-) -> Result<Vec<u8>, &'static str> {
+) -> Result<chirograph::budget::Reserved<Vec<u8>>, &'static str> {
     let (client, server) = duplex(CAPACITY);
     let produced = source.produced.clone();
     let paced = source.paced;
@@ -81,7 +81,8 @@ async fn transfer(
         let Reader::Bounded(limit) = reader else {
             return Err("cancelled");
         };
-        fixture::stage(body, completion, io, expected, limit, None).await
+        let budget = chirograph::budget::Budget::new(256 * 1024 * 1024);
+        fixture::stage(&budget, body, completion, io, expected, limit, None).await
     };
     let outcome = receive.await;
     let sent = server.await.unwrap();
@@ -102,7 +103,8 @@ async fn paced_stream_stages_until_verified_completion() {
         assert!(n > MAX_VALUE);
         use Reader::{Bounded, CancelWhileStalled};
         let good = transfer(source(data.clone()), n, Bounded(n)).await.unwrap();
-        assert_eq!(good, data.as_ref());
+        assert_eq!(good.charged(), n);
+        assert_eq!(good.as_slice(), data.as_ref());
         println!("{n} sealed bytes delivered");
         let mut bad = data.to_vec();
         bad[n - 1] ^= 1;
@@ -173,7 +175,7 @@ async fn sealed_values_cross_the_inline_and_staging_boundaries() {
             if n > limit {
                 assert_eq!(result.unwrap_err(), "budget");
             } else {
-                assert_eq!(result.unwrap(), data.as_ref());
+                assert_eq!(result.unwrap().as_slice(), data.as_ref());
             }
         }
     }

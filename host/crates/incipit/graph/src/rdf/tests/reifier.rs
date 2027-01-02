@@ -11,7 +11,7 @@ use mere::{
 use oxrdf::{Quad, Term, Triple};
 
 fn reifier_quads(iri: &str) -> Vec<Quad> {
-    let reifier = NamedNode::new(iri).unwrap();
+    let reifier = NamedNode::new(iri.to_owned()).unwrap();
     let scope = NamedNode::new(GRAPH_SCOPE_USER).unwrap();
     let subject = NamedNode::new("https://source.test/").unwrap();
     let predicate = NamedNode::new("https://example.test/claims").unwrap();
@@ -54,7 +54,7 @@ fn valid_legacy_ids_keep_their_iris_and_exact_handles() {
     ] {
         let iri = statement_reifier_id(id);
         assert_eq!(iri, format!("{LEGACY_PREFIX}{id}"));
-        assert!(NamedNode::new(&iri).is_ok());
+        assert!(NamedNode::new(iri.clone()).is_ok());
         assert_eq!(statement_id_from_reifier(&iri), Ok(Some(id.to_string())));
     }
 }
@@ -72,7 +72,7 @@ fn unsafe_handles_have_distinct_reversible_valid_reifier_iris() {
     let mut seen = std::collections::HashSet::new();
     for id in handles {
         let iri = statement_reifier_id(id);
-        assert!(NamedNode::new(&iri).is_ok());
+        assert!(NamedNode::new(iri.clone()).is_ok());
         assert!(
             seen.insert(iri.clone()),
             "different handles must not collide"

@@ -508,3 +508,8 @@ outcome. D1 to D13 are in answer order.
 - 2027-01-01: linked the separate P6a browser checks. The
   [local measurements](../../archive_docs/receipts/2026-12-29_stack_components_plan_receipts.md#2027-01-01-projection-vocabulary-and-host-costs)
   use a diagnostic host, not a new released payload.
+- 2027-01-01: [P6a comparison](../../archive_docs/receipts/2026-12-29_stack_components_plan_receipts.md#2027-01-01-p6a-implementation)
+  now uses the 1.4 reader, a shared reservation and one immutable source.
+  Projection and document hosts read the endpoint's tracked WIT directly.
+  The browser receiver verifies privately; native mounting and accessibility
+  have separate measurements.

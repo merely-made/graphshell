@@ -54,7 +54,9 @@ impl ProjectionCatalog for StubEndpoint {
 impl ProjectionSource for StubEndpoint {
     type Error = StubError;
     fn snapshot(&mut self, _: ProjectionRequest) -> Result<ProjectionSnapshot, StubError> {
-        Err(StubError)
+        // Deliberately ignores the negotiated version, like an old producer.
+        let mut source = crate::live_endpoint::LiveEndpoint::new();
+        source.snapshot(source.request()).map_err(|_| StubError)
     }
 }
 
@@ -203,7 +205,11 @@ async fn run_with(
 
     let mut session = admitted(server);
     let mut endpoint = StubEndpoint;
-    let mut resume = |_: &mut StubEndpoint, _: ResumeRequest| Err("no resume".to_string());
+    let mut resume = |ep: &mut StubEndpoint, _: ResumeRequest| {
+        ep.snapshot(crate::live_endpoint::LiveEndpoint::new().request())
+            .map(|s| ResumeReply::Snapshot(Box::new(s)))
+            .map_err(|e| e.to_string())
+    };
     let summary = serve_admitted_session(
         &mut session,
         &authority(),
@@ -235,6 +241,30 @@ async fn open_is_answered_because_this_carrier_authenticated_its_peer() {
             );
         },
         other => panic!("expected Opened, got {other:?}"),
+    }
+    assert_eq!(summary.end, SessionEnd::Closed);
+}
+
+#[tokio::test]
+async fn a_legacy_agreement_refuses_newer_requests_and_uncooperative_producers() {
+    let newer = crate::live_endpoint::LiveEndpoint::new().request();
+    let mut older = newer.clone();
+    older.version = ProtocolVersion { major: 1, minor: 0 };
+    let cursor = ResumeRequest::new(older.session.clone(), SceneEpoch(0), Revision(0));
+    let script = [
+        open_request(1),
+        request(2, CarrierRequestBody::Snapshot(newer)),
+        request(3, CarrierRequestBody::Snapshot(older)),
+        request(4, CarrierRequestBody::Resume(cursor)),
+        request(5, CarrierRequestBody::Close),
+    ]
+    .concat();
+    let (responses, summary) = run(&script, RevocationLedger::default()).await;
+    for (reply, expected) in responses[1..4].iter().zip(["snapshot", "snapshot", "resume"]) {
+        assert_eq!(
+            reply.body.as_ref().unwrap_err().message,
+            format!("{expected} outside agreement")
+        );
     }
     assert_eq!(summary.end, SessionEnd::Closed);
 }

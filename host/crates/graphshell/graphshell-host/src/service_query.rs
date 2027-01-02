@@ -18,7 +18,8 @@ fn grant(address: &str) -> Result<Grant, String> {
     {
         return Err("Use an HTTP(S) endpoint without credentials or a fragment".into());
     }
-    Grant::new(NamedNode::new(address).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    Grant::new(NamedNode::new(address.to_owned()).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())
 }
 
 impl Permissions {
@@ -42,7 +43,7 @@ impl Permissions {
 
     pub fn share(&mut self, address: &str, name: &str) -> Result<(), String> {
         let name = name.strip_prefix('?').unwrap_or(name);
-        Variable::new(name).map_err(|e| e.to_string())?;
+        Variable::new(name.to_owned()).map_err(|e| e.to_string())?;
         self.0
             .get_mut(address)
             .ok_or("sharing values requires an endpoint grant")?
@@ -75,7 +76,7 @@ impl Permissions {
         for (server, values) in self.entries() {
             let names = values
                 .iter()
-                .map(|v| Variable::new(v.as_str()))
+                .map(|v| Variable::new(v.clone()))
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(|e| e.to_string())?;
             options.grants.push(grant(server)?.with_values(names));
@@ -186,6 +187,8 @@ mod tests {
             assert!(permissions.allow(address).is_err());
         }
         permissions.allow(server).unwrap();
+        assert!(permissions.share(server, "?not a variable").is_err());
+        assert!(permissions.entries().next().unwrap().1.is_empty());
         permissions.share(server, "?value").unwrap();
         let data = mere::dataset::IndexedDataset::from_quads(std::iter::empty());
         let query = "SELECT ?value { SERVICE <https://data.example/query> { ?value ?p ?o } }";

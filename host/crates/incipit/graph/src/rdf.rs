@@ -4,9 +4,9 @@ use mere::projection::{
     resource_sources, resource_withdrawn_reifier_quads,
 };
 use mere::{
-    ProjectionKey, ProjectionSource, RDF_TYPE, RdfSource, SourceQuads, SCHEMA_KEYWORDS, SCHEMA_NAME, graph_name_for_scope,
-    property_literal, push_quad, push_semantic_statement_metadata_quads,
-    push_statement_metadata_quads,
+    ProjectionKey, ProjectionSource, RDF_TYPE, RdfSource, SCHEMA_KEYWORDS, SCHEMA_NAME,
+    SourceQuads, graph_name_for_scope, property_literal, push_quad,
+    push_semantic_statement_metadata_quads, push_statement_metadata_quads,
 };
 use oxrdf::{GraphName, Literal, NamedNode, Quad};
 use uuid::Uuid;
@@ -19,13 +19,13 @@ use crate::types::GraphScope;
 mod apply;
 mod refresh;
 mod since;
-pub use refresh::touched_sources;
-pub use since::{HeldIndex, StatementsKey};
 #[cfg(not(target_arch = "wasm32"))]
 pub use apply::{
     ApplyOutcome, apply_contribution, apply_contribution_with_identity, apply_import,
     apply_import_with_identity,
 };
+pub use refresh::touched_sources;
+pub use since::{HeldIndex, StatementsKey};
 
 pub fn node_id(node: &Node) -> String {
     let url = node.primary_address().as_url_str();
@@ -54,7 +54,7 @@ fn node_direct_quads(graph: &Graph, key: NodeKey, node: &Node) -> Vec<Quad> {
     types.sort_unstable();
     types.dedup();
     for ty in types {
-        if let Ok(ty) = NamedNode::new(ty) {
+        if let Ok(ty) = NamedNode::new(ty.to_owned()) {
             push_quad(
                 &mut quads,
                 &subject,
@@ -71,7 +71,7 @@ fn node_direct_quads(graph: &Graph, key: NodeKey, node: &Node) -> Vec<Quad> {
             &mut quads,
             &subject,
             SCHEMA_NAME,
-            Literal::new_simple_literal(node.title.as_str()).into(),
+            Literal::from(node.title.clone()).into(),
             &GraphScope::Default,
         );
     }
@@ -82,7 +82,7 @@ fn node_direct_quads(graph: &Graph, key: NodeKey, node: &Node) -> Vec<Quad> {
             &mut quads,
             &subject,
             SCHEMA_KEYWORDS,
-            Literal::new_simple_literal(tag).into(),
+            Literal::from(tag.to_owned()).into(),
             &GraphScope::Default,
         );
     }
@@ -291,7 +291,9 @@ impl RdfSource for Graph {
     }
 
     fn sources(&self) -> Option<Vec<ProjectionSource>> {
-        let nodes = self.nodes().map(|(_, node)| ProjectionSource::Node(node.id));
+        let nodes = self
+            .nodes()
+            .map(|(_, node)| ProjectionSource::Node(node.id));
         Some(nodes.chain(resource_sources(&self.resources)).collect())
     }
 
@@ -305,7 +307,7 @@ impl RdfSource for Graph {
         let node = self.get_node(key)?;
         let subject = node_id(node);
         let mut withdrawn = Vec::new();
-        if let Ok(from) = NamedNode::new(subject.as_str()) {
+        if let Ok(from) = NamedNode::new(subject.clone()) {
             for (_, _, to, payload) in self.surface_outgoing_relation_buckets(key) {
                 let target = self.get_node(to).map(node_id);
                 if let Some(Ok(target)) = target.map(NamedNode::new) {

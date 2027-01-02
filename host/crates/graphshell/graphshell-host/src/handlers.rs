@@ -9,10 +9,11 @@ pub const INSPECT_HANDLER: &str = "graphshell.inspect";
 pub const ATTACHED_BROWSER_HANDLER: &str = "browser.attached";
 
 pub fn inspect_handler() -> HandlerOffer {
+    let declaration = declared("graphshell:inspect-address");
     HandlerOffer {
         id: INSPECT_HANDLER.into(),
-        label: "Inspect in Graphshell".into(),
-        explanation: "Keep the address in the graph portal.".into(),
+        label: declaration.label.clone(),
+        explanation: declaration.meaning.clone(),
         address_kinds: vec![
             AddressKind::Http,
             AddressKind::File,
@@ -25,10 +26,11 @@ pub fn inspect_handler() -> HandlerOffer {
 }
 
 pub fn attached_browser_handler() -> HandlerOffer {
+    let declaration = declared("graphshell:open-attached");
     HandlerOffer {
         id: ATTACHED_BROWSER_HANDLER.into(),
-        label: "Open in this browser".into(),
-        explanation: "Open this web address in a new tab of the browser Graphshell runs in.".into(),
+        label: declaration.label.clone(),
+        explanation: declaration.meaning.clone(),
         address_kinds: vec![AddressKind::Http],
     }
 }
@@ -125,10 +127,11 @@ fn is_loopback(host: &url::Host<&str>) -> bool {
 }
 
 pub fn web_browser_handler() -> HandlerOffer {
+    let declaration = declared("graphshell:open-default");
     HandlerOffer {
         id: SYSTEM_DEFAULT_HANDLER.into(),
-        label: "Open in browser".into(),
-        explanation: "Open this web address in this device’s default browser after the owner accepts the request.".into(),
+        label: declaration.label.clone(),
+        explanation: declaration.meaning.clone(),
         address_kinds: vec![AddressKind::Http],
     }
 }
@@ -175,7 +178,90 @@ pub struct HandlerRegistry {
     offers: Vec<HandlerOffer>,
 }
 
+/// Offline data travels beside the WIT source; a role is not a command.
+pub fn address_declarations() -> &'static hest::declarations::Package {
+    static PACKAGE: std::sync::OnceLock<hest::declarations::Package> = std::sync::OnceLock::new();
+    PACKAGE.get_or_init(|| {
+        serde_json::from_str(include_str!(
+            "../../../../../crates/graphshell-endpoint/wit/declarations.json"
+        ))
+        .expect("checked address declarations")
+    })
+}
+
+fn declared(id: &str) -> &'static hest::declarations::Declaration {
+    address_declarations()
+        .declarations
+        .iter()
+        .find(|d| d.operation.id == id)
+        .expect("built-in operation")
+}
+
+/// Build the public, offline catalog before admitting any handler.
+pub fn address_catalog() -> Result<hest::declarations::Catalog, hest::declarations::Refusal> {
+    use hest::declarations::{Catalog, Kind};
+    let mut c = Catalog::default();
+    c.publish(address_declarations().clone(),"graphshell","graphshell",|s|{
+        s.wit.as_deref()==Some("mere:script/projection-session@0.1.0#session.intent")
+        && s.subjects.len()==1 && s.subjects[0].kind=="graphshell.address/v1"
+        && s.subjects[0].role=="source" && s.subjects[0].min==1 && s.subjects[0].max==Some(1)
+        && matches!(&s.kind,Kind::Command{input,result,effect:hest::EffectClass::ExternalEffect,destructive:false}
+            if input==OPEN_ADDRESS_SCHEMA && result.as_deref()==Some("mere:script/projections@0.1.0#intent-result"))
+    })?;
+    Ok(c)
+}
+
+impl HandlerOffer {
+    fn declaration(&self) -> Option<&'static hest::declarations::Declaration> {
+        let id = match self.id.as_str() {
+            INSPECT_HANDLER if *self == inspect_handler() => "graphshell:inspect-address",
+            SYSTEM_DEFAULT_HANDLER if *self == web_browser_handler() => "graphshell:open-default",
+            ATTACHED_BROWSER_HANDLER if *self == attached_browser_handler() => {
+                "graphshell:open-attached"
+            },
+            _ => return None,
+        };
+        Some(declared(id))
+    }
+    /// The host supplies its admitted generation. Installs no rights.
+    pub fn register(
+        &self,
+        catalog: &mut hest::declarations::Catalog,
+        generation: u64,
+    ) -> Result<hest::declarations::Provider, hest::declarations::Refusal> {
+        use hest::declarations::{Provider, Refusal, Version};
+        let op = self.declaration().ok_or(Refusal::Missing)?;
+        let claim = Provider {
+            key: self.id.clone(),
+            implementation: Version::FIRST,
+            generation,
+            operation: op.operation.clone(),
+            signature: op.signature.clone(),
+        };
+        catalog.implement(claim.clone())?;
+        Ok(claim)
+    }
+}
+
 impl HandlerRegistry {
+    pub fn shared_actions(
+        &self,
+        kind: AddressKind,
+        version: chirograph::ProtocolVersion,
+    ) -> chirograph::SharedActions {
+        let mut actions = chirograph::SharedActions::from(self.actions_for(kind));
+        if version == chirograph::ProtocolVersion::V1_4 {
+            for (index, handler) in self.offers_for(kind).enumerate() {
+                let Some(op) = handler.declaration() else {
+                    continue;
+                };
+                actions
+                    .link(index, op.operation.clone())
+                    .expect("qualified owner operation");
+            }
+        }
+        actions
+    }
     pub fn new(offers: Vec<HandlerOffer>) -> Self {
         Self { offers }
     }
@@ -296,4 +382,33 @@ mod tests {
                 .supports(AddressKind::Unknown)
         );
     }
+}
+
+#[cfg(test)]
+#[test]
+fn same_role_different_meanings_must_be_admitted_separately() {
+    let mut c = address_catalog().unwrap();
+    let inspect = inspect_handler();
+    let open = web_browser_handler();
+    let a = inspect.register(&mut c, 1).unwrap();
+    let b = open.register(&mut c, 1).unwrap();
+    assert_eq!(a.signature, b.signature);
+    assert_ne!(a.operation, b.operation);
+    let registry = HandlerRegistry::new(vec![open.clone(), inspect.clone()]);
+    let actions = registry.shared_actions(AddressKind::Http, chirograph::ProtocolVersion::V1_4);
+    assert!(
+        actions
+            .verified(0, &c, &a, &inspect.advertised_action())
+            .is_none()
+    );
+    assert!(
+        actions
+            .verified(1, &c, &a, &inspect.advertised_action())
+            .is_some()
+    );
+    assert!(
+        !registry
+            .shared_actions(AddressKind::Http, chirograph::ProtocolVersion::V1)
+            .has_links()
+    );
 }

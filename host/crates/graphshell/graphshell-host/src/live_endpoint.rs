@@ -213,11 +213,13 @@ impl ProjectionSource for LiveEndpoint {
     type Error = LiveEndpointError;
 
     fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, Self::Error> {
-        if request.session != self.session {
+        if request.session != self.session
+            || request.version.common(ProtocolVersion::V1) != Some(request.version)
+        {
             return Err(LiveEndpointError::WrongSession);
         }
         Ok(ProjectionSnapshot {
-            version: ProtocolVersion::V1,
+            version: request.version,
             session: self.session.clone(),
             scene: SceneSnapshot::from_dense(EPOCH, self.revision, self.scene.clone())
                 .expect("the live fixture scene is always valid"),
@@ -251,13 +253,24 @@ impl ResumableProjectionSource for LiveEndpoint {
     type Error = LiveEndpointError;
 
     fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, Self::Error> {
-        if request.session != self.session {
+        self.resume_at(request, ProtocolVersion::V1)
+    }
+
+    fn resume_at(
+        &mut self,
+        request: ResumeRequest,
+        version: ProtocolVersion,
+    ) -> Result<ResumeReply, Self::Error> {
+        if request.session != self.session || version.common(ProtocolVersion::V1) != Some(version) {
             return Err(LiveEndpointError::WrongSession);
         }
         if request.epoch != EPOCH {
-            return Ok(ResumeReply::Snapshot(Box::new(
-                self.snapshot(self.request())?,
-            )));
+            return Ok(ResumeReply::Snapshot(Box::new(self.snapshot(
+                ProjectionRequest {
+                    version,
+                    ..self.request()
+                },
+            )?)));
         }
         if request.revision == self.revision {
             return Ok(ResumeReply::Current(ProjectionAck {
@@ -270,12 +283,18 @@ impl ResumableProjectionSource for LiveEndpoint {
             .history
             .iter()
             .filter(|diff| diff.scene.base >= request.revision)
-            .cloned()
+            .map(|diff| ProjectionDiff {
+                version,
+                ..diff.clone()
+            })
             .collect();
         if diffs.is_empty() || diffs[0].scene.base != request.revision {
-            return Ok(ResumeReply::Snapshot(Box::new(
-                self.snapshot(self.request())?,
-            )));
+            return Ok(ResumeReply::Snapshot(Box::new(self.snapshot(
+                ProjectionRequest {
+                    version,
+                    ..self.request()
+                },
+            )?)));
         }
         Ok(ResumeReply::Diffs(diffs))
     }
@@ -374,7 +393,7 @@ impl LiveEndpoint {
                 }),
                 PresentationChange::ReplaceOffers {
                     key,
-                    offers: vec![offer(&label)],
+                    offers: vec![offer(&label).into()],
                 },
             ],
             status: Some(SessionStatus::Live),
@@ -432,6 +451,14 @@ impl ResumableProjectionSource for SharedLiveEndpoint {
 
     fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, Self::Error> {
         self.with(|endpoint| endpoint.resume(request))
+    }
+
+    fn resume_at(
+        &mut self,
+        request: ResumeRequest,
+        version: ProtocolVersion,
+    ) -> Result<ResumeReply, Self::Error> {
+        self.with(|endpoint| endpoint.resume_at(request, version))
     }
 }
 

@@ -1,5 +1,5 @@
 [package]
-rust-version = "1.97.1"
+rust-version = "1.101"
 name = "graphshell-host"
 version = "0.0.2"
 edition.workspace = true
@@ -132,7 +132,7 @@ clip = [
 test-support = ["mere-host"]
 
 [dependencies]
-oxrdf = { version = "0.3", optional = true }
+oxrdf = { workspace = true, optional = true }
 accesskit.workspace = true
 uxtree.workspace = true
 ostiary = { workspace = true, optional = true }
@@ -149,6 +149,7 @@ notochord = { workspace = true, optional = true }
 personae = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde_json.workspace = true
+hest.workspace = true
 thiserror = { version = "2", optional = true }
 getrandom = { version = "0.4", optional = true }
 webrtc-carrier = { workspace = true, optional = true }
@@ -207,7 +208,16 @@ layout_dom_api.workspace = true
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "test-util", "time"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+cambium.workspace = true
+cambium-desktop.workspace = true
+mere-places = { path = "../../views/mere-places" }
+png = "0.18"
 mere = { workspace = true }
+
+[[test]]
+name = "coop_viewers"
+harness = false
+required-features = ["coop", "test-signer"]
 
 [[test]]
 name = "webrtc_join_loopback"

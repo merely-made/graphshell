@@ -160,11 +160,25 @@ async fn browser_carrier_delivers_public_identity_cards_and_a_lock() {
         ))
         .await
         .unwrap();
-    assert!(matches!(opened.body, Ok(CarrierResponseBody::Opened(_))));
+    let Ok(CarrierResponseBody::Opened(opened)) = opened.body else {
+        panic!("expected the admitted identity projection");
+    };
+    let legacy = ProtocolVersion { major: 1, minor: 0 };
+    opened.check_version(legacy).unwrap();
+    assert_eq!(opened.version, legacy);
+
+    // The producer's original request names its maximum, not this agreement.
+    let refused = browser
+        .request(&carrier_request(2, CarrierRequestBody::Snapshot(projection)))
+        .await
+        .unwrap();
+    assert_eq!(refused.body.unwrap_err().message, "snapshot outside agreement");
+    let projection = opened.descriptor.projections[0].request.clone();
+    assert_eq!(projection.session, expected_session);
 
     let snapshot_response = browser
         .request(&carrier_request(
-            2,
+            3,
             CarrierRequestBody::Snapshot(projection),
         ))
         .await
@@ -174,6 +188,7 @@ async fn browser_carrier_delivers_public_identity_cards_and_a_lock() {
         other => panic!("expected identity snapshot, got {other:?}"),
     };
     assert_eq!(snapshot.session, expected_session);
+    assert_eq!(snapshot.version, legacy);
     assert!(!serde_json::to_string(&snapshot).unwrap().contains("PRIVATE KEY"));
 
     let resources = snapshot
@@ -189,7 +204,7 @@ async fn browser_carrier_delivers_public_identity_cards_and_a_lock() {
     for (offset, resource) in resources.into_iter().enumerate() {
         let response = browser
             .request(&carrier_request(
-                3 + offset as u64,
+                4 + offset as u64,
                 CarrierRequestBody::Resource(ResourceRequest {
                     session: session.clone(),
                     resource,

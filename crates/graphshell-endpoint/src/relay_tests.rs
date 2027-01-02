@@ -538,3 +538,23 @@ fn each_mount_is_its_own_guest() {
         "an open session goes on"
     );
 }
+
+#[test]
+fn the_older_leg_limits_discovery_and_requests_even_if_open_is_echoed() {
+    let (mut relay, _) = relay();
+    let mut request = open(&[PresentationCapability::PortableCard]);
+    request.version = ProtocolVersion::V1_4;
+    let (session, opened) = relay.open(request.clone()).unwrap();
+    opened.check_version(request.version).unwrap();
+    assert_eq!(opened.version, ProtocolVersion::V1);
+    let mut ask = opened.descriptor.projections[0].request.clone();
+    assert_eq!(
+        relay.snapshot(ask.clone()).unwrap().version,
+        ProtocolVersion::V1
+    );
+    ask.version = ProtocolVersion::V1_4;
+    assert!(relay.snapshot(ask).is_err());
+    relay.close(&session);
+    request.version.major = 2;
+    assert!(relay.open(request).is_err());
+}

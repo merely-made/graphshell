@@ -262,7 +262,8 @@ fn manifest() -> PresentationManifest {
                     ),
                 ],
             ),
-        ]),
+        ])
+        .into(),
     }
 }
 
@@ -451,11 +452,14 @@ pub fn diff() -> ProjectionDiff {
             },
             PresentationChange::ReplaceOffers {
                 key: PresentationKey("glyph:b".into()),
-                offers: vec![offer(
-                    PresentationCodec::NativeGlyphV1,
-                    5,
-                    PresentationCapability::NativeGlyph,
-                )],
+                offers: vec![
+                    offer(
+                        PresentationCodec::NativeGlyphV1,
+                        5,
+                        PresentationCapability::NativeGlyph,
+                    )
+                    .into(),
+                ],
             },
             PresentationChange::RemoveOffers {
                 key: PresentationKey("card:a".into()),

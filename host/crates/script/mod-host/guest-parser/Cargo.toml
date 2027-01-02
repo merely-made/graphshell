@@ -1,7 +1,7 @@
 [workspace]
 
 [package]
-rust-version = "1.97.1"
+rust-version = "1.101"
 name = "parser-fixture-guest"
 version = "0.0.1"
 edition = "2021"

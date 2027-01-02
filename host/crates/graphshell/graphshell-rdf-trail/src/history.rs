@@ -32,7 +32,7 @@ pub(super) fn write(graph: &Graph, out: &mut Writer) -> Result<()> {
             out.history_set(&row, vocab("toSurface"), surface(to));
             out.history_set(&row, vocab("timestampMs"), unsigned(event.timestamp_ms));
             out.history_set(&row, vocab("trigger"), enum_term(event.trigger)?);
-            let agent = NamedNode::new(event.recorded_by.as_str())
+            let agent = NamedNode::new(event.recorded_by.as_str().to_owned())
                 .map_err(|err| format!("recorder of {row} is not an IRI: {err}"))?;
             out.history_set(&row, named(ATTRIBUTED_TO), agent);
             let session = surface(event.browsing_session);

@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "owner": "graphshell",
+  "declarations": [
+    {
+      "operation": {
+        "id": "graphshell:inspect-address",
+        "version": {
+          "major": 1,
+          "minor": 0
+        }
+      },
+      "meaning": "Keep the address in the graph portal.",
+      "signature": {
+        "subjects": [
+          {
+            "role": "source",
+            "kind": "graphshell.address/v1",
+            "min": 1,
+            "max": 1
+          }
+        ],
+        "kind": {
+          "Command": {
+            "input": "graphshell.address.open/v1",
+            "result": "mere:script/projections@0.1.0#intent-result",
+            "effect": "ExternalEffect",
+            "destructive": false
+          }
+        },
+        "wit": "mere:script/projection-session@0.1.0#session.intent"
+      },
+      "label": "Inspect in Graphshell",
+      "retain_label": true
+    },
+    {
+      "operation": {
+        "id": "graphshell:open-attached",
+        "version": {
+          "major": 1,
+          "minor": 0
+        }
+      },
+      "meaning": "Open this web address in a new tab of the browser Graphshell runs in.",
+      "signature": {
+        "subjects": [
+          {
+            "role": "source",
+            "kind": "graphshell.address/v1",
+            "min": 1,
+            "max": 1
+          }
+        ],
+        "kind": {
+          "Command": {
+            "input": "graphshell.address.open/v1",
+            "result": "mere:script/projections@0.1.0#intent-result",
+            "effect": "ExternalEffect",
+            "destructive": false
+          }
+        },
+        "wit": "mere:script/projection-session@0.1.0#session.intent"
+      },
+      "label": "Open in this browser",
+      "retain_label": true
+    },
+    {
+      "operation": {
+        "id": "graphshell:open-default",
+        "version": {
+          "major": 1,
+          "minor": 0
+        }
+      },
+      "meaning": "Open this web address in this device’s default browser after the owner accepts the request.",
+      "signature": {
+        "subjects": [
+          {
+            "role": "source",
+            "kind": "graphshell.address/v1",
+            "min": 1,
+            "max": 1
+          }
+        ],
+        "kind": {
+          "Command": {
+            "input": "graphshell.address.open/v1",
+            "result": "mere:script/projections@0.1.0#intent-result",
+            "effect": "ExternalEffect",
+            "destructive": false
+          }
+        },
+        "wit": "mere:script/projection-session@0.1.0#session.intent"
+      },
+      "label": "Open in browser",
+      "retain_label": true
+    }
+  ]
+}

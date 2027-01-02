@@ -47,6 +47,7 @@ fn descriptor(session: &ProjectionSession) -> EndpointDescriptor {
 
 #[derive(Default)]
 pub struct FixtureEndpoint {
+    versions: std::collections::BTreeMap<ProjectionSession, ProtocolVersion>,
     notices: VecDeque<CarrierNotice>,
     bell: Option<Bell>,
     pub mounts: Vec<String>,
@@ -93,6 +94,8 @@ impl ProjectionCatalog for FixtureEndpoint {
 impl ProjectionSource for FixtureEndpoint {
     type Error = String;
     fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, String> {
+        self.versions
+            .insert(request.session.clone(), request.version);
         Ok(ProjectionSnapshot {
             version: request.version,
             session: request.session,
@@ -136,7 +139,11 @@ impl ResumableProjectionSource for FixtureEndpoint {
             }));
         };
         let snapshot = self.snapshot(ProjectionRequest {
-            version: ProtocolVersion::V1,
+            version: self
+                .versions
+                .get(&request.session)
+                .copied()
+                .unwrap_or(ProtocolVersion::V1),
             session: request.session,
             score: score(),
         })?;
@@ -220,9 +227,17 @@ impl super::SessionGate for CountdownGate {
         }
         let id = ProjectionSession(format!("fixture:admitted:{}", self.next));
         self.next += 1;
+        let version = open
+            .version
+            .common(ProtocolVersion::V1_4)
+            .ok_or_else(|| Failure::Refused("unsupported fixture protocol".into()))?;
+        let mut descriptor = descriptor(&id);
+        for p in &mut descriptor.projections {
+            p.request.version = version
+        }
         let opened = SessionOpened {
-            version: ProtocolVersion::V1,
-            descriptor: descriptor(&id),
+            version,
+            descriptor,
             status: SessionStatus::Live,
             expires_at_ms: None,
         };

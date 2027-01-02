@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use mere::acquire::page_claims::KeptPageClaims;
 use mere::dataset::{DerivedError, DerivedKey, IndexedDataset, IndexedRead, View};
+use mere::query::Ended;
 use mere::rules::{
     EvalOptions, RuleEvalError, RuleGraphScope, ValidatedRuleSet, materialize_scoped,
 };
@@ -122,13 +123,19 @@ impl PinnedValidation {
         let selector = GraphSelector::Named(source.clone().into());
         // Both reports must use the same shapes and recursion semantics.
         let compiled = CompiledShapes::new(shapes)?;
+        // A clock read or a replenished allowance must not look like an inference.
+        let mut validation = validation.clone();
+        validation.run.get_or_insert_with(Default::default);
         let asserted = compiled.validate(
             IndexedRead::asserted(Arc::clone(&dataset), View::Live),
             selector.clone(),
-            validation,
+            &validation,
         )?;
+        if asserted.ended != Ended::Complete {
+            return Err(PinnedValidationError::IncompleteBaseline(asserted.ended));
+        }
         let asserted_findings = asserted.findings;
-        let report = compiled.validate(reader, selector, validation)?;
+        let report = compiled.validate(reader, selector, &validation)?;
         Ok(Self {
             pin,
             revision,
@@ -146,7 +153,9 @@ impl PinnedValidation {
     }
 
     pub fn finding_depends_on_inference(&self, finding: &mere_shacl::Finding) -> bool {
-        self.inferred.is_some() && !self.asserted_findings.contains(finding)
+        self.report.ended == Ended::Complete
+            && self.inferred.is_some()
+            && !self.asserted_findings.contains(finding)
     }
 
     pub fn pin(&self) -> &PinnedView {
@@ -167,14 +176,14 @@ impl PinnedValidation {
 }
 
 fn is_schema(quad: &Quad) -> bool {
-    let predicate = quad.predicate.as_ref();
-    predicate == rdfs::SUB_CLASS_OF
-        || predicate == rdfs::SUB_PROPERTY_OF
-        || predicate == rdfs::DOMAIN
-        || predicate == rdfs::RANGE
-        || (predicate == rdf::TYPE
+    let predicate = &quad.predicate;
+    predicate == &rdfs::SUB_CLASS_OF
+        || predicate == &rdfs::SUB_PROPERTY_OF
+        || predicate == &rdfs::DOMAIN
+        || predicate == &rdfs::RANGE
+        || (predicate == &rdf::TYPE
             && matches!(&quad.object, Term::NamedNode(class) if
-            [rdf::PROPERTY, rdfs::CLASS, rdfs::DATATYPE, rdfs::CONTAINER_MEMBERSHIP_PROPERTY].contains(&class.as_ref())))
+            [rdf::PROPERTY, rdfs::CLASS, rdfs::DATATYPE, rdfs::CONTAINER_MEMBERSHIP_PROPERTY].contains(class)))
 }
 
 pub fn require_current_revision<B: Backend>(
@@ -193,6 +202,8 @@ pub fn require_current_revision<B: Backend>(
 
 #[derive(Debug, thiserror::Error)]
 pub enum PinnedValidationError {
+    #[error("The asserted validation was incomplete: {0:?}")]
+    IncompleteBaseline(Ended),
     #[error("The schema graph must be distinct from the capture and other selected schema graphs")]
     InvalidSchema,
     #[error("The schema graph {0} is absent at this graph revision")]

@@ -8,7 +8,7 @@ envelope = {
   "digest": bstr .size 32,
 }
 envelope-kind = "keyframe" / "diff"
-payload = projection-snapshot / projection-diff
+payload = projection-snapshot / projection-diff / frame14 / diff14
 
 engine-revision = {
   "session": tstr,
@@ -31,7 +31,7 @@ projection-snapshot = {
   "presentation": presentation-manifest,
   "cache_policy": cache-policy,
 }
-protocol-version = { "major": u16, "minor": u16 }
+protocol-version = { "major": 1, "minor": 0..3 }
 
 scene-snapshot = {
   "epoch": u64,
@@ -261,3 +261,46 @@ presentation-change = { "Bind": presentation-binding }
                     / { "ReplaceOffers": { "key": tstr, "offers": [* presentation-offer] } }
                     / { "RemoveOffers": { "key": tstr } }
                     / { "InvalidateResource": { "resource": content-hash } }
+
+; Projection 1.4 leaves the envelope, scene and resource formats alone.
+; Key slots sort by UTF-8 bytes. Absence of offers is not an empty list.
+; Each uses vector enumerates the rows in order, including replacement
+; rows in edit order. Tables have unique, reachable, first-use numbering.
+; Inline wins ties comparing the complete encoded descriptions alternatives.
+version14 = { "major": 1, "minor": 4 }
+frame14 = {
+  "version": version14, "session": tstr, "scene": scene-snapshot,
+  "vocabulary": {
+    "descriptions": descriptions14,
+    "slots": [* [tstr, [* offer-row14] / null]],
+    "bindings": [* [u32, u32]]
+  },
+  "cache_policy": cache-policy
+}
+diff14 = {
+  "version": version14, "session": tstr, "scene": scene-diff,
+  "vocabulary": { "descriptions": descriptions14, "edits": [* edit14] },
+  "status": session-status / null
+}
+edit14 = { "Bind": presentation-binding }
+       / { "Unbind": { "instance": u32 } }
+       / { "ReplaceOffers": { "key": tstr, "offers": [* offer-row14] } }
+       / { "RemoveOffers": { "key": tstr } }
+       / { "InvalidateResource": { "resource": content-hash } }
+offer-row14 = [tstr, content-hash, u64]
+descriptions14 = { "Inline": [* profile14<definition14>] }
+               / { "Tables": {
+                   "actions": [* definition14],
+                   "profiles": [* profile14<u32>],
+                   "uses": [* u32]
+               } }
+profile14<A> = {
+  "codec": presentation-codec, "requires": presentation-capability,
+  "role": "Graphic" / "Article" / "Image",
+  "bounds": "FillFootprint" / "FitWithinFootprint" / "IntrinsicWithinFootprint",
+  "actions": [* A]
+}
+definition14 = {
+  "action": advertised-action,
+  ? "operation": { "id": tstr, "version": { "major": u16, "minor": u16 } }
+}

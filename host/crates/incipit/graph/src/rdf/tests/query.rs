@@ -256,13 +256,13 @@ fn adapter_patterns_preserve_graph_scopes_and_rdf_terms() {
     assert!(rows(&adapter, None, None, None, Some(Some(&missing))).is_empty());
     assert!(rows(&oracle, None, None, None, Some(Some(&missing))).is_empty());
 
-    let french: Term = Literal::new_language_tagged_literal("Un article", "fr")
+    let french: Term = Literal::new_language_tagged("Un article", "fr")
         .unwrap()
         .into();
-    let wrong_language: Term = Literal::new_language_tagged_literal("Un article", "en")
+    let wrong_language: Term = Literal::new_language_tagged("Un article", "en")
         .unwrap()
         .into();
-    let typed: Term = Literal::new_typed_literal(
+    let typed: Term = Literal::new_typed_unchecked(
         "2026-07-04",
         NamedNode::new("http://www.w3.org/2001/XMLSchema#date").unwrap(),
     )
@@ -457,10 +457,7 @@ fn explicit_resource_assertions_keep_canonical_pages_exact_terms_and_scopes() {
         [[Some(cat.canonical_iri().to_string())]]
     );
     let absent = "ASK { <https://page.test/item> <https://mere.computer/ns/rel#taggedWith> <https://vocabulary.test/ns#Cat> }";
-    assert_eq!(
-        rows(sparql(&graph, absent)),
-        [[Some("false".to_string())]]
-    );
+    assert_eq!(rows(sparql(&graph, absent)), [[Some("false".to_string())]]);
     assert_eq!(
         sorted(sparql(&graph, absent)),
         sorted(sparql_materialized(&graph, absent))

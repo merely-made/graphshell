@@ -29,6 +29,12 @@ impl RetainedEndpointSession {
         })
     }
 
+    /// Borrow the admitted view for targeted lookups and saved-action
+    /// validation without handing out the carrier.
+    pub fn core(&self) -> &SessionCore {
+        &self.core
+    }
+
     pub fn descriptor(&self) -> &EndpointDescriptor {
         self.core.descriptor()
     }

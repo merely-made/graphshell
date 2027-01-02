@@ -40,6 +40,7 @@ pub(crate) mod homes;
 pub(crate) mod mesh;
 pub mod common;
 pub mod copies;
+pub mod imports;
 pub mod client;
 pub mod choices;
 pub mod live;
@@ -115,6 +116,8 @@ impl ReservoirLane {
 
 struct Shared {
     desk: live::desk::Desk,
+    imports: imports::broker::Broker,
+    receipts: muniment::JsonSlots<Protected<RedbBackend>>,
     picks:picker::Requests,
     changed: Arc<tokio::sync::Notify>,
     catalog: homes::Catalog,
@@ -144,12 +147,15 @@ impl ResidentReservoir {
         let persona = keys.persona;
         let gate = keys.index().gate;
         let backend = keys.open_index(shared_root).await?;
+        let receipts = muniment::JsonSlots::new(backend.clone());
         let store = ReservoirStore::open(backend, persona).await.map_err(|error| error.to_string())?;
         let catalog = homes::Catalog::default();
         catalog.refresh(&store);
         Ok(Self {
             shared: Arc::new(Shared {
                 desk: Default::default(),
+                imports: Default::default(),
+                receipts,
                 picks: Default::default(),
                 changed: Arc::default(),
                 catalog,
@@ -270,6 +276,7 @@ struct ReservoirEndpoint {
 impl Drop for ReservoirEndpoint {
     fn drop(&mut self) {
         self.shared.desk.release(self.connection);
+        self.shared.imports.release(self.connection);
         self.shared.picks.release(self.connection);
     }
 }
@@ -411,6 +418,7 @@ impl ProjectionSource for ReservoirEndpoint {
     type Error = String;
 
     fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, Self::Error> {
+        crate::resident_projection::check_card_version(request.version)?;
         let revision = self.revision();
         let cards = self.for_session(&request.session)?;
         let mut scene = Scene::new();
@@ -452,7 +460,7 @@ impl ProjectionSource for ReservoirEndpoint {
             );
         }
         Ok(ProjectionSnapshot {
-            version: ProtocolVersion::V1,
+            version: request.version,
             session: request.session,
             scene: SceneSnapshot::from_dense(EPOCH, revision, scene)
                 .map_err(|error| format!("{error:?}"))?,

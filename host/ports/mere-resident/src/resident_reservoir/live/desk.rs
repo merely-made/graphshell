@@ -36,7 +36,7 @@ impl Desk {
         let mut offers = self.0.lock().map_err(|_| GONE)?;
         offers.retain(|_, o| o.expires > Instant::now());
         let target = match op {
-            Op::Inspect(..) | Op::RequestRead(_) | Op::ReadGranted => return Err(GONE.into()),
+            Op::ImportV1(_) | Op::Inspect(..) | Op::RequestRead(_) | Op::ReadGranted => return Err(GONE.into()),
             Op::Share(text) => {
                 if !label(&text)
                     || offers.len() >= 64
@@ -206,6 +206,9 @@ impl ReservoirEndpoint {
             return Err(GONE.into());
         }
         let answer = match m.action {
+            Op::ImportV1(request) => Out::ImportV1(Box::new(
+                self.shared.imports.handle(self, app.as_str(), *request)?,
+            )),
             Op::RequestRead(home) => {
                 self.ask_pick(home)?;
                 Out::Ack

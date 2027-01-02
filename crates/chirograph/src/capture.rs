@@ -46,16 +46,11 @@ pub struct ProjectionCaptureV2 {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProjectionCaptureError {
-    UnsupportedVersion {
-        found: u16,
-    },
+    UnsupportedVersion { found: u16 },
     InvalidScene(String),
     InvalidPresentation(String),
     NewerScore(ScoreVersionError),
-    GenerationMismatch {
-        score: u64,
-        authority: u64,
-    },
+    GenerationMismatch { score: u64, authority: u64 },
     MissingPresentationResource(ContentHash),
     Decode(String),
     Encode(String),
@@ -113,6 +108,17 @@ impl CaptureWire for ProjectionCaptureV1 {
 
     fn validate(&self) -> Result<(), ProjectionCaptureError> {
         require_version(self.version, Self::VERSION)?;
+        if self
+            .presentation
+            .offers
+            .values()
+            .flatten()
+            .any(|o| o.semantics.actions.has_links())
+        {
+            return Err(ProjectionCaptureError::InvalidPresentation(
+                "capture cannot represent semantic links".into(),
+            ));
+        }
         validate_scene(&self.scene)?;
         crate::validate_presentation(&self.scene, &self.presentation)
             .map_err(|error| ProjectionCaptureError::InvalidPresentation(error.to_string()))
@@ -128,6 +134,17 @@ impl CaptureWire for ProjectionCaptureV2 {
 
     fn validate(&self) -> Result<(), ProjectionCaptureError> {
         require_version(self.version, Self::VERSION)?;
+        if self
+            .presentation
+            .offers
+            .values()
+            .flatten()
+            .any(|o| o.semantics.actions.has_links())
+        {
+            return Err(ProjectionCaptureError::InvalidPresentation(
+                "capture cannot represent semantic links".into(),
+            ));
+        }
         validate_scene(&self.scene)?;
         crate::validate_presentation(&self.scene, &self.presentation)
             .map_err(|error| ProjectionCaptureError::InvalidPresentation(error.to_string()))?;
@@ -328,7 +345,8 @@ mod tests {
                         actions: Vec::new(),
                     },
                 }],
-            )]),
+            )])
+            .into(),
         }
     }
 

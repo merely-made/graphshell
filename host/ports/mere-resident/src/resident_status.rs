@@ -281,7 +281,12 @@ pub(crate) fn request(session: &str) -> ProjectionRequest {
     }
 }
 
-pub(crate) fn card_snapshot(session: &str, label: &str, card_bytes: &[u8]) -> ProjectionSnapshot {
+pub(crate) fn card_snapshot(
+    request: ProjectionRequest,
+    label: &str,
+    card_bytes: &[u8],
+) -> ProjectionSnapshot {
+    let session = request.session.0.as_str();
     let mut scene = Scene::new();
     let source = scene.intern_source(SourceRef::new(session, "status"));
     scene.items.push(ProjectedItem {
@@ -319,8 +324,8 @@ pub(crate) fn card_snapshot(session: &str, label: &str, card_bytes: &[u8]) -> Pr
         }],
     );
     ProjectionSnapshot {
-        version: ProtocolVersion::V1,
-        session: ProjectionSession(session.into()),
+        version: request.version,
+        session: request.session,
         scene: SceneSnapshot::from_dense(SceneEpoch(1), Revision(1), scene)
             .expect("a one-item scene is dense"),
         presentation,
@@ -368,6 +373,7 @@ impl ProjectionSource for ResidentStatusEndpoint {
     type Error = String;
 
     fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, Self::Error> {
+        crate::resident_projection::check_card_version(request.version)?;
         if request.session.0 != STATUS_SESSION {
             return Err("resident-status snapshot names another session".into());
         }
@@ -396,7 +402,7 @@ impl ProjectionSource for ResidentStatusEndpoint {
             media,
         };
         let card_bytes = serde_json::to_vec(&card).map_err(|error| error.to_string())?;
-        let snapshot = card_snapshot(STATUS_SESSION, "Resident status", &card_bytes);
+        let snapshot = card_snapshot(request, "Resident status", &card_bytes);
         let mut resources = vec![status_bytes, card_bytes];
         resources.extend(diagnostics);
         self.current = Some(resources);
@@ -523,10 +529,11 @@ impl ProjectionSource for ResidentControlEndpoint {
     type Error = String;
 
     fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, Self::Error> {
+        crate::resident_projection::check_card_version(request.version)?;
         if request.session.0 != CONTROL_SESSION {
             return Err("resident-control snapshot names another session".into());
         }
-        Ok(card_snapshot(CONTROL_SESSION, "Resident control", b"{}"))
+        Ok(card_snapshot(request, "Resident control", b"{}"))
     }
 }
 
@@ -621,8 +628,13 @@ fn refused(what: &str) -> IntentResult {
 async fn status_card(
     client: &mut AppBrokerClient,
 ) -> Result<(ProjectionSession, PortableCardV1), AppClientError> {
-    client.open_session().await?;
-    let snapshot = client.snapshot(request(STATUS_SESSION)).await?;
+    let opened = client.open_session().await?;
+    let snapshot = client
+        .snapshot(ProjectionRequest {
+            version: opened.version,
+            ..request(STATUS_SESSION)
+        })
+        .await?;
     let offer = snapshot
         .presentation
         .offers

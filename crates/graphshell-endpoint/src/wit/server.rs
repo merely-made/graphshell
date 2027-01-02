@@ -39,6 +39,7 @@ pub trait SessionGate {
 }
 
 struct Opened {
+    version: chirograph::ProtocolVersion,
     id: ProjectionSession,
     notices: VecDeque<Notice>,
     suspended: bool,
@@ -181,10 +182,13 @@ where
         Ok(opened)
     }
 
-    fn admit(&mut self, s: &Session) -> Result<ProjectionSession, Failure> {
+    fn admit(
+        &mut self,
+        s: &Session,
+    ) -> Result<(ProjectionSession, chirograph::ProtocolVersion), Failure> {
         let opened = self.admitted(s)?;
         opened.suspended = false;
-        Ok(opened.id.clone())
+        Ok((opened.id.clone(), opened.version))
     }
 
     fn collect_notices(&mut self, id: &ProjectionSession) -> Result<(), Failure> {
@@ -283,11 +287,17 @@ where
         mount: Option<String>,
         request: w::SessionOpen,
     ) -> Result<(Session, w::SessionOpened), Failure> {
-        let open = convert(capped(request)?)?;
-        let (id, opened) = match capped(mount)? {
+        let open: SessionOpen = convert(capped(request)?)?;
+        let requested = open.version;
+        let (id, mut opened) = match capped(mount)? {
             None => self.gate.open(open)?,
             Some(mount) => self.gate.open_mount(&mount, open)?,
         };
+        if let Err(error) = opened.negotiate(requested) {
+            self.gate.closed(&id);
+            return Err(Failure::Refused(error));
+        }
+        let version = opened.version;
         let reply = match convert(opened).and_then(capped) {
             Ok(reply) => reply,
             Err(failure) => {
@@ -304,6 +314,7 @@ where
         self.sessions.insert(
             handle,
             Opened {
+                version,
                 id,
                 notices: VecDeque::new(),
                 suspended: false,
@@ -317,16 +328,22 @@ where
         this: &Session,
         ask: w::ProjectionAsk,
     ) -> Result<w::Envelope, Failure> {
-        let session = self.admit(this)?;
+        let (session, version) = self.admit(this)?;
         let ask = capped(ask)?;
+        if convert(ask.version)? != version {
+            return Err(Failure::Refused("unagreed projection version".into()));
+        }
         let snapshot = self
             .endpoint
             .snapshot(ProjectionRequest {
-                version: convert(ask.version)?,
-                session,
+                version,
+                session: session.clone(),
                 score: convert(ask.score)?,
             })
             .map_err(|e| crossed(<E as ProjectionSource>::failure(&e)))?;
+        if version != snapshot.version || snapshot.session != session {
+            return Err(Failure::Malformed("snapshot outside agreement".into()));
+        }
         capped(sealed(&snapshot)?)
     }
 
@@ -335,7 +352,7 @@ where
         this: &Session,
         address: w::ContentHash,
     ) -> Result<w::ResourceBytes, Failure> {
-        let session = self.admit(this)?;
+        let (session, _) = self.admit(this)?;
         let found = self
             .endpoint
             .resource(ResourceRequest {
@@ -357,7 +374,7 @@ where
         offset: u64,
         length: u32,
     ) -> Result<w::ResourceChunk, Failure> {
-        let session = self.admit(this)?;
+        let (session, _) = self.admit(this)?;
         let found = self
             .endpoint
             .resource_chunk(ResourceChunkRequest {
@@ -385,7 +402,7 @@ where
         this: &Session,
         ask: w::ResumeAsk,
     ) -> Result<w::ResumeReply, Failure> {
-        let session = self.admit(this)?;
+        let (session, version) = self.admit(this)?;
         let ask = capped(ask)?;
         let reply = self
             .endpoint
@@ -396,6 +413,9 @@ where
                 engine_revision: convert(ask.engine_revision)?,
             })
             .map_err(|e| crossed(<E as ResumableProjectionSource>::failure(&e)))?;
+        if !reply.agrees(version, &session) {
+            return Err(Failure::Malformed("resume outside agreement".into()));
+        }
         capped(match reply {
             ResumeReply::Current(at) => {
                 for_session(&session, &at.session)?;
@@ -416,7 +436,7 @@ where
         this: &Session,
         call: w::IntentCall,
     ) -> Result<w::IntentResult, Failure> {
-        let session = self.admit(this)?;
+        let (session, _) = self.admit(this)?;
         let call = capped(call)?;
         let result = self
             .endpoint
@@ -433,7 +453,7 @@ where
     }
 
     fn session_query(&mut self, this: &Session, ask: w::QueryAsk) -> Result<w::QueryPage, Failure> {
-        let session = self.admit(this)?;
+        let (session, _) = self.admit(this)?;
         let ask = capped(ask)?;
         if ask.terms_version != 2 {
             return Err(Failure::Refused(
@@ -468,7 +488,7 @@ where
         this: &Session,
         limits: w::RetainedLimits,
     ) -> Result<w::RetainedPages, Failure> {
-        let session = self.admit(this)?;
+        let (session, _) = self.admit(this)?;
         let found = self
             .endpoint
             .retained_pages(RetainedPagesRequest {
@@ -495,7 +515,7 @@ where
     }
 
     fn session_take_notice(&mut self, this: &Session) -> Result<Option<Notice>, Failure> {
-        let id = self.admit(this)?;
+        let (id, _) = self.admit(this)?;
         self.next_notice(&id)
     }
 

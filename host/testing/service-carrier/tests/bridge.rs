@@ -84,13 +84,14 @@ impl Bridge {
                     session.clone(),
                     None,
                     SessionOpen {
-                        version: ProtocolVersion::V1,
+                        version: ProtocolVersion::V1_4,
                         capabilities: CapabilityProfile::new([
                             PresentationCapability::PortableCard,
                         ]),
                     },
                 )
                 .unwrap();
+            assert_eq!(opened.version, ProtocolVersion::V1_4);
             assert_eq!(opened.descriptor.projections[0].request.session, session);
             let bridge = Arc::new(Self(Mutex::new(relay), session));
             assert!(

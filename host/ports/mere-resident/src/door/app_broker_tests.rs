@@ -404,6 +404,7 @@ async fn the_client_reads_cards_over_the_served_endpoint() {
     assert_eq!(receipt.card.media, vec![hash], "the card names its capture");
 
     let opened = client.open_session().await.unwrap();
+    assert_eq!(opened.version, ProtocolVersion::V1);
     let session =
         chirograph::ProjectionSession(opened.descriptor.projections[0].request.session.0.clone());
     let bytes = client.resource(session, hash).await.unwrap();
@@ -412,6 +413,8 @@ async fn the_client_reads_cards_over_the_served_endpoint() {
     client.close().await.unwrap();
     server.abort();
 }
+
+mod agreement;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_route_granted_while_serving_opens_for_the_next_connection() {

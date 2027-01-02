@@ -1,6 +1,16 @@
 # Engine binding plan: a host view names the Mere revision it shows
 
-**Status:** 2026-12-01: E1 to E4 are built and tested. `MereHost` holds a `PinnedView`, builds
+**Status:** 2027-01-01: E5 compares the asserted and combined
+reports with one validation clock and work allowance. A cancelled or
+limited baseline is not evidence of inference. Graphshell uses Mere
+with the published Rudof and Oxigraph 0.6 development sources.
+The source and revision checks below still apply. The resident and
+app broker now honor the agreed projection version on open and resume
+under [stack components D32](2026-12-29_stack_components_plan.md#agreement-and-replay).
+See S12, D40, D43, D64, D77 and D82 in
+`mere/design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md`.
+
+2026-12-01: E1 to E4 are built and tested. `MereHost` holds a `PinnedView`, builds
 scenes from that graph and stamps the engine's session, cursor and digest; stale intents name the
 current engine revision. E3 checks dropped, reordered and divergent deltas, resumes from the
 acknowledged identity, and falls back to a fresh keyframe. D206 withdraws retained-delta serving
@@ -308,6 +318,28 @@ once and a subsequently opened showing never receives its stale result.
 
 ## Findings
 
+- 2027-01-01. The [app broker](../../../host/crates/graphshell/graphshell-door/src/projection.rs)
+  previously requested projection 1.0. [The reservoir](../../../host/ports/mere-resident/src/resident_reservoir.rs)
+  constructed a 1.3 snapshot even after agreement on 1.0. The [session
+  loop](../../../host/crates/graphshell/graphshell-host/src/session_loop.rs)
+  refused the mismatch before the guest or domain validator ran.
+  The broker now offers 1.3 and checks the returned descriptor.
+  Producers use the agreed minor for each session. A caller using
+  the original 1.3 request after agreeing to 1.0 still gets a refusal.
+  See P6a of the [stack components plan](2026-12-29_stack_components_plan.md).
+
+- 2027-01-01. E5 compares nested results and tagged messages as well
+  as the violation. Two traversals can encounter a cycle on different
+  paths even with the same clock. Require the same explanation after
+  adding unrelated inferred facts. Mere standards-scale D82 governs
+  traversal order. Preserve comparisons of the actual details.
+
+- 2026-12-31. In [pinned_shacl](../../../host/crates/graphshell/graphshell-host/src/pinned_shacl.rs),
+  `finding_depends_on_inference` compares whole findings, including
+  values. A constraint returning NOW can produce two different values
+  without consulting an inferred fact. E5 must distinguish that from
+  a genuine difference caused by inference.
+
 - 2026-11-24, E3, against `mere:engine-split D201`'s evidence: `MereHost` builds the newest node
   first (observed through `build_snapshot`'s walk of `served_layout`'s positions,
   `host/crates/graphshell/graphshell-host/src/mere_host.rs:1284`), so a one-node edit moves every
@@ -397,6 +429,25 @@ once and a subsequently opened showing never receives its stale result.
   records the same at an earlier commit.
 
 ## Progress
+
+- 2027-01-01: [Resident agreement with the published RDF suppliers](../../archive_docs/receipts/2026-11-19_engine_binding_plan_receipts.md#2027-01-01-resident-agreement-with-the-published-rdf-suppliers).
+  The two-owner guest and the resident validation and ownership tests
+  now pass. The identity carrier refuses an out-of-agreement request
+  and accepts the offer returned by Open.
+
+- 2027-01-01: E5. The pinned host shares a run between asserted and
+  combined validation and refuses an incomplete baseline. The service
+  query still requires a grant for the exact endpoint and an explicit
+  choice of shared values. The RDF trail, authoring owners and graph
+  use the same RDF terms as Mere. See the [published-source checks](../../archive_docs/receipts/2026-11-19_engine_binding_plan_receipts.md#2027-01-01-published-source-checks).
+
+- 2026-12-31: E5. A constraint returning NOW reproduced the false
+  dependence on inference. The pinned host tests now pass with one
+  run, including cancellation of the baseline. See the Mere S12
+  receipts, “Original validation reports”. The default host and
+  authoring-owner library tests passed with the paired suppliers, as
+  did the RDF trail and graph tests with and without query support.
+  See “Paired validation and comparison reruns” for the local checks.
 
 - 2026-11-24: E3 built (D5, D6, branch `e3/recovery`) on the existing NDJSON transport; the CBOR
   envelope can follow, since nothing here needed its schema. A diff names its base and target

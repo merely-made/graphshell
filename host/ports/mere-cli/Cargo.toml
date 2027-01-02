@@ -1,5 +1,5 @@
 [package]
-rust-version = "1.97.1"
+rust-version = "1.101"
 name = "mere-cli"
 version = "0.1.0"
 edition.workspace = true
@@ -33,7 +33,7 @@ insigne.workspace = true
 mere = { workspace = true, features = ["query", "bundled-contexts", "parallel", "disk-index"] }
 mere-shacl.workspace = true
 mere-shex = { version = "0.1.0", git = "https://github.com/merely-made/mere.git", branch = "main" }
-oxrdf = "0.3"
+oxrdf.workspace = true
 url = "2"
 notochord.workspace = true
 ostiary = { workspace = true, features = ["native"] }

@@ -51,7 +51,7 @@ members = [
 ]
 
 [workspace.package]
-rust-version = "1.97.1"
+rust-version = "1.101"
 version = "0.0.1"
 edition = "2024"
 license = "MPL-2.0"
@@ -59,6 +59,11 @@ repository = "https://github.com/merely-made/graphshell"
 authors = ["Mark AB (markik)"]
 
 [workspace.dependencies]
+oxjsonld = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.6" }
+oxrdf = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.6" }
+oxttl = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.6" }
+spareval = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.6" }
+spargebra = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.6" }
 murm-holder = { version = ">=0.0.1", git = "https://github.com/merely-made/murm.git", branch = "main", features = ["p2panda"] }
 murm-resolve = { version = ">=0.0.1", git = "https://github.com/merely-made/murm.git", branch = "main", features = ["p2panda"] }
 murm-sync = { version = ">=0.0.1", git = "https://github.com/merely-made/murm.git", branch = "main" }
@@ -259,16 +264,6 @@ webcue = { git = "https://github.com/merely-made/wgpu-cue.git", branch = "main" 
 rust-ipns = { git = "https://github.com/dariusc93/rust-ipfs", branch = "libp2p-next" }
 dirs-sys = { git = "https://github.com/mark-ik/dirs-sys-rs", branch = "mark-ik/0.5" }
 # house patches --from https://github.com/merely-made/mere.git
-oxjsonld = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
-oxrdf = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
-oxrdfio = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
-oxrdfxml = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
-oxsdatatypes = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
-oxttl = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
-sparesults = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
-spareval = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
-spargebra = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
-sparopt = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
 # end house patches
 
 [profile.dev]

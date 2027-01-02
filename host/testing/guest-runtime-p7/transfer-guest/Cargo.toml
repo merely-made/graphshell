@@ -1,6 +1,7 @@
 [workspace]
 
 [package]
+rust-version = "1.101"
 name = "p6-transfer-guest"
 version = "0.0.1"
 edition = "2024"

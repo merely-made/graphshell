@@ -12,6 +12,7 @@ pub const BOMB: u32 = 2;
 pub const TRANSFER: u32 = 3;
 
 pub struct Runtime {
+    pub budget: chirograph::budget::Budget,
     plain: Engine,
     guarded: Engine,
     projection: Option<Component>,
@@ -29,6 +30,7 @@ impl Runtime {
         let guarded_engine = Engine::new(guarded)?;
         let (linker, output) = document_host::linker(&guarded_engine)?;
         Ok(Self {
+            budget: chirograph::budget::Budget::new(crate::transfer::TOTAL),
             plain: Engine::new(plain)?,
             guarded: guarded_engine,
             projection: None,
@@ -74,7 +76,7 @@ impl Runtime {
             .transfer
             .as_ref()
             .ok_or_else(|| wasmtime::Error::msg("transfer component not loaded"))?;
-        crate::transfer::run(&self.guarded, guest, source, nodes, scenario)
+        crate::transfer::run(&self.guarded, guest, source, &self.budget, nodes, scenario)
     }
 
     pub fn projection_start(&mut self) -> wasmtime::Result<()> {

@@ -216,10 +216,20 @@ impl MereEndpoint {
         Ok((cards, self.notes_position(graph)))
     }
 
-    pub(super) fn notes_snapshot(&mut self) -> Result<ProjectionSnapshot, String> {
+    pub(super) fn notes_snapshot(
+        &mut self,
+        version: ProtocolVersion,
+    ) -> Result<ProjectionSnapshot, String> {
         let (cards, (epoch, revision)) = self.notes_cards()?;
         self.seen_notes = (epoch, revision);
-        card_projection(&cards, Self::notes_session(), NOTES_SOURCE, epoch, revision)
+        card_projection(
+            version,
+            &cards,
+            Self::notes_session(),
+            NOTES_SOURCE,
+            epoch,
+            revision,
+        )
     }
 
     pub(super) fn notes_resource(

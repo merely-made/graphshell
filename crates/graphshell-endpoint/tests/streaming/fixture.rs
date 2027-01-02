@@ -115,13 +115,15 @@ pub(crate) async fn serve(
 
 // No bytes leave private staging before all three futures succeed.
 pub(crate) async fn stage(
+    host: &chirograph::budget::Budget,
     mut body: Body,
     completion: Completion,
     io: impl Future<Output = Result<(), InvokeError>>,
     expected: usize,
     limit: usize,
-    public: Option<chirograph::ProjectionSession>,
-) -> Result<Vec<u8>, &'static str> {
+    public: Option<(chirograph::ProjectionSession, chirograph::ProtocolVersion)>,
+) -> Result<chirograph::budget::Reserved<Vec<u8>>, &'static str> {
+    let lease = host.reserve(expected).map_err(|_| "budget")?;
     let drain = async {
         if expected > limit {
             return Err("budget");
@@ -129,7 +131,7 @@ pub(crate) async fn stage(
         let mut staged = Vec::new();
         staged.try_reserve_exact(expected).map_err(|_| "budget")?;
         while let Some(chunk) = body.next().await {
-            if chunk.len() > CHUNK || chunk.len() > limit - staged.len() {
+            if chunk.is_empty() || chunk.len() > CHUNK || chunk.len() > limit - staged.len() {
                 return Err("budget");
             }
             if chunk.len() > expected - staged.len() {
@@ -147,9 +149,14 @@ pub(crate) async fn stage(
     if staged.len() != expected {
         return Err("length");
     }
-    let snapshot = envelope::open::<ProjectionSnapshot>(&staged).map_err(|_| "envelope")?;
-    if public.is_some_and(|session| session != snapshot.session) {
+    let limits = chirograph::budget::Limits::for_input(expected);
+    let snapshot = host
+        .open::<ProjectionSnapshot>(&staged, limits)
+        .map_err(|_| "envelope")?;
+    if public.is_some_and(|(session, version)| {
+        session != snapshot.session || version != snapshot.version
+    }) {
         return Err("session");
     }
-    Ok(staged)
+    Ok(lease.hold(staged))
 }

@@ -367,10 +367,18 @@ impl SessionCore {
         command: &hest::Invocation,
     ) -> Result<Progress<Outcome>, String> {
         self.ensure_idle()?;
+        let ack = self
+            .client
+            .acknowledgement(&target.session)
+            .ok_or("projection unavailable")?;
+        if (ack.epoch, ack.revision) != (target.observed_epoch, target.observed_revision) {
+            return Err("action target is stale".into());
+        }
         let advertised = self
-            .current_actions(&target.session, target.target)?
-            .into_iter()
-            .find(|candidate| candidate == offered)
+            .live_actions(&target.session, target.target)?
+            .iter()
+            .find(|candidate| *candidate == offered)
+            .cloned()
             .ok_or("action is no longer advertised for the selected presentation")?;
         let invocation = IntentInvocation::from_command(
             command,
@@ -389,6 +397,14 @@ impl SessionCore {
         session: &ProjectionSession,
         target: InstanceId,
     ) -> Result<Vec<AdvertisedAction>, String> {
+        Ok(self.live_actions(session, target)?.to_vec())
+    }
+
+    pub fn live_actions(
+        &self,
+        session: &ProjectionSession,
+        target: InstanceId,
+    ) -> Result<&chirograph::SharedActions, String> {
         if !self.mounted.contains(session) {
             return Err(format!("Graphshell did not mount {}", session.0));
         }
@@ -399,16 +415,80 @@ impl SessionCore {
         if mounted.scene.active_item(target).is_none() {
             return Err("owner action target is unavailable".into());
         }
-        let offer = mounted
-            .presentation
-            .offers_for(target)
+        if mounted.scene.fold_effect().is_hidden(target) {
+            return Err("owner action target is hidden".into());
+        }
+        let offer = self
+            .client
+            .offers_for(session, target)
             .and_then(|offers| {
                 offers
                     .iter()
                     .find(|offer| self.profile.supports(offer.requires))
             })
             .ok_or("owner target has no supported presentation")?;
-        Ok(offer.semantics.actions.clone())
+        Ok(&offer.semantics.actions)
+    }
+
+    /// The owner adapter supplies the advertisement it implements.
+    /// Find that complete offer in this showing, not at a saved index.
+    /// The resulting reference is inert until freshly resolved on use.
+    pub fn save_projected_action(
+        &self,
+        target: &ActionDraftTarget,
+        expected: &AdvertisedAction,
+        provider: &hest::declarations::Provider,
+        catalog: &hest::declarations::Catalog,
+        rule: hest::declarations::ProviderRule,
+        keep_label: bool,
+    ) -> Result<hest::declarations::Saved, String> {
+        let ack = self
+            .client
+            .acknowledgement(&target.session)
+            .ok_or("projection unavailable")?;
+        if (ack.epoch, ack.revision) != (target.observed_epoch, target.observed_revision) {
+            return Err("action target is stale".into());
+        }
+        let actions = self.live_actions(&target.session, target.target)?;
+        let key = (0..actions.len())
+            .find_map(|i| actions.verified(i, catalog, provider, expected))
+            .ok_or("no current qualified operation")?;
+        catalog
+            .save(key, rule, keep_label)
+            .map_err(|e| format!("cannot save action: {e:?}"))
+    }
+
+    /// Rebind a saved use to this showing. The caller selects the admitted
+    /// default and asks the owner again at dispatch. A prompt can compare
+    /// the returned resolution with the generation originally shown.
+    pub fn resolve_projected_action(
+        &self,
+        target: &ActionDraftTarget,
+        saved: &hest::declarations::Saved,
+        expected: &AdvertisedAction,
+        provider: &hest::declarations::Provider,
+        catalog: &hest::declarations::Catalog,
+        default: &str,
+    ) -> Result<hest::declarations::Resolution, String> {
+        let resolution = catalog
+            .resolve(saved, default)
+            .map_err(|e| format!("cannot resolve action: {e:?}"))?;
+        if resolution.operation != provider.operation
+            || resolution.provider != provider.key
+            || resolution.generation != provider.generation
+            || resolution.implementation != provider.implementation
+        {
+            return Err("changed action provider".into());
+        }
+        self.save_projected_action(
+            target,
+            expected,
+            provider,
+            catalog,
+            saved.provider.clone(),
+            false,
+        )?;
+        Ok(resolution)
     }
 
     pub fn open_action_draft(
@@ -417,15 +497,10 @@ impl SessionCore {
         target: InstanceId,
         intent: &str,
     ) -> Result<(ActionDraft, ActionDraftTarget), String> {
-        let tree = self
-            .client
-            .accessibility_tree(session, &self.profile)
-            .map_err(|error| format!("could not inspect {}: {error:?}", session.0))?;
-        let action = tree
-            .children
+        let action = self
+            .live_actions(session, target)?
             .iter()
-            .find(|item| item.instance == target)
-            .and_then(|item| item.actions.iter().find(|action| action.intent.0 == intent))
+            .find(|action| action.intent.0 == intent)
             .cloned()
             .ok_or_else(|| {
                 format!(
@@ -711,6 +786,9 @@ impl SessionCore {
         snapshot: chirograph::ProjectionSnapshot,
         request: ProjectionRequest,
     ) -> Result<ProjectionSession, String> {
+        if snapshot.version != request.version || !request.version.supported() {
+            return Err("projection version disagrees with request".into());
+        }
         if snapshot.session != request.session {
             return Err(format!(
                 "endpoint snapshot changed session {} to {}",
@@ -923,6 +1001,136 @@ mod tests {
             )))
             .unwrap();
         (core, session, card, media)
+    }
+
+    #[test]
+    fn an_unagreed_minor_cannot_replace_or_resume_a_mount() {
+        let (mut core, id, _, _) = media_core();
+        let original = core.client.mounted(&id).unwrap().clone();
+        let other = chirograph::ProjectionSnapshot {
+            version: ProtocolVersion::V1_4,
+            session: id.clone(),
+            scene: original.scene.clone(),
+            presentation: original.presentation.clone(),
+            cache_policy: original.cache_policy.clone(),
+        };
+        assert!(
+            core.apply_snapshot(other.clone(), request_for(&id))
+                .is_err()
+        );
+        assert!(
+            core.client
+                .apply_resume(&id, ResumeReply::Snapshot(Box::new(other)))
+                .is_err()
+        );
+        assert_eq!(core.client.mounted(&id), Some(&original));
+        assert!(core.client.offers_for(&id, InstanceId(u32::MAX)).is_none());
+    }
+
+    #[test]
+    fn saving_and_rebinding_check_the_whole_offer_and_the_current_showing() {
+        use chirograph::{
+            IntentEffect, IntentReference, PresentationCapability, ProjectionSnapshot,
+            SharedActions,
+        };
+        use hest::declarations::*;
+        let (old, id, _, _) = media_core();
+        let original = old.client.mounted(&id).unwrap();
+        let mut descriptor = descriptor_with_one_offer();
+        descriptor.projections[0].request.version = ProtocolVersion::V1_4;
+        let request = descriptor.projections[0].request.clone();
+        let mut core = SessionCore::from_descriptor(
+            descriptor,
+            CapabilityProfile::new([PresentationCapability::PortableCard]),
+        );
+        let mut presentation = original.presentation.clone();
+        let expected = AdvertisedAction {
+            intent: IntentReference("open".into()),
+            label: "Open".into(),
+            explanation: "Inspect".into(),
+            payload_schema: "address/v1".into(),
+            effect: IntentEffect::Curation,
+            input_form: None,
+            icon: None,
+        };
+        let mut other = expected.clone();
+        other.explanation = "Open elsewhere".into();
+        let op = Reference::first("test:inspect");
+        let mut actions = SharedActions::from(vec![other.clone(), expected.clone()]);
+        actions.link(1, op.clone()).unwrap();
+        presentation.offers.values_mut().next().unwrap()[0]
+            .semantics
+            .actions = actions;
+        let snap = ProjectionSnapshot {
+            version: request.version,
+            session: id.clone(),
+            scene: original.scene.clone(),
+            presentation,
+            cache_policy: original.cache_policy.clone(),
+        };
+        let bytes = chirograph::envelope::seal(&snap).unwrap();
+        core.apply_snapshot(chirograph::envelope::open(&bytes).unwrap(), request)
+            .unwrap();
+        let mut target = ActionDraftTarget {
+            session: id.clone(),
+            target: InstanceId(0),
+            observed_epoch: SceneEpoch(1),
+            observed_revision: Revision(1),
+        };
+        let mut catalog = Catalog::default();
+        let signature = Signature {
+            kind: Kind::Command {
+                input: expected.payload_schema.clone(),
+                result: None,
+                effect: hest::EffectClass::Curation,
+                destructive: false,
+            },
+            subjects: vec![],
+            wit: None,
+        };
+        let provider = Provider {
+            key: "one".into(),
+            implementation: Version::FIRST,
+            generation: 1,
+            operation: op.clone(),
+            signature: signature.clone(),
+        };
+        assert_eq!(core.live_actions(&id, target.target).unwrap().len(), 2);
+        let save = |catalog: &Catalog, a: &AdvertisedAction| {
+            core.save_projected_action(&target, a, &provider, catalog, ProviderRule::Follow, true)
+        };
+        assert!(save(&catalog, &expected).is_err());
+        catalog
+            .publish(
+                Package {
+                    schema: 1,
+                    owner: "test".into(),
+                    declarations: vec![Declaration {
+                        operation: op,
+                        meaning: "Inspect".into(),
+                        signature,
+                        label: "Open".into(),
+                        accepts: Default::default(),
+                        retain_label: true,
+                    }],
+                },
+                "test",
+                "test",
+                |_| true,
+            )
+            .unwrap();
+        catalog.implement(provider.clone()).unwrap();
+        assert!(save(&catalog, &other).is_err());
+        let saved = save(&catalog, &expected).unwrap();
+        let resolve = |target: &ActionDraftTarget, catalog: &Catalog| {
+            core.resolve_projected_action(target, &saved, &expected, &provider, catalog, "one")
+        };
+        assert!(resolve(&target, &catalog).is_ok());
+        target.observed_revision = Revision(0);
+        assert!(resolve(&target, &catalog).is_err());
+        target.observed_revision = Revision(1);
+        catalog.remove_provider("one");
+        assert!(resolve(&target, &catalog).is_err());
     }
 
     #[test]

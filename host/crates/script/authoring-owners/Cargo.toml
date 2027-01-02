@@ -10,7 +10,7 @@ publish = false
 authoring-host = { path = "../authoring-host" }
 genet-source-owner = { version = "0.1.0", git = "https://github.com/merely-made/genet.git", branch = "main" }
 mere.workspace = true
-oxrdf = { version = "0.3", features = ["rdf-12"] }
+oxrdf = { workspace = true, features = ["rdf-12"] }
 pandect.workspace = true
 
 [dev-dependencies]

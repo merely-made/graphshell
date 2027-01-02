@@ -83,6 +83,7 @@ pub struct WitCarrier<C: SessionCalls> {
     mount: Option<String>,
     session: Option<C::Session>,
     id: Option<ProjectionSession>,
+    version: Option<chirograph::ProtocolVersion>,
     lapsed: Option<SessionStatus>,
 }
 
@@ -97,6 +98,7 @@ impl<C: SessionCalls> WitCarrier<C> {
             mount,
             session: None,
             id: None,
+            version: None,
             lapsed: None,
         }
     }
@@ -159,12 +161,24 @@ impl<C: SessionCalls> Carrier for WitCarrier<C> {
                 if self.session.is_some() {
                     return Err(CarrierError::Refused("a session is already open".into()));
                 }
+                let requested = open.version;
                 let (session, opened) = {
                     let open = capped(convert(*open)?)?;
                     self.calls.open(self.mount.as_deref(), open)?
                 };
+                let result: Result<SessionOpened, Failure> = capped(opened).and_then(convert);
+                let opened = match result.and_then(|o| {
+                    o.check_version(requested).map_err(Failure::Malformed)?;
+                    Ok(o)
+                }) {
+                    Ok(o) => o,
+                    Err(e) => {
+                        let _ = self.calls.close(session);
+                        return Err(e.into());
+                    },
+                };
                 self.session = Some(session);
-                let opened: SessionOpened = convert(capped(opened)?)?;
+                self.version = Some(opened.version);
                 self.id = opened
                     .descriptor
                     .projections
@@ -174,6 +188,9 @@ impl<C: SessionCalls> Carrier for WitCarrier<C> {
             },
             Q::Snapshot(request) => {
                 self.same(&request.session)?;
+                if self.version != Some(request.version) {
+                    return Err(CarrierError::Refused("unagreed projection version".into()));
+                }
                 let ask = capped(w::ProjectionAsk {
                     version: convert(request.version)?,
                     score: convert(request.score)?,
@@ -181,6 +198,9 @@ impl<C: SessionCalls> Carrier for WitCarrier<C> {
                 let sealed = capped(self.call(|c, s| c.snapshot(s, ask))?)?;
                 let snapshot: ProjectionSnapshot = unsealed(&sealed)?;
                 self.same(&snapshot.session)?;
+                if self.version != Some(snapshot.version) {
+                    return Err(CarrierError::Refused("reply outside agreement".into()));
+                }
                 A::Snapshot(Box::new(snapshot))
             },
             Q::Resource(request) => {
@@ -226,6 +246,11 @@ impl<C: SessionCalls> Carrier for WitCarrier<C> {
                         for sealed in &sealed {
                             let diff: ProjectionDiff = unsealed(sealed)?;
                             self.same(&diff.session)?;
+                            if self.version != Some(diff.version) {
+                                return Err(CarrierError::Refused(
+                                    "reply outside agreement".into(),
+                                ));
+                            }
                             diffs.push(diff);
                         }
                         ResumeReply::Diffs(diffs)
@@ -233,6 +258,9 @@ impl<C: SessionCalls> Carrier for WitCarrier<C> {
                     w::ResumeReply::Keyframe(sealed) => {
                         let snapshot: ProjectionSnapshot = unsealed(&sealed)?;
                         self.same(&snapshot.session)?;
+                        if self.version != Some(snapshot.version) {
+                            return Err(CarrierError::Refused("reply outside agreement".into()));
+                        }
                         ResumeReply::Snapshot(Box::new(snapshot))
                     },
                 })

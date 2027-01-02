@@ -75,7 +75,7 @@ where
         authority,
         revocations,
         endpoint,
-        resume,
+        &mut |endpoint: &mut E, request, _| resume(endpoint, request),
         now_ms,
         None::<(Duration, NoNotices<E>)>,
         |_| true,
@@ -99,7 +99,7 @@ where
     <E as PresentationSource>::Error: Display,
     <E as IntentSink>::Error: Display,
     S: AsyncRead + AsyncWrite + Unpin,
-    F: FnMut(&mut E, ResumeRequest) -> Result<ResumeReply, RF>,
+    F: FnMut(&mut E, ResumeRequest, chirograph::ProtocolVersion) -> Result<ResumeReply, RF>,
     RF: Into<CarrierFailure>,
     N: Fn() -> u64,
     P: FnMut(&mut E) -> Result<Option<CarrierNotice>, String>,
@@ -108,6 +108,7 @@ where
     let (reader, mut writer) = tokio::io::split(&mut session.stream);
     let mut items = ItemReader::limited(reader, LARGEST_REQUEST);
     let mut answered = 0u64;
+    let mut agreed = None;
 
     let end = 'session: loop {
         if !is_live(endpoint) {
@@ -119,7 +120,9 @@ where
                     break 'session SessionEnd::Disconnected;
                 }
                 let lapse = {
-                    let ledger = revocations.read().expect("the session ledger is not poisoned");
+                    let ledger = revocations
+                        .read()
+                        .expect("the session ledger is not poisoned");
                     authority.lapse(&ledger, now_ms())
                 };
                 if let Some(lapse) = lapse {
@@ -173,8 +176,67 @@ where
         if !is_live(endpoint) {
             break SessionEnd::Disconnected;
         }
-        let session_plane = match dispatch_common(endpoint, request, resume) {
-            Ok(response) => {
+        // Older peers may skip Open. A legacy Snapshot still names its
+        // own minor, but cannot opt itself into the new representation.
+        let legacy = chirograph::ProtocolVersion::V1;
+        let supported = agreed.unwrap_or_else(|| match &request.body {
+            chirograph::CarrierRequestBody::Snapshot(ask) => {
+                ask.version.common(legacy).unwrap_or(legacy)
+            },
+            _ => legacy,
+        });
+        if let chirograph::CarrierRequestBody::Snapshot(ask) = &request.body
+            && (ask.version.common(supported) != Some(ask.version)
+                || agreed.is_some_and(|v| v != ask.version))
+        {
+            write_item(
+                &mut writer,
+                &failure(id, "snapshot outside agreement".into()),
+            )
+            .await?;
+            answered += 1;
+            continue;
+        }
+        let requested = match &request.body {
+            chirograph::CarrierRequestBody::Snapshot(q) => Some(q.session.clone()),
+            chirograph::CarrierRequestBody::Resume(q) => Some(q.session.clone()),
+            _ => None,
+        };
+        let session_plane = match dispatch_common(endpoint, request, &mut |ep, cursor| {
+            resume(ep, cursor, supported)
+        }) {
+            Ok(mut response) => {
+                match &mut response.body {
+                    Ok(CarrierResponseBody::Descriptor(d)) => {
+                        let version = if agreed.is_some() {
+                            Some(supported)
+                        } else {
+                            d.projections
+                                .iter()
+                                .try_fold(legacy, |v, p| v.common(p.request.version))
+                        };
+                        if let Err(err) = version
+                            .ok_or_else(|| "incompatible projection protocol".to_owned())
+                            .and_then(|v| d.at_version(v))
+                        {
+                            response = failure(id, err)
+                        }
+                    },
+                    Ok(CarrierResponseBody::Snapshot(s))
+                        if s.version != supported || requested.as_ref() != Some(&s.session) =>
+                    {
+                        response = failure(id, "snapshot outside agreement".into())
+                    },
+                    Ok(CarrierResponseBody::Resume(reply)) => {
+                        if !requested
+                            .as_ref()
+                            .is_some_and(|session| reply.agrees(supported, session))
+                        {
+                            response = failure(id, "resume outside agreement".into())
+                        }
+                    },
+                    _ => {},
+                }
                 if !is_live(endpoint) {
                     break SessionEnd::Disconnected;
                 }
@@ -188,12 +250,25 @@ where
         answered += 1;
         match session_plane.verb {
             SessionPlaneVerb::Open(open) => {
-                let opened = SessionOpened {
-                    version: open.version,
+                let mut opened = SessionOpened {
+                    version: chirograph::ProtocolVersion::V1_4,
                     descriptor: endpoint.describe(),
                     status: SessionStatus::Live,
                     expires_at_ms: authority.deadline_ms(),
                 };
+                if let Err(message) = opened.negotiate(open.version) {
+                    write_item(&mut writer, &failure(id, message)).await?;
+                    continue;
+                }
+                if agreed.is_some_and(|v| v != opened.version) {
+                    write_item(
+                        &mut writer,
+                        &failure(id, "reopen for a different version".into()),
+                    )
+                    .await?;
+                    continue;
+                }
+                agreed = Some(opened.version);
                 if !is_live(endpoint) {
                     break SessionEnd::Disconnected;
                 }

@@ -3,7 +3,7 @@ use mere::query::{IndexedDataset, View, plain_text, sparql, sparql_on};
 use oxrdf::{GraphName, Literal, NamedNode, Quad};
 
 fn named(iri: &str) -> NamedNode {
-    NamedNode::new(iri).unwrap()
+    NamedNode::new(iri.to_owned()).unwrap()
 }
 
 fn rows(dataset: &IndexedDataset, query: &str, view: View) -> Vec<Vec<Option<String>>> {
@@ -21,7 +21,7 @@ fn terms_the_dataset_lacks_match_nothing_and_round_trip() {
         Quad::new(
             named("https://a.test/s"),
             named("https://a.test/p"),
-            Literal::new_simple_literal("x"),
+            Literal::from("x"),
             GraphName::DefaultGraph,
         ),
         true,

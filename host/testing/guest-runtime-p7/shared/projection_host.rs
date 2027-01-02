@@ -8,7 +8,7 @@ pub struct SessionRep(Session);
 
 wasmtime::component::bindgen!({
     path: [
-        "../../../crates/script/wit",
+        "../../../../crates/graphshell-endpoint/wit",
         "../../../crates/script/app-host/guest-projection/wit",
     ],
     world: "mere:projection-test/projection-consumer",

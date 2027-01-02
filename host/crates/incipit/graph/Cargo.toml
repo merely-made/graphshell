@@ -7,7 +7,7 @@ repository.workspace = true
 edition = "2024"
 publish = true
 
-rust-version = "1.97.1"
+rust-version = "1.101"
 description = "Portable identity, authority, and mutation kernel for the Mere browser: the surface graph over the engine. Moved from Mere's mere-kernel (engine split D211), which was renamed from graphshell-core."
 
 [features]
@@ -22,7 +22,7 @@ path = "src/lib.rs"
 
 [dependencies]
 mere.workspace = true
-oxrdf = { version = "0.3", features = ["rdf-12"] }
+oxrdf = { workspace = true, features = ["rdf-12"] }
 serde = { version = "1.0", features = ["derive"] }
 rkyv = { version = "0.8", features = ["std"] }
 time = { version = "0.3", features = ["formatting"] }
@@ -62,9 +62,9 @@ required-features = ["query"]
 [dev-dependencies]
 eidetic = { version = ">=0.0.3", default-features = false, features = ["pack-signing", "pack-authoring"], git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 identity.workspace = true
-spareval = { version = "0.2.9", features = ["sparql-12", "sep-0002", "sep-0006", "calendar-ext"] }
-spargebra = { version = "0.4", features = ["sparql-12"] }
-oxjsonld = "0.2"
+spareval = { workspace = true, features = ["sparql-12", "sep-0002", "sep-0006", "calendar-ext"] }
+spargebra = { workspace = true, features = ["sparql-12"] }
+oxjsonld.workspace = true
 futures-util = { version = "0.3", features = ["std"] }
 postcard = { version = "1", features = ["alloc"] }
 ciborium = "0.2"

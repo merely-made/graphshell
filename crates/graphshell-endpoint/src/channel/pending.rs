@@ -71,7 +71,7 @@ pub(super) fn exercise<C: Transport, S: Serve + Send + 'static>(
         });
         let open = || {
             SessionOpen {
-                version: ProtocolVersion::V1,
+                version: ProtocolVersion::V1_4,
                 capabilities: CapabilityProfile::new([PresentationCapability::PortableCard]),
             }
             .convert()

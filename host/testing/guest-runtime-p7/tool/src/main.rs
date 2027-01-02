@@ -17,6 +17,8 @@ use wasmtime::component::types::ComponentItem;
 use wasmtime::{Config, Engine};
 
 #[cfg(feature = "control")]
+#[path = "../../shared/allocations.rs"]
+mod allocations;
 #[path = "../../shared/config.rs"]
 mod config;
 #[cfg(feature = "control")]
@@ -269,10 +271,12 @@ fn qualify_transfer(args: &[&str]) -> Result<()> {
     if fs::metadata(graph)?.len() > transfer::TOTAL as u64 {
         return Err("graph budget".into());
     }
+    let budget = chirograph::budget::Budget::new(transfer::TOTAL);
+    let _input = budget.reserve(usize::try_from(fs::metadata(graph)?.len())?)?;
     let source = bytes::Bytes::from(fs::read(graph)?);
-    for scenario in [1, 0, 0, 2, 3, 4] {
+    for scenario in [1, 0, 0, 5, 2, 3, 4] {
         let start = Instant::now();
-        let report = transfer::run(&engine, &guest, source.clone(), nodes, scenario)?;
+        let report = transfer::run(&engine, &guest, source.clone(), &budget, nodes, scenario)?;
         println!(
             "{}",
             json!({"engine":target, "ms":start.elapsed().as_millis(), "report":serde_json::from_str::<Value>(&report)?})

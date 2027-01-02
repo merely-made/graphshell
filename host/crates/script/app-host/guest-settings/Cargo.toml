@@ -1,7 +1,7 @@
 [workspace]
 
 [package]
-rust-version = "1.97.1"
+rust-version = "1.101"
 name = "settings-guest"
 version = "0.0.1"
 edition = "2024"
@@ -20,7 +20,7 @@ opt-level = "s"
 strip = true
 
 [workspace.package]
-rust-version = "1.97.1"
+rust-version = "1.101"
 
 [workspace.lints.clippy]
 missing_errors_doc = "warn"

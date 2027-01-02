@@ -11,7 +11,21 @@ use pandect::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
-type Readers = BTreeMap<Uuid, BTreeSet<String>>;
+pub(in crate::resident_reservoir) mod native;
+type Invitations = BTreeMap<Uuid, BTreeSet<String>>;
+type ReadInvitations = dyn Fn() -> Result<Invitations, String> + Send + Sync;
+
+#[derive(Default, Clone)]
+struct Readers(Option<std::sync::Arc<ReadInvitations>>);
+
+impl Readers {
+    fn for_record(&self, id: Uuid) -> Result<BTreeSet<String>, String> {
+        let Some(read) = &self.0 else {
+            return Ok(BTreeSet::new());
+        };
+        Ok(read()?.remove(&id).unwrap_or_default())
+    }
+}
 type Store = homes::Store;
 const STALE: &str = "This import changed. Open a fresh comparison.";
 #[derive(Clone, PartialEq, Eq)]
@@ -24,7 +38,8 @@ struct Path {
 #[derive(Clone, PartialEq, Eq)]
 struct Policy {
     home: Home,
-    apps: Vec<String>,
+    apps: Vec<crate::resident_mere::owner_panel::AppAccess>,
+    guests: BTreeSet<String>,
     search: BTreeSet<String>,
     history: History,
 }
@@ -38,12 +53,7 @@ impl Policy {
         let home = store
             .home(store.home_of(record.id).ok_or(STALE)?)
             .ok_or(STALE)?;
-        let apps = routes
-            .owner_panel_apps(record)
-            .await?
-            .into_iter()
-            .map(|app| app.application)
-            .collect();
+        let apps = routes.owner_panel_apps(record).await?;
         let history = routes.history_mode(record).await;
         if history == History::Unavailable {
             return Err("Owner unavailable.".into());
@@ -52,7 +62,8 @@ impl Policy {
             home,
             apps,
             history,
-            search: readers.get(&record.id.0).cloned().unwrap_or_default(),
+            guests: routes.import_readers(record).await?,
+            search: readers.for_record(record.id.0)?,
         })
     }
     fn label(&self) -> String {
@@ -62,30 +73,77 @@ impl Policy {
                 if apps.is_empty() {
                     "owner only".into()
                 } else {
-                    format!("{apps:?}")
+                    apps.iter().cloned().collect::<Vec<_>>().join(", ")
                 }
             },
         );
-        format!(
-            "{} · {policy}, excluding {:?}. Current routes: {}. Replication: {:?}. This history: {:?}. Search invitations: {:?}.",
+        let list =
+            |values: &BTreeSet<String>| values.iter().cloned().collect::<Vec<_>>().join(", ");
+        let excluded = &self.home.access.denied;
+        let except = if excluded.is_empty() {
+            String::new()
+        } else {
+            format!(", excluding {}", list(excluded))
+        };
+        let mut label = format!(
+            "{} · {policy}{except}. Current routes: {}. Replication: {}. This history: {}.",
             self.home.name,
-            self.home.access.denied,
             if self.apps.is_empty() {
                 "none".into()
             } else {
-                self.apps.join(", ")
+                self.apps
+                    .iter()
+                    .map(|a| {
+                        format!(
+                            "{}{}",
+                            a.application,
+                            if a.ambient { " (ambient)" } else { "" }
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ")
             },
-            self.home.replication,
-            self.history,
-            self.search
-        )
+            if self.home.replication == catchment::Replication::Personal {
+                "personal mesh"
+            } else {
+                "this device"
+            },
+            match self.history {
+                History::Personal => "personal mesh",
+                History::Local => "this device",
+                History::Unavailable => "unavailable",
+            },
+        );
+        if !self.search.is_empty() {
+            label.push_str(&format!(" Search invitations: {}.", list(&self.search)));
+        }
+        if !self.guests.is_empty() {
+            label.push_str(&format!(" Whole-session readers: {}.", list(&self.guests)));
+        }
+        label
     }
     fn wider(&self, to: &Policy) -> bool {
-        self.home.access != to.home.access
-            || self.home.replication != to.home.replication
-            || self.history != to.history
+        let access = &self.home.access;
+        let next = &to.home.access;
+        let broader = match &next.named {
+            Some(apps) => apps
+                .iter()
+                .any(|app| next.allows(app) && !access.allows(app)),
+            None => access.named.is_some() || !access.denied.is_subset(&next.denied),
+        };
+        broader
+            || (self.home.replication != to.home.replication
+                && to.home.replication == catchment::Replication::Personal)
+            || (self.history != to.history && to.history == History::Personal)
             || !to.search.is_subset(&self.search)
-            || to.apps.iter().any(|a| !self.apps.contains(a))
+            || !to.guests.is_subset(&self.guests)
+            || to.apps.iter().any(|a| {
+                !self.apps.iter().any(|old| {
+                    old.application == a.application
+                        && (!a.explicit || old.explicit)
+                        && (!a.ambient || old.ambient)
+                })
+            })
     }
 }
 #[derive(Clone, PartialEq, Eq)]
@@ -142,6 +200,7 @@ impl Review {
 }
 #[derive(Default)]
 pub struct Desk {
+    native: native::Native,
     readers: Readers,
     menu: Option<Uuid>,
     choices: Vec<Path>,
@@ -151,8 +210,13 @@ pub struct Desk {
     approved: bool,
 }
 impl Desk {
-    pub fn readers(&mut self, readers: Readers) {
-        self.readers = readers;
+    /// Read the current search audience again at the owner's final write
+    /// check, not just when the user clicks the approval button.
+    pub fn watch_readers(
+        &mut self,
+        read: impl Fn() -> Result<Invitations, String> + Send + Sync + 'static,
+    ) {
+        self.readers = Readers(Some(std::sync::Arc::new(read)));
     }
     fn menu(&mut self, text: String, actions: Vec<String>) -> CopyMenu {
         let token = Uuid::new_v4();
@@ -163,13 +227,18 @@ impl Desk {
             actions,
         }
     }
-    async fn catalog(&mut self, routes: &MereRoutes, store: &Store) -> Result<CopyMenu, String> {
+    async fn catalog(
+        &mut self,
+        reservoir: &ResidentReservoir,
+        routes: &MereRoutes,
+        store: &Store,
+    ) -> Result<CopyMenu, String> {
         *self = Self {
             readers: std::mem::take(&mut self.readers),
             ..Self::default()
         };
         let mut text = String::from(
-            "Choose a source Map and a destination. Review one owner at a time. Originals stay in place.\n",
+            "Choose the original and a destination. Review one owner at a time. Originals stay in place.\n",
         );
         let mut actions = vec![];
         for source in store.homes() {
@@ -198,11 +267,13 @@ impl Desk {
                         }
                     }
                 }
-                if !available {
+                if !available && native::apps(from.domain.as_str()).is_empty() {
                     text.push_str(&format!("{} · {}: no available Map copy. Open the destination owner or use its own verified import.\n",source.name,from.domain))
                 }
             }
         }
+        self.native
+            .extend(reservoir, store, &mut text, &mut actions);
         Ok(self.menu(text, actions))
     }
     pub async fn respond(
@@ -213,10 +284,27 @@ impl Desk {
     ) -> Result<CopyMenu, String> {
         let mut store = reservoir.shared.store().await?;
         let Some((id, i)) = reply else {
-            return self.catalog(routes, &store).await;
+            return self.catalog(reservoir, routes, &store).await;
         };
         if self.menu.take() != Some(id) {
             return Err(STALE.into());
+        }
+        if self.review.is_none() && (self.native.in_review() || i >= self.choices.len()) {
+            drop(store);
+            let choice = if self.native.in_review() {
+                i
+            } else {
+                i - self.choices.len()
+            };
+            // Keep the futures of individual native owners off the window
+            // dispatcher’s stack, including while it polls a second service.
+            let (text, actions) =
+                Box::pin(
+                    self.native
+                        .respond(reservoir, routes, &self.readers, choice),
+                )
+                .await?;
+            return Ok(self.menu(text, actions));
         }
         if let Some(r) = self.review.as_ref() {
             let count = r.pages.len();

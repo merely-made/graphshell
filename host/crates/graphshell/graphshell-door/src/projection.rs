@@ -8,7 +8,10 @@ use ostiary::app_admission::{AppId, AppRouteId, configured_app_endpoint};
 use ostiary::app_client::{AppClientError, AppConnection};
 use ostiary::declaration::AppDeclaration;
 
+mod agreement;
+
 pub struct AppBrokerClient {
+    agreement: agreement::Agreement,
     inner: AppConnection,
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -19,16 +22,19 @@ pub struct DeviceCard {
 impl AppBrokerClient {
     pub async fn open(app: AppId) -> Result<Self, AppClientError> {
         Ok(Self {
+            agreement: Default::default(),
             inner: AppConnection::open(app).await?,
         })
     }
     pub async fn open_at(endpoint: &str, app: AppId) -> Result<Self, AppClientError> {
         Ok(Self {
+            agreement: Default::default(),
             inner: AppConnection::open_at(endpoint, app).await?,
         })
     }
     pub async fn open_route(app: AppId, route: AppRouteId) -> Result<Self, AppClientError> {
         Ok(Self {
+            agreement: Default::default(),
             inner: AppConnection::open_route(app, route).await?,
         })
     }
@@ -38,6 +44,7 @@ impl AppBrokerClient {
         route: AppRouteId,
     ) -> Result<Self, AppClientError> {
         Ok(Self {
+            agreement: Default::default(),
             inner: AppConnection::open_route_at(endpoint, app, route).await?,
         })
     }
@@ -55,16 +62,22 @@ impl AppBrokerClient {
         declaration: AppDeclaration,
     ) -> Result<Self, AppClientError> {
         Ok(Self {
+            agreement: Default::default(),
             inner: AppConnection::open_declared_route_at(endpoint, app, route, declaration).await?,
         })
     }
     pub fn session(&self) -> &str {
         self.inner.session()
     }
+    /// Version for locally constructed requests. Offers from Open already
+    /// carry this version. A peer which skips Open may only use legacy bytes.
+    pub fn projection_version(&self) -> ProtocolVersion {
+        self.agreement.version()
+    }
     pub async fn open_session(&mut self) -> Result<SessionOpened, AppClientError> {
         let body = self
             .request_body(CarrierRequestBody::Open(Box::new(SessionOpen {
-                version: ProtocolVersion { major: 1, minor: 0 },
+                version: ProtocolVersion::V1,
                 capabilities: CapabilityProfile::default(),
             })))
             .await?;
@@ -149,15 +162,20 @@ impl AppBrokerClient {
         &mut self,
         body: CarrierRequestBody,
     ) -> Result<CarrierResponseBody, AppClientError> {
+        let expected = self.agreement.expect(&body)?;
         let id = self.inner.next_id();
         match self
             .inner
             .request::<_, chirograph::CarrierResponse, CarrierNotice>(CarrierRequest { id, body })
             .await?
         {
-            response if response.id == id => response
-                .body
-                .map_err(|error| AppClientError::Refused(error.message)),
+            response if response.id == id => {
+                let body = response
+                    .body
+                    .map_err(|error| AppClientError::Refused(error.message))?;
+                self.agreement.accept(expected, &body)?;
+                Ok(body)
+            },
             response => Err(AppClientError::MismatchedResponse {
                 expected: id,
                 got: response.id,
@@ -451,6 +469,8 @@ mod app_door_wire_tests {
             cache_policy: Default::default(),
         }
     }
+
+    mod agreement_tests;
 
     fn diff(to: u64) -> ProjectionDiff {
         ProjectionDiff {

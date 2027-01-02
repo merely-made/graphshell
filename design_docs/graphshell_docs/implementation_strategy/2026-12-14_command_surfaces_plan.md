@@ -2,7 +2,7 @@
 
 **Status: in progress, 2027-01-01.** D1 to D48 record the rulings.
 [Making commands from History](#c8a-make-a-command-from-history) is a design.
-[Owner declarations](#c1b-publish-meaning-once) are planned.
+[Owner declarations](#c1b-publish-meaning-once) are in use for Graphshell address actions and Turnstone controls.
 Turnstone ships [button authoring](#c6c-author-buttons-and-groups) and
 [block-based panes](#c6d-block-based-panes-and-saved-queries) on native
 and web. The Turnstone plans in `design_docs/` cover the retained editors
@@ -365,7 +365,56 @@ the four-study composition and the [product checks](#adoption-and-acceptance-by-
 
   Links: area The stack · draws on command-surfaces D47, command-surfaces D43, pane-workspace D14 · plans command-surfaces C8a · summary Preserve the selected operations and let the author include proven producers or replace them with typed inputs.
 
+- **D49. A direct clip to a pinned note (Mark, 2027-01-02).** Refines D33 and applies D41.
+  “Save once when I invoke the command directly with an exact selection and a pinned note. Review scripts, one-offs and ambiguous selections. (Recommended)”
+  A workflow is a program, not a direct gesture. Clip and link still reviews both changes. The owner must recheck the source, pin, permission and revision even without a prompt.
+
+  Links: area The stack · draws on command-surfaces D33, command-surfaces D41, turnstone:authoring-commands D3 · plans command-surfaces C6c · summary Only a direct invocation with an exact selection and a pinned destination can skip notebook review.
+
+- **D50. Desktop settings in web search (Mark, 2027-01-02).** Refines D35 and D36.
+  “Show usable controls plus searchable explanations for desktop-only settings. (Recommended)”
+  A search hit can explain who owns a setting. That hit is not a disabled copy of the setting and cannot grant its authority to a saved query.
+
+  Links: area The stack · draws on command-surfaces D35, command-surfaces D36 · plans command-surfaces C6d · summary Distinguish usable settings from explanations of settings owned elsewhere.
+
+- **D51. Script arguments (Mark, 2027-01-02).** Refines D24 and D33.
+  “Accept typed values where the command defines them. Reject unknown or unused arguments. (Recommended)”
+  Check every call against its declared input before the first effect. At dispatch recheck the current offer and permission. An invalid percentage must not become a relative zoom or reset.
+
+  Links: area The stack · draws on command-surfaces D24, command-surfaces D33, command-surfaces D43 · plans command-surfaces C6c · summary Validate typed command inputs and reject unused data before running a script batch.
+
+- **D52. Browser file exchange (Mark, 2027-01-02).** Refines D33 and applies Turnstone authoring D3.
+  “Also let me save back to the chosen file when the browser allows it, after checking for conflicting changes.”
+  Open a note or script as a local draft. Let the user export a copy and, with a writable handle, explicitly save back. External files convey neither script grants nor authority to write a notebook. Keep desktop pairing separate.
+
+  Links: area The stack · draws on command-surfaces D33, turnstone:authoring-commands D3 · plans command-surfaces C6c · summary Keep browser storage local and make external writes explicit, permission-bound and conflict checked.
+
 ## Findings
+
+**2027-01-01, C1b.** [Hest](../../../crates/hest/src/declarations.rs)
+admits packages and provider claims separately. The host supplies
+the authenticated publisher, namespace and type check. A saved contract
+keeps the qualified revision, provider rule, signature and a fingerprint
+of publisher and meaning. A replacement catalog is checked even after
+restart. A matching signature alone cannot establish compatibility.
+The implemented compatibility test is deliberately exact for types,
+effects, subject rules and reading units. It also requires an explicit
+predecessor for a newer revision. A different contract needs review,
+not silent adaptation. A missing provider and a withdrawn definition
+have different disclosure consequences.
+
+The [address package](../../../crates/graphshell-endpoint/wit/declarations.json)
+travels beside its versioned WIT. A checked
+[handler](../../../host/crates/graphshell/graphshell-host/src/handlers.rs)
+can attach an operation to a 1.4 offer. Turnstone's
+`src/controls/operations.toml` maps fixed keys on native and web.
+Settings keep the saved contracts separately from targets and gestures.
+The two clip choices name different operations even with identical
+typed inputs. Portable workflow copies omit local provider pins and
+cached explanations. Parameterized pane, script and pack identifiers
+still need their own live owner. An unknown name never inherits a
+declaration by label. Neither the private draft mailbox nor the
+common-authoring ticket is part of a definition.
 
 **2027-01-01, C8a.** In `turnstone/src/controls/workflows.rs` a trace
 keeps program copies, step text and status. The session retains up to
@@ -403,9 +452,13 @@ Turnstone uses `controls::places` for the admitted picker, top-level
 queries, opt-in pins and the dedicated workflow activity. A placed group
 uses its original hit regions and member actions. For D41 the profile
 stores rules and the rendered occurrence carries a target witness. Hosts
-resolve it again before dispatch. Native page zoom is per live Read
-session. The browser publishes its own Forme and canvas observations;
-it cannot borrow a native engine's zoom or notebook operations.
+resolve it again before dispatch. Native zoom is per live Read session.
+The browser has a retained reader and a local Knot owner of its own.
+Its dial reflows one showing at the same 17 stops. A browser-local
+clip returns a revision and citation receipt. Pairing for desktop review
+and keeping a private quotation on the Map are separate choices.
+See `turnstone/design_docs/2026-12-31_command_workspaces_plan.md` and
+`turnstone/design_docs/2026-12-30_authoring_commands_plan.md`.
 
 The local graph in `controls::workflows` is shared. D26's three views
 edit stable sites, explicit wait edges, Boolean gates, selected inputs
@@ -913,7 +966,7 @@ bindings still resolve and an undeclared field cannot be pinned.
 
 ### C1b. Publish meaning once
 
-**Planned under D43–D46.** An owner can publish “Clip to notebook” for a
+**In progress under D43–D46.** An owner can publish “Clip to notebook” for a
 button, a gesture and a workflow. Each use can choose a different source
 rule. Each activation is a fresh offer. A projected action can also be
 useful only here and now. Preserve that distinction through
@@ -1451,6 +1504,17 @@ from platform assistive technology and browser checks below. On web,
 exercise the equivalent adjustable control through the accessibility mirror.
 
 ### C6c. Author buttons and groups
+
+**Turnstone host checks (D41).** Activate a button on a split Read view
+while another view has focus. Check which view reflows and which passage
+reaches the destination, including two views of the same document.
+Keep the source identity and current offer through dispatch. Moving
+focus alone must not redirect an action. Close or replace the showing
+before release and expect refusal. Check script arguments before the
+first effect. A script may request review, never confirm its own write.
+For D71 in Turnstone's synthesis plan, transfer the dial to a real
+secondary presenter or, if blocked, float it in the original tab. Keep
+the workspace writer in the original tab throughout.
 
 **D29.** In Customize, put a command on a surface, create a button and
 assign its action, or duplicate a control where it sits. Offer the same
@@ -2475,9 +2539,9 @@ settings and help at adoption.
   icon tools, general inspector, guest lifecycle, resident execution and
   cross-product acceptance remain separate from Turnstone's local UI.
 - 2027-01-01. Turnstone now checks the reusable palette for stable
-  placement IDs and migrates old kept and recent commands. “Open zoom
-  dial” is a native placement, distinct from providing page zoom in a
-  browser engine. 180 focused Windows tests passed. A native private
+  placement IDs and migrates old kept and recent commands. The first
+  dial placement used the native engine. 180 focused Windows tests
+  passed. A native private
   desktop run saved a two-step workflow and opened its read-only replay.
   Packaged Chrome runs covered control gestures inside a pinned pane,
   query placement, all three workflow views, step/resume, export/copy
@@ -2491,3 +2555,30 @@ settings and help at adoption.
 - 2027-01-01. Recorded D47 and D48. C8a describes selecting an example
   across panes and apps, scoped recording, dependency review and fresh
   invocation. Design only.
+- 2027-01-01. C1b introduces Hest declarations and resolution, the
+  Graphshell address package and explicit Turnstone control mappings.
+  Saving from a projection checks the current showing. Running a tool
+  and confirming an owner result remain separate common-authoring steps.
+- 2027-01-01. C6b–d in Turnstone: selecting another Read showing from a
+  button carries that showing to zoom and notebook dispatch on both
+  hosts. A subject can be shown twice. Keep the requested percentage
+  for each view, not just the last confirmed scale. Both Settings
+  surfaces edit a Lua definition without placing a button. Browser
+  Settings indexes the reader, local notebook, Connections, command
+  permissions and personal scripts alongside the existing sections.
+  A command with no arguments must not silently discard an argument.
+  In packaged Chrome, pressing the detached dial changed the original
+  reader to 110%. A denied popup floated instead. With two readers,
+  one remained at 110% while the pinned one reached 125%. The notebook
+  owner confirmed one citation for a passage in that same target.
+  A browser presenter forwards input to its writer. It does not gain
+  desktop file authority or ownership of the outer browser's settings.
+  D49–D52 supersede the open host questions here. See Turnstone's
+  command workspaces plan for implementation and verification.
+- 2027-01-02. C6c and C6d acceptance: test one direct pinned insertion
+  and the same command from Lua with review, an exact 150% request and
+  an invalid later argument with zero effects, a working web control
+  beside a searchable desktop explanation, and a chosen file changed
+  by another editor. Keep local copies intact on denial or conflict.
+  A download request is not a confirmed write. These rulings do not
+  change operating-system permissions, browser ownership or C8a.

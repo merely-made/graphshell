@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, HashMap};
 use cartography::MERE_GRAPH_ADAPTER;
 use chirograph::{
     ContentHash, EndpointDescriptor, IntentInvocation, IntentResult, PortableCardV1,
-    PresentationOffer, ProjectionRequest, ProjectionSnapshot, ResourceRequest,
+    ProjectionRequest, ProjectionSnapshot, ResourceRequest,
 };
 use kernel::graph::Part;
 use mere_view::{
@@ -128,7 +128,9 @@ pub fn fill(
                 .any(|action| action.intent.0 == intent)
         };
         let catalog_id = card.as_ref().and_then(|c| {
-            c.values.iter().find(|v| v.label == crate::wire::MERE_ID_LABEL)
+            c.values
+                .iter()
+                .find(|v| v.label == crate::wire::MERE_ID_LABEL)
         });
         let session = Uuid::parse_str(&source.id).ok().map(SessionId);
         let Some(id) = session.filter(|_| catalog_id.is_none()) else {
@@ -391,7 +393,7 @@ pub(crate) fn validate_required_cards(
     Ok(())
 }
 
-fn offer(snapshot: &ProjectionSnapshot, instance: InstanceId) -> Option<&PresentationOffer> {
+fn offer(snapshot: &ProjectionSnapshot, instance: InstanceId) -> Option<&chirograph::SharedOffer> {
     let binding = snapshot
         .presentation
         .bindings
@@ -423,7 +425,6 @@ pub fn add_node_facets(
     }
     Ok(())
 }
-
 
 #[cfg(test)]
 #[path = "route/tests.rs"]

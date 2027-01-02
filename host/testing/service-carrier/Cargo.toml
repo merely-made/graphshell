@@ -9,9 +9,10 @@ autotests = false
 
 [features]
 wrpc = []
-large-graph = ["dep:graphshell-host", "dep:incipit-session", "dep:kernel", "dep:mere", "dep:muniment"]
+large-graph = ["dep:graphshell-client", "dep:graphshell-host", "dep:incipit-session", "dep:kernel", "dep:mere", "dep:muniment"]
 
 [dependencies]
+graphshell-client = { workspace = true, optional = true }
 graphshell-host = { workspace = true, features = ["mere-host"], optional = true }
 incipit-session = { workspace = true, optional = true }
 kernel = { workspace = true, features = ["fixtures"], optional = true }

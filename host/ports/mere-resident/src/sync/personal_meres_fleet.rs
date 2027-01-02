@@ -48,14 +48,17 @@ async fn write_link(side: &Side, record: &MereRecord, change: Change) {
     assert_eq!(result, IntentResult::Accepted);
 }
 
-fn reference(reading: &Reading) -> Reference {
+// The origin can also see the link target in another Mere. The term (and
+// hence its node UUID) is deliberately the same on both ends. Do not let
+// iteration order choose a home or silently accept an ambiguous session.
+fn reference(reading: &Reading, record: &MereRecord) -> Reference {
     let node = ResourceNode::for_term(&format!("{PREFIX}session")).id();
-    reading
-        .facts
-        .iter()
-        .find(|f| f.reference.node == node && f.reference.kind == Kind::Resource)
-        .unwrap()
-        .reference
+    let mut matching = reading.facts.iter().map(|f| f.reference).filter(|r| {
+        r.store == record.id && r.node == node && r.kind == Kind::Resource
+    });
+    let found = matching.next().expect("source resource in the selected Mere");
+    assert!(matching.next().is_none(), "ambiguous source session");
+    found
 }
 
 async fn populate(side: &Side, name: &str, value: &str) -> (Home, MereRecord, Reference) {
@@ -77,13 +80,15 @@ async fn populate(side: &Side, name: &str, value: &str) -> (Home, MereRecord, Re
     change(&mut side.client(&record).await, &[(FIRST.0, value)]).await;
     let reading = side.facts(&record).await;
     assert_eq!(reading.owners[0].history, History::Local);
-    (home, record, reference(&reading))
+    let found = reference(&reading, &record);
+    (home, record, found)
 }
 
 async fn prepare(side: &Side) -> Reference {
     let (shared, record, source) = populate(side, SHARED, FIRST.1).await;
     let (_, _, target) = populate(side, PRIVATE, "local only").await;
     assert_ne!(source.store, target.store);
+    assert_eq!(source.node, target.node);
     write_link(
         side,
         &record,
@@ -94,10 +99,14 @@ async fn prepare(side: &Side) -> Reference {
         },
     )
     .await;
-    assert!(matches!(
-        side.facts(&record).await.edges.as_slice(),
-        [Edge::Visible(_)]
-    ));
+    let linked = side.facts(&record).await;
+    let [Edge::Visible(edge)] = linked.edges.as_slice() else { panic!("missing local link") };
+    assert_eq!((edge.source,edge.target),(source,target));
+    assert!(linked.facts.iter().any(|f| f.reference == target));
+    assert_eq!(reference(&linked, &record), source);
+    let mut reversed = linked;
+    reversed.facts.reverse();
+    assert_eq!(reference(&reversed, &record), source);
     side.resident
         .configure_home(&shared, shared.access.clone(), Replication::Personal)
         .await
@@ -152,7 +161,7 @@ async fn exercise(side: &Side, origin: bool, original: Option<Reference>) -> Ref
     })
     .await;
     let reading = side.facts(&record).await;
-    let source = reference(&reading);
+    let source = reference(&reading, &record);
     if let Some(before) = original {
         assert_eq!(before, source);
         assert!(matches!(reading.edges.as_slice(), [Edge::Visible(_)]));
@@ -218,7 +227,7 @@ async fn verify_reopen(side: &Side, origin: bool, original: Reference) {
     let lines = held.lines().await.unwrap();
     assert_eq!(together(&lines).unwrap(), Some(kept(&[FIRST, SECOND])));
     let view = side.facts(&record).await;
-    assert_eq!(reference(&view), original);
+    assert_eq!(reference(&view, &record), original);
     assert!(view.edges.is_empty());
     gate("narrow-after-restart").await;
     if origin {

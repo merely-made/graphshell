@@ -3,9 +3,9 @@ use std::fmt::Display;
 
 use chirograph::{
     CarrierFailure, CarrierNotice, EndpointDescriptor, IntentInvocation, IntentResult,
-    ProjectionRequest, ProjectionSnapshot, QueryRequest, QueryResponse, ResourceChunkRequest,
-    ResourceChunkResponse, ResourceRequest, ResourceResponse, ResumeReply, ResumeRequest,
-    RetainedPagesRequest, RetainedPagesResponse,
+    ProjectionRequest, ProjectionSnapshot, ProtocolVersion, QueryRequest, QueryResponse,
+    ResourceChunkRequest, ResourceChunkResponse, ResourceRequest, ResourceResponse, ResumeReply,
+    ResumeRequest, RetainedPagesRequest, RetainedPagesResponse,
 };
 use graphshell_endpoint::{
     IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
@@ -81,6 +81,14 @@ pub trait ResidentEndpoint: Send {
         Err(CarrierFailure::refused(
             "endpoint does not support projection resume",
         ))
+    }
+
+    fn resume_at(
+        &mut self,
+        request: ResumeRequest,
+        _version: ProtocolVersion,
+    ) -> Result<ResumeReply, CarrierFailure> {
+        self.resume(request)
     }
 }
 
@@ -307,6 +315,13 @@ impl ResidentEndpointSession {
     pub fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, CarrierFailure> {
         self.endpoint.resume(request)
     }
+    pub(crate) fn resume_at(
+        &mut self,
+        request: ResumeRequest,
+        version: ProtocolVersion,
+    ) -> Result<ResumeReply, CarrierFailure> {
+        self.endpoint.resume_at(request, version)
+    }
 }
 
 impl ProjectionCatalog for ResidentEndpointSession {
@@ -400,7 +415,7 @@ struct TypedResidentEndpoint<E> {
 
 enum ResumeMode<E> {
     Unsupported,
-    Delegate(fn(&mut E, ResumeRequest) -> Result<ResumeReply, CarrierFailure>),
+    Delegate(fn(&mut E, ResumeRequest, ProtocolVersion) -> Result<ResumeReply, CarrierFailure>),
 }
 
 impl<E> TypedResidentEndpoint<E> {
@@ -431,13 +446,14 @@ where
 fn resume_projection<E>(
     endpoint: &mut E,
     request: ResumeRequest,
+    version: ProtocolVersion,
 ) -> Result<ResumeReply, CarrierFailure>
 where
     E: ResumableProjectionSource,
     <E as ResumableProjectionSource>::Error: Display,
 {
     endpoint
-        .resume(request)
+        .resume_at(request, version)
         .map_err(|error| <E as ResumableProjectionSource>::failure(&error))
 }
 
@@ -538,11 +554,19 @@ where
     }
 
     fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, CarrierFailure> {
+        self.resume_at(request, ProtocolVersion::V1)
+    }
+
+    fn resume_at(
+        &mut self,
+        request: ResumeRequest,
+        version: ProtocolVersion,
+    ) -> Result<ResumeReply, CarrierFailure> {
         match &self.resume {
             ResumeMode::Unsupported => Err(CarrierFailure::refused(
                 "endpoint does not support projection resume",
             )),
-            ResumeMode::Delegate(resume) => resume(&mut self.endpoint, request),
+            ResumeMode::Delegate(resume) => resume(&mut self.endpoint, request, version),
         }
     }
 }

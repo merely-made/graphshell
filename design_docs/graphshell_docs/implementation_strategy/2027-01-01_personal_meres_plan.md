@@ -113,6 +113,34 @@ This is integration, not another storage or editing protocol.
 
   Links: area The stack · draws on personal-meres D1 · plans personal-meres · summary Confirm each radio and Mere separately.
 
+- **D27. Import review (Mark, 2027-01-01).** Refines D14. “Keep one import review in the trusted Mere window. Ask each installed owner for its copy plan and let that owner write. Show what’s unavailable.”
+
+  Links: area The stack · draws on personal-meres D14, personal-meres D15 · plans personal-meres · summary Separate the trusted audience review from an owner’s native read, validation and write.
+
+- **D28. Import owners (Mark, 2027-01-01).** Applies D1. “Cover the eight apps plus private projects. Keep community membership and authority out of imports.”
+
+  Links: area The stack · draws on personal-meres D1, personal-meres D27 · plans personal-meres · summary Include private projects and keep community authority at its source.
+
+- **D29. Starting history (Mark, 2027-01-01).** Refines D21. “Start a new history at the reviewed version. Preserve the content and required dependencies, with a private source-version receipt.”
+
+  Links: area The stack · draws on personal-meres D21, personal-meres D23 · plans personal-meres · summary Keep a private version receipt rather than inheriting the old history.
+
+- **D30. Physical Co-op (Mark, 2027-01-01).** Applies D6 and D24. “Run two real native viewers on separate machines with an item invitation. Verify cursor, selection, independent viewport following, a reviewed proposal, withdrawal, reconnect and restart, plus a full-session control.”
+
+  Links: area The stack · draws on personal-meres D6, personal-meres D22, personal-meres D24 · plans personal-meres · summary Verify invited views on a live link with a separate session control.
+
+- **D31. Project material (Mark, 2027-01-01).** Refines D23 and D29. “Copy the reference and required bodies. Offer each complete captured draft separately, naming its staged, disk and unsaved material. Refuse incomplete captures. Leave checkouts untouched.”
+
+  Links: area The stack · draws on personal-meres D23, personal-meres D29 · plans personal-meres · summary Copy immutable project records and explicitly included, verified captures only.
+
+- **D32. Personal subjects (Mark, 2027-01-01).** Applies D15 and D29. “Create a fresh local contact with the reviewed label by default. Allow an explicit choice of an authorized destination subject. Keep proofs and permissions behind.”
+
+  Links: area The stack · draws on personal-meres D15, personal-meres D29 · plans personal-meres · summary Never infer subject identity from a matching name.
+
+- **D33. Notebook copies (Mark, 2027-01-01).** Applies D18 and D29. “Copy the saved title and source exactly, including embedded addresses. Keep signed relations and evidence with the original. Offer verified common-graph links separately.”
+
+  Links: area The stack · draws on personal-meres D18, personal-meres D29 · plans personal-meres · summary A new note carries its saved content, not a former writer's authority.
+
 ## Phases and done-conditions
 
 ### Physical mesh
@@ -127,6 +155,37 @@ machines. A source link must arrive without its local-only target. Require
 a restricted stub, independent access checks, withdrawal, a durable reopen
 and a conflict resolved by the owner. Record which transports and validators
 actually ran. A same-machine pass is not physical evidence.
+
+### Reviewed owner imports and live Co-op
+
+The trusted owner window compares two explicitly selected, open Meres of
+the current persona. Require admission to both and a current, owner-issued
+comparison. Bind a pending request to the admitted connection. Resolve
+every optional choice again before approval. Refuse changed content,
+unknown audiences, stale approvals and unavailable owners. Require owner
+validation and durable read-back, then store private evidence outside
+both public graphs. A lost reply is not permission to replay a command.
+Check fresh identity, repeated and later versions, preservation of the
+original, reopen, and required and optional bodies for each adapter.
+
+The [owner interface](../../../host/ports/mere-resident/src/resident_reservoir/imports.rs)
+carries labels, a selected version, optional keys, required disclosures,
+an opaque destination precondition and (when available) a graph endpoint.
+It does not carry the document, a device credential or a preapproved write.
+The resident dispatches only to the admitted provider that supplied the
+comparison. The two resident-owned domains use the same review with an
+in-process domain client. The public owner route remains read-only. Show
+installed owners without an active service as unavailable. A plan that
+requires an unavailable history or a locked body is not actionable.
+
+Exercise D30 over the same physical network as the personal mesh with
+two **different** disposable people. Confirm private selection, separate
+viewport consent, filtered records and live state, explicit owner review,
+verified admission after reconnect, withdrawal and a newly issued whole
+session. Check the durable graph in another process while there is live
+state to lose. Record real presentation separately from protocol tests.
+Repeat the mesh and prior failed resident agreements on the published
+P6a repair.
 
 ### Application storage and graph
 
@@ -222,3 +281,50 @@ Keep ordinary commands and independent single-role tools intact.
   virtual display to replace 43 bytes, undo, redo and explicitly save.
   The file stayed intact until Save. The picker and copy window captures
   used synthetic owner frames, not a second physical Co-op session.
+- 2027-01-01. [Two native viewers](../../../host/crates/graphshell/graphshell-host/tests/coop_viewers.rs)
+  on O-PC and Y-PC passed the [physical Co-op run](../../../host/scripts/coop_fleet.py).
+  Six invited nodes, a seventh excluded, pending review without a write,
+  independent viewport following, live cursor and selection, withdrawal,
+  reconnect and restarting the owner in another process were exercised.
+  The saved rename and item grant survived; an unapproved proposal and
+  presence did not. A retired grant could not inherit the subsequent
+  full-session editor invitation. These are native shared controls driven
+  by a test host, not the packaged Turnstone UI. Y-PC used software GL
+  after the Intel shader compiler crashed. A Windows SSH session on Z-PC
+  had no usable presentation surface. Only synthetic profiles were used.
+- 2027-01-01. Repeated the native Co-op check **after** stack-components
+  D32 (Graphshell `0fb222138`), including distinction between whole-session
+  readers and item grants. Both viewers reached all 15 checkpoints and
+  exited cleanly. Windows also passed 12 top-level resident integrations.
+  The [physical mesh test](../../../host/ports/mere-resident/src/sync/personal_meres_fleet.rs)
+  had treated a node UUID as a unique cross-store lookup. Two distinct
+  Meres legitimately contained that UUID. Require a unique session in
+  the named store and check both endpoint identities in either result
+  order. O-PC dialled T-PC and both passed restricted disclosure,
+  bidirectional edits, disconnection, concurrent offline policies, narrower
+  access after restart, revocation and shutdown. The opposite listener
+  direction did not establish the expected path. No personal mesh was
+  enrolled or reconfigured.
+- 2027-01-01. The [trusted reviewer](../../../host/ports/mere-resident/src/resident_reservoir/copies/native.rs)
+  now asks the connected owner for the saved version and optional material.
+  Each approval binds the destination, owner connection and selection.
+  Recheck the two routes, home policies, search invitations and whole-session
+  readers during the call. Prior confirmations live outside the graph.
+  A later link-only review can use an independently confirmed destination
+  without making a second copy. Sealed notes supply no endpoint by title.
+  The [admission test](../../../host/ports/mere-resident/src/resident_reservoir/live/import_tests.rs)
+  checks that a second admitted instance cannot answer or authorize
+  another instance’s job. The [facts tests](../../../host/ports/mere-resident/src/resident_reservoir/copies/native/builtin/tests.rs)
+  keep namesakes separate and require explicit subject choice.
+- 2027-01-01. The [project import test](../../../host/ports/mere-resident/src/sync/project_import_tests.rs)
+  exercises the actual recovery fixture and trusted review. It checks the
+  pinned dependency, opt-in staged, disk and unsaved material, refusal of
+  unread paths, repeat recognition and byte-identical checkouts across
+  the import. The test exposed a missing media route on a device-only
+  destination. [Local media](../../../host/ports/mere-resident/src/resident_mere/local_media.rs)
+  now uses the same owner protocol, with sealed storage scoped to the
+  Mere and vault, and verifies length and content on read. It can reopen
+  bodies without enrolling the device. A history with device-only media
+  is not yet transferable. The carry path reports local coverage rather
+  than publishing unresolved addresses. How a later opt-in to replication
+  should handle these bodies remains open.

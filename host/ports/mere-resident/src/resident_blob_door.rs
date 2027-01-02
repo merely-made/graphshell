@@ -534,6 +534,7 @@ impl ResidentEndpoint for BlobEndpoint {
     }
 
     fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, chirograph::CarrierFailure> {
+        crate::resident_projection::check_card_version(request.version)?;
         self.live()?;
         if request.session != Self::session() {
             return Err("blob custody snapshot names another session".into());
@@ -593,7 +594,7 @@ impl ResidentEndpoint for BlobEndpoint {
             }],
         );
         Ok(ProjectionSnapshot {
-            version: ProtocolVersion::V1,
+            version: request.version,
             session: Self::session(),
             scene: SceneSnapshot::from_dense(SceneEpoch(1), Revision(1), scene)
                 .map_err(|error| format!("{error:?}"))?,

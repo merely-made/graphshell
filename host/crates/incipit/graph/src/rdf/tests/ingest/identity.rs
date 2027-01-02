@@ -13,7 +13,7 @@ fn rdf_subject_identity_is_exact_by_default_and_pages_are_explicit() {
         Quad::new(
             NamedNode::new(iri).unwrap(),
             NamedNode::new(SCHEMA_NAME).unwrap(),
-            Literal::new_simple_literal(iri),
+            Literal::from(iri),
             GraphName::DefaultGraph,
         )
     });

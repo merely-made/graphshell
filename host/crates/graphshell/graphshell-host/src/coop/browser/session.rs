@@ -78,7 +78,7 @@ impl ProjectionSource for Bound {
         self.check(&request.session)?;
         let data = self.data()?;
         let snapshot =
-            super::super::endpoint::snapshot(&data, request.session, &mut self.resources, false)?;
+            super::super::endpoint::snapshot(&data, request, &mut self.resources, false)?;
         self.seen = Some(Self::position(&data)?);
         self.served = self.seen;
         Ok(snapshot)
@@ -162,9 +162,19 @@ impl IntentSink for Bound {
 impl ResumableProjectionSource for Bound {
     type Error = String;
     fn resume(&mut self, req: ResumeRequest) -> Result<ResumeReply, String> {
+        self.resume_at(req, ProtocolVersion::V1)
+    }
+    fn resume_at(
+        &mut self,
+        req: ResumeRequest,
+        version: ProtocolVersion,
+    ) -> Result<ResumeReply, String> {
         self.check(&req.session)?;
-        self.snapshot(self.request())
-            .map(|s| ResumeReply::Snapshot(Box::new(s)))
+        self.snapshot(ProjectionRequest {
+            version,
+            ..self.request()
+        })
+        .map(|s| ResumeReply::Snapshot(Box::new(s)))
     }
 }
 impl ProjectionNoticeSource for Bound {

@@ -149,3 +149,37 @@ fn a_trail_that_loops_is_refused() {
     assert!(memory.set_trails(&[away]).is_err());
     assert_eq!(memory, before);
 }
+
+#[test]
+fn graph_navigation_reads_a_trail_with_opened_from() {
+    use euclid::default::Point2D;
+
+    let mut graph = crate::graph::Graph::new();
+    let parent_id = n(10);
+    let child_id = n(20);
+    let parent = graph.add_node_with_id(
+        parent_id,
+        "https://example.test/start".into(),
+        Point2D::new(0.0, 0.0),
+    );
+    graph.navigate_node(parent, "https://example.test/start", Kind::UrlTyped, 100, 1);
+    let child = graph.add_node_with_id(
+        child_id,
+        "https://example.test/branch".into(),
+        Point2D::new(10.0, 0.0),
+    );
+    graph.branch_history(child, parent);
+    graph.navigate_node(child, "https://example.test/branch", Kind::TabSpawn, 200, 1);
+
+    let trails = graph.navigation().trails();
+    let child_trail = trails.get(&child_id.to_string()).expect("child trail");
+    assert_eq!(child_trail.opened_by, Some(parent_id.to_string()));
+    assert_eq!(
+        child_trail.opened_from,
+        Some(VisitRef {
+            node_id: parent_id.to_string(),
+            url: "https://example.test/start".into(),
+            at_ms: 100,
+        })
+    );
+}

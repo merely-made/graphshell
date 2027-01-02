@@ -4,9 +4,13 @@ use std::fmt;
 use sceno::{InstanceId, Score};
 use serde::{Deserialize, Serialize};
 
+pub mod budget;
 mod command_effect;
 mod command_invocation;
 mod presentation;
+mod shared;
+mod vocabulary;
+pub use shared::{Offers, SharedActions, SharedOffer, SharedSemantics};
 pub mod titulus;
 pub use titulus::{
     ActionFormChoiceV1, ActionFormError, ActionFormFieldV1, ActionFormV1, CardValueV1, ContentHash,
@@ -43,6 +47,16 @@ impl ProtocolVersion {
     pub const V1_1: Self = Self { major: 1, minor: 1 };
     pub const V1_2: Self = Self { major: 1, minor: 2 };
     pub const V1: Self = Self { major: 1, minor: 3 };
+    pub const V1_4: Self = Self { major: 1, minor: 4 };
+    pub fn common(self, other: Self) -> Option<Self> {
+        (self.major == 1 && other.major == 1).then(|| Self {
+            major: 1,
+            minor: self.minor.min(other.minor).min(Self::V1_4.minor),
+        })
+    }
+    pub fn supported(self) -> bool {
+        self.common(self) == Some(self)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -67,7 +81,7 @@ pub struct EndpointDescriptor {
     pub projections: Vec<ProjectionOffer>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Hash, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum PresentationCapability {
     NativeGlyph,
     PortableCard,
@@ -98,19 +112,19 @@ pub struct PresentationKey(pub String);
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct IntentReference(pub String);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Hash, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum IntentEffect {
     Curation,
     DomainTruth,
     ExternalEffect,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Hash, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ActionIcon {
     Named(String),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Hash, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AdvertisedAction {
     pub intent: IntentReference,
@@ -137,14 +151,14 @@ impl AdvertisedAction {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Hash, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SemanticRole {
     Graphic,
     Article,
     Image,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Hash, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BoundsRelationship {
     FillFootprint,
     FitWithinFootprint,
@@ -160,7 +174,7 @@ pub struct PresentationSemantics {
     pub actions: Vec<AdvertisedAction>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Hash, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum PresentationCodec {
     NativeGlyphV1,
@@ -190,18 +204,17 @@ pub struct PresentationBinding {
 #[serde(deny_unknown_fields)]
 pub struct PresentationManifest {
     pub bindings: Vec<PresentationBinding>,
-    pub offers: BTreeMap<PresentationKey, Vec<PresentationOffer>>,
+    pub offers: Offers,
 }
 
 impl PresentationManifest {
-    pub fn offers_for(&self, instance: InstanceId) -> Option<&[PresentationOffer]> {
-        let key = self
+    pub fn offers_for(&self, instance: InstanceId) -> Option<&[SharedOffer]> {
+        let key = &self
             .bindings
             .iter()
             .find(|binding| binding.instance == instance)?
-            .key
-            .clone();
-        self.offers.get(&key).map(Vec::as_slice)
+            .key;
+        self.offers.get(key).map(Vec::as_slice)
     }
 }
 
@@ -321,7 +334,7 @@ pub enum PresentationChange {
     },
     ReplaceOffers {
         key: PresentationKey,
-        offers: Vec<PresentationOffer>,
+        offers: Vec<SharedOffer>,
     },
     RemoveOffers {
         key: PresentationKey,
@@ -436,9 +449,9 @@ mod text_payloads;
 
 pub use text_payloads::{
     DerivedCacheInfoV1, DerivedTextV1, EditableTextV1, InsertKnotClipV1, InsertKnotClipV2,
-    InsertKnotClipV3, KnotClipReceiptV3,
-    KnotClipArtifactRoleV1, KnotClipArtifactV1, KnotClipFidelityV1, KnotClipObservedEdgeV1,
-    KnotClipSelectorV1, KnotEffectV1, NativeGlyphV1, SaveTextV1, TextEncoding,
+    InsertKnotClipV3, KnotClipArtifactRoleV1, KnotClipArtifactV1, KnotClipFidelityV1,
+    KnotClipObservedEdgeV1, KnotClipReceiptV3, KnotClipSelectorV1, KnotEffectV1, NativeGlyphV1,
+    SaveTextV1, TextEncoding,
 };
 
 #[path = "retained.rs"]

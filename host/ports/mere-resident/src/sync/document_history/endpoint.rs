@@ -81,6 +81,7 @@ impl ResidentEndpoint for Endpoint {
     }
 
     fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, CarrierFailure> {
+        crate::resident_projection::check_card_version(request.version)?;
         self.check(&request.session)?;
         let listing = run(self.service.read())?;
         let mut card = PortableCardV1 {
@@ -99,7 +100,7 @@ impl ResidentEndpoint for Endpoint {
         }
         let bytes = serde_json::to_vec(&card).map_err(err)?;
         let mut snapshot =
-            crate::resident_status::card_snapshot(SESSION, "Document history", &bytes);
+            crate::resident_status::card_snapshot(request, "Document history", &bytes);
         snapshot.cache_policy.purge_on_revocation = true;
         disclosed.insert(ContentHash::of(&bytes), bytes);
         self.disclosed = disclosed;
