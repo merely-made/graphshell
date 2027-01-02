@@ -20,7 +20,7 @@ pub use attached::{Attached, DomainUse, Embedded, Resident, SESSION};
 pub use fetches::Fetches;
 pub use kept::{Kept, Reload};
 pub use mere_resident::domain_client::{DomainClient, Seen, Session};
-pub use mere_resident::resident_reservoir::{choices, client, common, live};
+pub use mere_resident::resident_reservoir::{choices, client, common, imports, live};
 pub use sessions::{Edits, SessionDomain};
 pub use versions::{Side, Step};
 pub use watch::Watch;

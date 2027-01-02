@@ -65,6 +65,9 @@ pub(super) fn opener(
             let mut previous = None::<Frame>;
             let mut previous_status = None;
             let mut imports=mere_resident::resident_reservoir::copies::Desk::default();
+            if let Some(search) = remote.clone() {
+                imports.watch_readers(move || search.possible_readers());
+            }
             let mut previous_pick=None;
             let mut previous_friends = None;
             let mut last_remote_read = None::<tokio::time::Instant>;
@@ -108,14 +111,8 @@ pub(super) fn opener(
                             Ok(Request::Copies(reply)) => {
                                 notice=Some(match (reader(),routes.as_ref()){
                                     (Some(owner),Some(routes))=>{
-                                        match remote.as_ref().map(|r|r.possible_readers()).transpose(){
-                                            Ok(readers)=>{
-                                                imports.readers(readers.unwrap_or_default());
-                                                imports.respond(&owner,routes,reply).await.map(Frame::Copies).unwrap_or_else(Frame::Notice)
-                                            }
-                                            Err(reason)=>Frame::Notice(reason)
-                                        }
-                                    },
+                                        imports.respond(&owner,routes,reply).await.map(Frame::Copies).unwrap_or_else(Frame::Notice)
+                                    }
                                     _=>Frame::Notice("The owner is unavailable.".into()),
                                 });
                             }

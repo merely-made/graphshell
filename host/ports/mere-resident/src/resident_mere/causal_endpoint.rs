@@ -1,7 +1,7 @@
 mod cards;
 mod carry;
 mod history;
-mod media;
+pub(super) mod media;
 mod serve;
 use super::*;
 use cards::card;
@@ -19,6 +19,14 @@ use session_item::domain_media::{MEDIA_INTENT, MERE_MEDIA};
 use stickleback::domain::RevisionId;
 
 type Replica = GraphReplica<Protected<RedbBackend>>;
+
+pub(super) fn initial_session(mere: &MereRecord) -> GraphRecord {
+    GraphRecord {
+        line: SessionId(uuid::Uuid::new_v5(&mere.id.0, b"initial-session")),
+        bases: Vec::new(),
+        event: GraphLineEvent::Mint,
+    }
+}
 
 pub(super) struct CausalEndpoint {
     home_access: Option<crate::resident_reservoir::homes::Access>,

@@ -44,6 +44,16 @@ impl MereRoutes {
         let domain = &*mere.route_key();
         if let Some(shared) = self.inner.served.lock().await.get(domain).cloned() {
             shared.custody.writable()?;
+        } else if let Some(log) = self.inner.logs.lock().await.get(domain).cloned() {
+            if !log.available() {
+                return Err("The history is locked.".into());
+            }
+            let application = log.owner();
+            self.homes()?.guard(mere)?.check(application)?;
+            return Ok(apps_with_access(&self.inner.grants.current(), domain)?
+                .into_iter()
+                .filter(|entry| entry.application == application)
+                .collect());
         } else if let Some(replica) = self.inner.causal_served.lock().await.get(domain).cloned() {
             replica.check_access()?;
         } else {
@@ -53,6 +63,56 @@ impl MereRoutes {
         let mut apps = apps_with_access(&self.inner.grants.current(), domain)?;
         apps.retain(|a| guard.check(&a.application).is_ok());
         Ok(apps)
+    }
+
+    /// Bound histories may add a record to an existing session. Whole
+    /// session readers can then see it; an item invitation cannot expand.
+    /// A copied Map always starts a separate session with no guests.
+    pub(crate) async fn import_readers(
+        &self,
+        record: &MereRecord,
+    ) -> Result<BTreeSet<String>, String> {
+        let mut readers = BTreeSet::new();
+        let Some(shared) = self
+            .inner
+            .served
+            .lock()
+            .await
+            .get(&record.route_key())
+            .cloned()
+        else {
+            return Ok(readers);
+        };
+        if !shared.domain_bound() {
+            return Ok(readers);
+        }
+        if shared.mere != record.id || shared.persona != record.persona {
+            return Err("The selected mere changed.".into());
+        }
+        shared.custody.writable()?;
+        let live = shared.sessions().list().await.map_err(|e| e.to_string())?;
+        for m in live.into_iter().filter(|m| m.trashed.is_none()) {
+            let custody = shared
+                .coop_custody
+                .as_ref()
+                .ok_or("Session readers unavailable.")?;
+            let owner = coop_identity(custody)?;
+            for g in graphshell_host::coop::read_session_readers(
+                shared.backend.clone(),
+                m.session_id,
+                owner,
+                graphshell_host::coop::now_ms(),
+            )
+            .await?
+            {
+                readers.insert(graphshell_host::coop::hex(&g.identity));
+            }
+            if coop_identity(custody)? != owner {
+                return Err("Session owner changed.".into());
+            }
+        }
+        shared.custody.writable()?;
+        Ok(readers)
     }
 
     pub async fn owner_panel_graph(

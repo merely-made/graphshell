@@ -13,7 +13,7 @@ pub enum Opening<'a> {
     New,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Location {
     pub persona: PersonaId,
     pub home: HomeId,

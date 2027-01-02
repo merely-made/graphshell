@@ -40,6 +40,7 @@ pub(crate) mod homes;
 pub(crate) mod mesh;
 pub mod common;
 pub mod copies;
+pub mod imports;
 pub mod client;
 pub mod choices;
 pub mod live;
@@ -115,6 +116,8 @@ impl ReservoirLane {
 
 struct Shared {
     desk: live::desk::Desk,
+    imports: imports::broker::Broker,
+    receipts: muniment::JsonSlots<Protected<RedbBackend>>,
     picks:picker::Requests,
     changed: Arc<tokio::sync::Notify>,
     catalog: homes::Catalog,
@@ -144,12 +147,15 @@ impl ResidentReservoir {
         let persona = keys.persona;
         let gate = keys.index().gate;
         let backend = keys.open_index(shared_root).await?;
+        let receipts = muniment::JsonSlots::new(backend.clone());
         let store = ReservoirStore::open(backend, persona).await.map_err(|error| error.to_string())?;
         let catalog = homes::Catalog::default();
         catalog.refresh(&store);
         Ok(Self {
             shared: Arc::new(Shared {
                 desk: Default::default(),
+                imports: Default::default(),
+                receipts,
                 picks: Default::default(),
                 changed: Arc::default(),
                 catalog,
@@ -270,6 +276,7 @@ struct ReservoirEndpoint {
 impl Drop for ReservoirEndpoint {
     fn drop(&mut self) {
         self.shared.desk.release(self.connection);
+        self.shared.imports.release(self.connection);
         self.shared.picks.release(self.connection);
     }
 }

@@ -110,6 +110,8 @@ struct PersonaLaunch {
 }
 
 mod causal_endpoint;
+mod local_media;
+use session_item::domain_media::MERE_MEDIA;
 pub(crate) mod coverage;
 mod domain_replication;
 mod domain_vaults;
@@ -142,6 +144,7 @@ struct Routes {
     handlers: HandlerRegistry,
     turnstone_view_handoff: bool,
     profile_lookup: Option<ProfileLookup>,
+    profile_subjects: Option<Arc<dyn dramatis_resident::custody_host::ResidentCustody>>,
     remote: Option<graphshell_host::projection_host::SharedCatalog>,
     served: Mutex<BTreeMap<String, Arc<MereShared>>>,
     logs: Mutex<BTreeMap<String, Arc<kept_log::KeptLog>>>,
@@ -251,6 +254,9 @@ impl MereRoutes {
     ) -> Self {
         Arc::get_mut(&mut self.inner)
             .expect("set profile authority before serving routes")
+            .profile_subjects = Some(host.clone());
+        Arc::get_mut(&mut self.inner)
+            .expect("set profile authority before serving routes")
             .profile_lookup = Some(Arc::new(move |id| {
             Ok(!host.is_locked() && host.has_profile(id).unwrap_or(false))
         }));
@@ -288,6 +294,7 @@ impl MereRoutes {
                 handlers: HandlerRegistry::default(),
                 turnstone_view_handoff: false,
                 profile_lookup: None,
+                profile_subjects: None,
                 remote: None,
                 served: Mutex::new(BTreeMap::new()),
                 logs: Mutex::new(BTreeMap::new()),
@@ -583,6 +590,7 @@ impl MereRoutes {
         } = self.launch().await?;
         let backend = keys.open_sessions(&self.inner.shared_root, mere.id)?;
         let shared = Arc::new(MereShared {
+            media: local_media::LocalMedia::new(&self.inner.shared_root, keys, mere.id),
             home_access: self.homes()?.guard(mere)?,
             route_key: route_key.clone(),
             domain: domain.clone(),
@@ -727,7 +735,7 @@ impl AccessEndpoint {
         shared.custody.writable()?;
         let handoff = local && !ambient && shared.turnstone_view_handoff && app == "turnstone";
         Ok(Self {
-            endpoint: MereEndpoint::open_mode(shared, context, ambient, handoff)?,
+            endpoint: MereEndpoint::open_mode(shared, context, ambient, handoff, local)?,
             grants,
             request,
             ambient,
@@ -932,6 +940,7 @@ mod notes;
 type SharedHost = Arc<Mutex<MereHost<Protected<DirectoryBackend>>>>;
 
 struct MereShared {
+    media: local_media::LocalMedia,
     home_access: crate::resident_reservoir::homes::Access,
     route_key: String,
     coop_custody: Option<Arc<dyn dramatis_resident::custody_host::ResidentCustody>>,
@@ -1203,6 +1212,7 @@ fn card_projection(
 mod history;
 
 struct MereEndpoint {
+    media: Option<causal_endpoint::media::MediaSession>,
     shared: Arc<MereShared>,
     app: String,
     attached: SessionId,
@@ -1224,6 +1234,7 @@ impl MereEndpoint {
         context: &AdmittedEndpointContext,
         ambient: bool,
         handoff: bool,
+        local: bool,
     ) -> Result<Self, String> {
         let app = context
             .application()
@@ -1247,6 +1258,8 @@ impl MereEndpoint {
                 (host.projection_epoch(), host.projection_revision())
             };
             Ok(Self {
+                media: (local && !ambient && shared.domain_bound())
+                    .then(|| causal_endpoint::media::MediaSession::new(None)),
                 seen_sessions: shared.lifecycle.load(Ordering::SeqCst),
                 seen_archive: shared.lifecycle.load(Ordering::SeqCst),
                 shared,
@@ -2187,7 +2200,7 @@ impl MereEndpoint {
 impl ProjectionCatalog for MereEndpoint {
     fn describe(&self) -> EndpointDescriptor {
         let graph = run(async { self.host.lock().await.local_request() });
-        EndpointDescriptor {
+        let mut descriptor = EndpointDescriptor {
             label: format!("Mere: {}", self.shared.domain),
             projections: vec![
                 ProjectionOffer {
@@ -2208,7 +2221,9 @@ impl ProjectionCatalog for MereEndpoint {
                 },
                 Self::notes_offer(),
             ],
-        }
+        };
+        descriptor.projections.extend(self.media_offer());
+        descriptor
     }
 }
 
@@ -2223,6 +2238,7 @@ impl ProjectionSource for MereEndpoint {
         }
         match request.session.0.as_str() {
             MERE_SESSIONS => self.sessions_snapshot(request.version),
+            MERE_MEDIA => self.media_snapshot(request.version),
             MERE_ARCHIVE => {
                 let cards = self.archive_cards()?;
                 self.cards_snapshot(
@@ -2299,6 +2315,7 @@ impl PresentationSource for MereEndpoint {
                     bytes,
                 })
             },
+            MERE_MEDIA => self.media_resource(request),
             MERE_NOTES => self.notes_resource(request),
             MERE_GRAPH => {
                 if let Some(scene) = &self.history.scene {
@@ -2355,6 +2372,7 @@ impl IntentSink for MereEndpoint {
                 };
                 Ok(self.expose_live_graph_result(result))
             },
+            MERE_MEDIA => self.invoke_media(intent),
             MERE_NOTES => self.invoke_notes(intent),
             other => Ok(IntentResult::Rejected {
                 reason: format!("this mere serves no projection {other:?}"),

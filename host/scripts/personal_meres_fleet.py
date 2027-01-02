@@ -34,37 +34,41 @@ def address(value):
     return str(ip)
 
 
-def remote(host, exe, variables, windows):
+def remote(host, exe, variables, windows, args):
     ssh = ["ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
            "-o", "ConnectTimeout=10", "--", host]
     if windows:
         command = "$ErrorActionPreference='Stop';" + "".join(
             f"$env:{k}='{v}';" for k, v in variables.items())
-        command += "& '" + exe.replace("'", "''") + "' " + " ".join(ARGS)
+        command += "& '" + exe.replace("'", "''") + "' " + " ".join(args)
         command += ";exit $LASTEXITCODE"
         encoded = base64.b64encode(command.encode("utf-16le")).decode("ascii")
         return ssh + ["powershell.exe -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand " + encoded]
-    return ssh + [shlex.join(["env", *(f"{k}={v}" for k, v in variables.items()), exe, *ARGS])]
+    return ssh + [shlex.join(["env", *(f"{k}={v}" for k, v in variables.items()), exe, *args])]
 
 
 class Peer:
-    def __init__(self, host, exe, bind, peer, role, windows):
+    def __init__(self, host, exe, bind, peer, role, windows, *, args=ARGS, tag=TAG, prefix="MERE_HISTORY_FLEET", desktop=None):
+        self.tag = tag
         self.role = role
         self.output = queue.Queue()
-        variables = {"MERE_HISTORY_FLEET_BIND": bind, "MERE_HISTORY_FLEET_PEER": peer,
-                     "MERE_HISTORY_FLEET_ROLE": role}
+        variables = {prefix + "_BIND": bind, prefix + "_PEER": peer, prefix + "_ROLE": role}
+        if desktop:
+            if windows or not host:
+                raise ValueError("a desktop environment is only valid on the Unix peer")
+            variables.update(desktop)
         if host:
-            cmd, env = remote(host, exe, variables, windows), None
+            cmd, env = remote(host, exe, variables, windows, args), None
         else:
-            cmd, env = [exe, *ARGS], {**os.environ, **variables}
+            cmd, env = [exe, *args], {**os.environ, **variables}
         self.proc = subprocess.Popen(cmd, env=env, stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, text=True, encoding="utf-8")
         threading.Thread(target=self.read, daemon=True).start()
 
     def read(self):
         for line in self.proc.stdout:
-            if TAG in line:
-                self.output.put(line.partition(TAG)[2].strip())
+            if self.tag in line:
+                self.output.put(line.partition(self.tag)[2].strip())
         self.output.put(None)
 
     def expect(self, stage):
@@ -83,7 +87,7 @@ class Peer:
     def close(self):
         try:
             self.proc.stdin.close()
-        except BrokenPipeError:
+        except (BrokenPipeError, OSError):
             pass
         try:
             self.proc.wait(timeout=12)

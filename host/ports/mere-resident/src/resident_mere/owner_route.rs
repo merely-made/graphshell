@@ -49,6 +49,8 @@ macro_rules! read {
     }};
 }
 
+pub(crate) mod imports;
+
 impl OwnerRoute {
     pub fn attached(&self) -> SessionId {
         self.attached
@@ -229,6 +231,7 @@ impl MereEndpoint {
             (host.projection_epoch(), host.projection_revision())
         };
         Ok(Self {
+            media: shared.domain_bound().then(|| causal_endpoint::media::MediaSession::new(None)),
             seen_sessions: shared.lifecycle.load(Ordering::SeqCst),
             seen_archive: shared.lifecycle.load(Ordering::SeqCst),
             shared,

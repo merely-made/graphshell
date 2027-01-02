@@ -2981,6 +2981,62 @@ summary = "Confirm each radio and Mere separately."
 draws_on = ["personal-meres D1"]
 plans = ["personal-meres"]
 
+[decisions."personal-meres D27"]
+title = "Import review (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Separate the trusted audience review from an owner’s native read, validation and write."
+draws_on = ["personal-meres D14", "personal-meres D15"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D28"]
+title = "Import owners (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Include private projects and keep community authority at its source."
+draws_on = ["personal-meres D1", "personal-meres D27"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D29"]
+title = "Starting history (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Keep a private version receipt rather than inheriting the old history."
+draws_on = ["personal-meres D21", "personal-meres D23"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D30"]
+title = "Physical Co-op (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Verify invited views on a live link with a separate session control."
+draws_on = ["personal-meres D6", "personal-meres D22", "personal-meres D24"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D31"]
+title = "Project material (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Copy immutable project records and explicitly included, verified captures only."
+draws_on = ["personal-meres D23", "personal-meres D29"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D32"]
+title = "Personal subjects (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "Never infer subject identity from a matching name."
+draws_on = ["personal-meres D15", "personal-meres D29"]
+plans = ["personal-meres"]
+
+[decisions."personal-meres D33"]
+title = "Notebook copies (Mark, 2027-01-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2027-01-01_personal_meres_plan.md"
+area = "The stack"
+summary = "A new note carries its saved content, not a former writer's authority."
+draws_on = ["personal-meres D18", "personal-meres D29"]
+plans = ["personal-meres"]
+
 [decisions."platform-qualification D1"]
 title = "Contextual navigation keeps every visit and branch (Mark, 2026-12-03)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_platform_qualification_plan.md"

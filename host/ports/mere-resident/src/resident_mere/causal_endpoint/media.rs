@@ -9,7 +9,7 @@ struct Upload {
     received: Vec<u8>,
 }
 
-pub(super) struct MediaSession {
+pub(in crate::resident_mere) struct MediaSession {
     owner: Option<ResidentBlobCustody>,
     upload: Option<Upload>,
     staged: Option<MereBlobRef>,
@@ -60,8 +60,42 @@ impl MediaSession {
     pub fn invoke(&mut self, graph: &Replica, payload: &[u8]) -> Result<(), String> {
         let owner = self
             .owner
-            .as_ref()
+            .clone()
             .ok_or("domain media storage unavailable")?;
+        self.apply(
+            payload,
+            |bytes| run(async { graph.media(&owner).await?.stage(bytes).await }),
+            |reference| run(async { graph.media(&owner).await?.read(reference).await }).map(drop),
+        )
+    }
+    pub(in crate::resident_mere) fn invoke_local(
+        &mut self,
+        store: &local_media::LocalMedia,
+        payload: &[u8],
+    ) -> Result<(), String> {
+        self.apply(
+            payload,
+            |bytes| run(store.stage(bytes)),
+            |r| run(store.read(r)).map(drop),
+        )
+    }
+    pub(in crate::resident_mere) fn read_local(
+        &self,
+        store: &local_media::LocalMedia,
+        hash: ContentHash,
+    ) -> Result<Option<Vec<u8>>, String> {
+        self.opened
+            .as_ref()
+            .filter(|r| ContentHash(r.content) == hash)
+            .map(|r| run(store.read(r)))
+            .transpose()
+    }
+    fn apply(
+        &mut self,
+        payload: &[u8],
+        stage: impl FnOnce(&[u8]) -> Result<MereBlobRef, String>,
+        open: impl FnOnce(&MereBlobRef) -> Result<(), String>,
+    ) -> Result<(), String> {
         match chirograph::wire::decode::<MediaCall>(payload).map_err(|e| e.to_string())? {
             MediaCall::Begin { bytes, digest } => {
                 if bytes > MAX_UPLOAD_BYTES {
@@ -95,13 +129,12 @@ impl MediaSession {
                 {
                     return Err("domain upload differs from the declared bytes".into());
                 }
-                let reference =
-                    run(async { graph.media(owner).await?.stage(&upload.received).await })?;
+                let reference = stage(&upload.received)?;
                 self.staged = Some(reference);
                 self.upload = None;
             },
             MediaCall::Open { reference } => {
-                run(async { graph.media(owner).await?.read(&reference).await })?;
+                open(&reference)?;
                 self.opened = Some(reference);
                 self.staged = None;
             },

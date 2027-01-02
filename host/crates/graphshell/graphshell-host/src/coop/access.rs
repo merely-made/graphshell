@@ -130,13 +130,34 @@ pub async fn read_guest_list<B: muniment::Backend>(
     owner: [u8; 32],
     now: u64,
 ) -> Result<Vec<GraphGuestAccess>, String> {
+    readers(backend, graph, owner, now, false).await
+}
+
+/// Readers whose grant also covers brand new nodes. An item invitation
+/// on a different node in the session is not permission for a new copy.
+pub async fn read_session_readers<B: muniment::Backend>(
+    backend: B,
+    graph: SessionId,
+    owner: [u8; 32],
+    now: u64,
+) -> Result<Vec<GraphGuestAccess>, String> {
+    readers(backend, graph, owner, now, true).await
+}
+
+async fn readers<B: muniment::Backend>(
+    backend: B,
+    graph: SessionId,
+    owner: [u8; 32],
+    now: u64,
+    whole_only: bool,
+) -> Result<Vec<GraphGuestAccess>, String> {
     let Some(saved) = read_saved(&JsonSlots::new(backend), graph, owner).await? else {
         return Ok(Vec::new());
     };
     Ok(saved
         .members
         .iter()
-        .filter(|m| m.active(now))
+        .filter(|m| m.active(now) && (!whole_only || m.items.is_none()))
         .map(|g| GraphGuestAccess {
             identity: g.invitation.guest.root(),
             can_edit: g.invitation.write,

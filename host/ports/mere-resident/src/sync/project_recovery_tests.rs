@@ -1,4 +1,7 @@
 use super::*;
+
+#[path = "project_import_tests.rs"]
+mod imports;
 use crate::domain_client::{DomainClient, DomainDoor};
 use crate::projects::ProjectsClient;
 use crate::resident_blobs::ResidentBlobCustody;
@@ -167,7 +170,8 @@ async fn served(
 ) -> (MereRoutes, ResidentReservoir, AppEndpointCatalog) {
     let (resident, record, catalog, grants) = opened(&root, "projects", None).await;
     let person = crate::resident_mere::fixture::retained_persona();
-    let routes = MereRoutes::new(root, person, catalog.clone(), grants)
+    let routes = MereRoutes::new(root.clone(), person, catalog.clone(), grants)
+        .with_coop_custody(writer.clone(), &root)
         .with_registry(&DomainRegistry::mere_defaults(person))
         .unwrap()
         .with_domain_transport(Some(host), writer)
@@ -343,6 +347,23 @@ pub(crate) async fn exercise_projects(
         &large,
     )
     .await;
+    // Recovery just installed tile.bin and the chosen buffer. Compare
+    // against the exact post-recovery state, including .git in both trees.
+    let before_import = [everything(&laptop), everything(&desktop)];
+    // The real review window runs in its own task, outside the sync driver.
+    let owner = devices.remove(0);
+    let kept = captured.draft.clone();
+    let owner = tokio::spawn(async move {
+        imports::copy_capture(&owner.0, &owner.1, &reference, &kept).await;
+        owner
+    })
+    .await
+    .unwrap();
+    devices.push(owner);
+    assert!(
+        [everything(&laptop), everything(&desktop)] == before_import,
+        "import leaves the files, indexes and refs of both checkouts untouched"
+    );
     concurrent_drafts(&mut here, &mut there, [&source, &target], project, first).await;
 
     drop((here, there));

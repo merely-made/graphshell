@@ -135,15 +135,8 @@ impl MereRoutes {
                             && view.pending.is_empty()
                             && view.rejected.is_empty()
                         {
-                            let line = SessionId(uuid::Uuid::new_v5(
-                                &endpoint.mere.id.0,
-                                b"initial-session",
-                            ));
-                            let mint = GraphRecord {
-                                line,
-                                bases: Vec::new(),
-                                event: GraphLineEvent::Mint,
-                            };
+                            let mint = initial_session(&endpoint.mere);
+                            let line = mint.line;
                             if let Err(reason) = run(endpoint.graph.author(mint)) {
                                 view = endpoint.view()?;
                                 if !view.heads.contains_key(&line) {

@@ -8,6 +8,8 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 use uuid::Uuid;
 pub(super) mod desk;
+#[cfg(test)]
+mod import_tests;
 
 const SCHEMA: &str = "mere.authoring.live/v1";
 pub(super) const INTENT: &str = "mere.authoring.live";
@@ -127,7 +129,7 @@ struct Message {
     action: Op,
 }
 #[derive(Serialize, Deserialize, Debug)]
-enum Op {
+pub(super) enum Op {
     RequestRead(catchment::HomeId),
     ReadGranted,
     Share(String),
@@ -140,9 +142,10 @@ enum Op {
     Poll(Uuid, Uuid),
     Cancel(Uuid),
     Inspect(catchment::HomeId, pandect::common_graph::Reference, bool),
+    ImportV1(Box<super::imports::Request>),
 }
 #[derive(Serialize, Deserialize, Debug)]
-enum Out {
+pub(super) enum Out {
     Granted(Option<super::common::Reading>),
     Offered(Uuid),
     Choices(Vec<Listing>),
@@ -152,6 +155,7 @@ enum Out {
     Result(Decision, Option<Material>),
     Ack,
     Closed(String),
+    ImportV1(Box<super::imports::Reply>),
 }
 
 fn err(e: impl std::fmt::Display) -> String {
@@ -184,7 +188,7 @@ impl Client {
         }
     }
 
-    async fn exchange(&mut self, action: Op) -> Result<Out, String> {
+    pub(super) async fn exchange(&mut self, action: Op) -> Result<Out, String> {
         let nonce = Uuid::new_v4();
         let payload = chirograph::wire::encode(&Message {
             schema: SCHEMA.into(),

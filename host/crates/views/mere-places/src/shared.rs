@@ -87,7 +87,26 @@ pub fn view<S: 'static>(
                 .attr("style", "width:100%;min-height:38px;text-align:left;"),
         )];
         for (name, x, y) in row.marks {
-            contents.push(Box::new(el("span",format!("↖ {name}")).attr("style",format!("position:absolute;pointer-events:none;background:#235d67;color:white;padding:2px;left:{}%;top:{}%;",f32::from(x)/100.,f32::from(y)/100.))))
+            // Grow back into the row near the far edges. A badge must not
+            // disappear behind the next button or eat its pointer events.
+            let (side, x) = if x > 7500 {
+                ("right", 10000u16.saturating_sub(x))
+            } else {
+                ("left", x)
+            };
+            let (edge, y) = if y > 5000 {
+                ("bottom", 10000u16.saturating_sub(y))
+            } else {
+                ("top", y)
+            };
+            let style = format!(
+                "position:absolute;pointer-events:none;z-index:1;background:#235d67;color:white;font-size:12px;line-height:16px;padding:2px 5px;border-radius:4px;{side}:{}%;{edge}:{}%;",
+                f32::from(x) / 100.,
+                f32::from(y) / 100.
+            );
+            contents.push(Box::new(
+                el("span", format!("↖ {name}")).attr("style", style),
+            ))
         }
         rows.push(Box::new(on_pointer(
             el("div", contents).attr("style", "position:relative;width:100%"),

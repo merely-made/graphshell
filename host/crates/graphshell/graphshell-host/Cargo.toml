@@ -208,7 +208,16 @@ layout_dom_api.workspace = true
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "test-util", "time"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+cambium.workspace = true
+cambium-desktop.workspace = true
+mere-places = { path = "../../views/mere-places" }
+png = "0.18"
 mere = { workspace = true }
+
+[[test]]
+name = "coop_viewers"
+harness = false
+required-features = ["coop", "test-signer"]
 
 [[test]]
 name = "webrtc_join_loopback"

@@ -82,6 +82,17 @@ impl MereRoutes {
             Some((id, vault)) => keys.with_domain_vault(id, &vault)?,
             None => keys.clone(),
         };
+        // Do not publish an address that a second device cannot resolve.
+        // The installed owner must supply the corresponding media first.
+        let bodies = catchment::mere_dir(&self.inner.shared_root, record.persona, record.id)
+            .join(local_media::DIRECTORY);
+        if bodies.try_exists().map_err(|e| e.to_string())? {
+            use muniment::Backend;
+            let held = DirectoryBackend::open(&bodies).map_err(|e| e.to_string())?;
+            if !held.list("").await.map_err(|e| e.to_string())?.is_empty() {
+                return Err("Device-only bodies require their owner's transfer before carrying this history.".into());
+            }
+        }
         let backend = scoped.open_sessions(&self.inner.shared_root, record.id)?;
         let plain = MereSessions::new(backend);
         let mut sessions = Vec::new();

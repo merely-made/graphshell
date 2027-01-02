@@ -88,7 +88,7 @@ fn slot(graph: SessionId) -> String {
 
 mod access;
 use access::read_saved;
-pub use access::{GraphGuestAccess, read_guest_access, read_guest_list};
+pub use access::{GraphGuestAccess, read_guest_access, read_guest_list, read_session_readers};
 
 pub trait GraphAuthority: Send + Sync {
     fn read(&self) -> GraphReading;
