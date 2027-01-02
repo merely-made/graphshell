@@ -45,7 +45,7 @@ impl Broker {
         task: Task,
     ) -> Result<Answer, String> {
         let (reply, rx) = oneshot::channel();
-        let installing = matches!(task, Task::Install(_));
+        let installing = matches!(task, Task::Install(_) | Task::InstallIn(..));
         {
             let mut all = self.0.lock().map_err(|_| GONE)?;
             let slot = all.get_mut(&access.provider).ok_or(GONE)?;

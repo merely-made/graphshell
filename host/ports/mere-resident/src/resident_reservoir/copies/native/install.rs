@@ -71,7 +71,10 @@ impl Native {
     ) -> Result<String, String> {
         let plan = self.plan.as_ref().ok_or(STALE)?;
         if let Some(prior) = self.previous.as_ref() {
-            if self.picked.is_empty() || prior.source != self.source || !prior.same(&a, plan) {
+            if self.picked.is_empty()
+                || prior.source != self.source
+                || !prior.same(&a.app, plan, self.target.as_ref())
+            {
                 return Err(STALE.into());
             }
             let fresh = a
@@ -82,7 +85,8 @@ impl Native {
                     Task::Plan(plan.item.key.clone(), plan.selected.clone()),
                 )
                 .await?;
-            if !matches!(fresh,Answer::Plan(p) if &p==plan) {
+            if !matches!(fresh.comparison(), Some((p, target)) if &p == plan && target == self.target)
+            {
                 return Err(STALE.into());
             }
             let mut store = r.shared.store().await?;
@@ -101,18 +105,30 @@ impl Native {
             if a.receipts(r)
                 .await?
                 .iter()
-                .any(|entry| entry.same(&a, plan))
+                .any(|entry| entry.same(&a.app, plan, self.target.as_ref()))
             {
                 return Err(STALE.into());
             }
             self.check_links(routes, &store, &a).await?;
         }
         r.shared.gate.writable()?;
-        let Answer::Installed(confirmed) = a
-            .ask(r, routes, readers, Task::Install(plan.clone()))
-            .await?
-        else {
-            return Err("Missing installation receipt. Check the destination.".into());
+        let task = match &self.target {
+            Some(t) => Task::InstallIn(plan.clone(), t.clone()),
+            None => Task::Install(plan.clone()),
+        };
+        let answer = a.ask(r, routes, readers, task).await?;
+        let (confirmed, session) = match (&self.target, answer) {
+            (None, Answer::Installed(copy)) => (copy, None),
+            (Some(t), Answer::InstalledIn(copy, id))
+                if !id.as_uuid().is_nil() && t.existing.is_none_or(|expected| expected == id) =>
+            {
+                (copy, Some(id))
+            },
+            _ => {
+                return Err(
+                    "Missing or mismatched installation receipt. Check the destination.".into(),
+                );
+            },
         };
         if confirmed.key.is_empty() || confirmed.key == plan.item.key {
             return Err(
@@ -127,12 +143,14 @@ impl Native {
             let mut store = r.shared.store().await?;
             let destination = a
                 .resolve(routes, &store, true, confirmed.node.as_deref())
-                .await;
+                .await
+                .filter(|endpoint| session.is_none_or(|id| id == endpoint.session));
             let receipt = Receipt {
                 owner: a.app.clone(),
                 item: plan.item.key.clone(),
                 version: plan.version.clone(),
-                selected: plan.selected.clone(),
+                selected: content(plan, self.target.as_ref()).cloned().collect(),
+                session,
                 source: self.source,
                 destination,
                 confirmed,
@@ -238,11 +256,77 @@ impl Native {
     }
 }
 
+// Selectors remain in the exact owner comparison. Exclude only the
+// declared selector from repeat matching, after binding the actual session.
+fn content<'a>(
+    plan: &'a Plan,
+    target: Option<&'a SessionTarget>,
+) -> impl Iterator<Item = &'a String> {
+    let selector = target.and_then(|t| t.selector.as_ref());
+    plan.selected
+        .iter()
+        .filter(move |key| Some(*key) != selector)
+}
+
 impl Receipt {
-    pub(super) fn same(&self, a: &Access, plan: &Plan) -> bool {
-        self.owner == a.app
+    pub(super) fn same(&self, owner: &str, plan: &Plan, target: Option<&SessionTarget>) -> bool {
+        self.owner == owner
             && self.item == plan.item.key
             && self.version == plan.version
-            && self.selected == plan.selected
+            && match target {
+                None => self.session.is_none(),
+                Some(t) => self.session.is_some() && self.session == t.existing,
+            }
+            && self.selected.iter().eq(content(plan, target))
     }
+}
+
+#[test]
+fn private_receipts_match_the_session_that_was_written_not_the_picker() {
+    let mut plan = Plan {
+        item: Item {
+            key: "source".into(),
+            title: "Title".into(),
+        },
+        version: "v1".into(),
+        destination: "current head".into(),
+        selected: vec!["note".into()],
+        required: vec![],
+        optional: vec![],
+        source_node: None,
+    };
+    // Pre-session receipts have no session field. A scoped request must
+    // not adopt one by guessing which destination was used.
+    let mut receipt: Receipt = serde_json::from_value(serde_json::json!({
+        "owner":"app", "version":"v1", "item":"source", "selected":["note"],
+        "confirmed":{"key":"new","node":null},"source":null,"destination":null,
+    }))
+    .unwrap();
+    let a = SessionId::new();
+    let mut target = SessionTarget {
+        existing: Some(a),
+        selector: None,
+    };
+    assert!(receipt.same("app", &plan, None));
+    assert!(!receipt.same("app", &plan, Some(&target)));
+    receipt.session = Some(a);
+    let bytes = serde_json::to_vec(&receipt).unwrap();
+    let saved: Receipt = serde_json::from_slice(&bytes).unwrap();
+    assert!(saved.same("app", &plan, Some(&target)));
+    assert!(!saved.same("app", &plan, None));
+    target.selector = Some("where".into());
+    plan.selected.push("where".into());
+    plan.destination = "later head".into();
+    assert!(saved.same("app", &plan, Some(&target)));
+    assert!(!saved.same("other", &plan, Some(&target)));
+    plan.version = "v2".into();
+    assert!(!saved.same("app", &plan, Some(&target)));
+    plan.version = "v1".into();
+    plan.selected.remove(0);
+    assert!(!saved.same("app", &plan, Some(&target)));
+    plan.selected.insert(0, "note".into());
+    target.existing = Some(SessionId::new());
+    assert!(!saved.same("app", &plan, Some(&target)));
+    target.existing = None;
+    assert!(!saved.same("app", &plan, Some(&target)));
 }
